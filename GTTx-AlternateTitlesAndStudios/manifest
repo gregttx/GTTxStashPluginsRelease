@@ -1,0 +1,13 @@
+id: GTTx-AlternateTitlesAndStudios
+name: ᝯㄝₓ Alternate Titles & Studios
+metadata:
+  description: "A scene is often known by more than one title, and released by more than one studio: a title it had before, the one under \"Also Known As:\" in its details, a stash-box's own; a studio that took over, bought or republished it. This plugin keeps them in two custom fields, one per line: Alternate Titles, and Alternate Studios as \"Name [id]\".\n\nA scene's Edit tab gets a list under Title and one under Studio: type in the empty box that ends it, take off with the bin, and Save writes them with the rest of the form, even where the field is locked. Saving a new title asks whether to keep the old one. Hover a scene's title, on its page or its card, or its studio, to see them; a studio's page links to the scenes that name it.\n\nTwo tasks fill them from what the library already holds. Collect Alternate Titles takes the \"Also Known As:\" blocks and the stash-box titles ᝯㄝₓ Stash-Box Sync recorded; Collect Alternate Studios takes the recorded studios and, with ᝯㄝₓ Scene Variants installed, each variant's studio. Every change is listed first, nothing is written until you approve, and Undo works while the dialog stays open.\n\nRequires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:28"
+requires:
+- GTTx-Core
+files:
+- AlternateTitlesAndStudios.js
+- AlternateTitlesAndStudios.yml
+- README.md
+- screenshots/studio-page-link.png

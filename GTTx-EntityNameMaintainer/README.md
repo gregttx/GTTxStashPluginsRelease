@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 Rename a performer, a studio, a tag or a scene, and every other place in your library that
@@ -39,12 +39,20 @@ rather than rewritten in the wrong place, and the log names each entity with a f
 skipped, linked to it — tick **Case-sensitive** to search those exactly as written, or
 check them by hand.
 
-Which of those your Stash actually has is settled by asking it, once per scan, rather than
+Which of those your Stash actually has is settled by asking it, once, rather than
 assumed — a field this plugin looks for and your server does not have is skipped instead of
 failing the whole search.
 
 Scene [<abbr title="A scene marker: a moment in a scene (a time, and optionally an end), with a title, a primary tag and other tags.">markers</abbr>](../GLOSSARY.md#marker) are not covered: a marker carries a title but has no page of its own to be
 renamed from.
+
+## Swap an alias with the name
+
+On a performer's, studio's or tag's **Edit** form, each alias in Stash's Aliases list has a **⇆** before its red remove
+button. It puts that alias in the Name box and the name in that alias's box, as typing both would; nothing is written
+until you press **Save**, and then, as after any rename, the plugin offers to update where the old name is written. It
+is off, its tooltip saying why, on the empty row at the end of the list and while the Name box is empty. A group's
+aliases are one text box, not a list, so a group's form has none.
 
 ## Usage
 
@@ -56,10 +64,15 @@ The listing and the messages share one box and read in the order things happened
 saying what is being looked for, then the occurrences, then whatever the run had to say
 afterwards.
 
-- **Tick** — every line starts ticked. Untick one to leave that occurrence alone. A match
+- **Tick** — every line starts ticked. Untick one to leave that occurrence alone; a click on a
+  line's words does it too, one in the empty space beside them does nothing, and a Shift-click on a box or on the words
+  ticks or unticks every line between it and the last one clicked. A match
   written in another case than the old name — `jane doe` for `Jane Doe` — is marked
   **case differs** in the Highlighted Text Color and starts unticked, since it may be other words; tick it to
-  replace it too.
+  replace it too. A match in a performer's disambiguation - `sister of Jane Doe` - is marked
+  **disambiguation** and starts unticked as well: one there more often describes than names. In a batch
+  renaming one old name two ways - two performers both `Jane Doe` - each mention of it is marked **ambiguous**
+  and starts unticked: the text cannot say which one it means.
 - **Unselect All / Select All** — at the right end of the footer, untick or tick every line
   the filters show; a line a filter
   hides keeps its tick. Each is disabled when pressing it would change nothing.
@@ -82,28 +95,34 @@ afterwards.
 - **Replace with** — starts as the new name and is editable, because a replacement is not
   always literally the new name. "Jane Doe" may want to become "Jane" in the middle of a
   sentence.
-- **Proceed** — writes. Afterwards the same button reads **Undo** and puts back exactly what
+- **Apply N Changes** — writes. Afterwards it stays, off, and **Undo**, a button of its own, puts back exactly what
   this dialog changed, while it stays open.
 - **Cancel** — takes back the rename itself: the entity goes back to the name it had when
   the dialog opened, the dialog closes and the page reloads — the form behind it is still
   showing the name that was just taken back, and nothing short of a reload re-reads it. While other
   renames wait behind the dialog it does not reload, since that would drop them: the next one opens
   and says to reload once they are done. Nothing else is touched, because nothing else has
-  been. It is offered only while **Proceed** has not run — after that the rename is no longer
+  been. It is offered only while **Apply N Changes** has not run — after that the rename is no longer
   the only thing that would have to come back, and **Undo** is the control for that; an
   **Undo** brings **Cancel** back. If the name has moved again in the meantime it is left
   alone and the log says so. Whether the revert worked is decided by reading the entity back,
   not by what the server said about the write. The Escape key never reaches this button.
-- **Copy log** — the counters, the whole listing and every message, as plain text.
+- **Copy Log** — the counters, the whole listing and every message, as plain text.
+- **Save Log** — downloads what **Copy Log** copies as a text file named by the date and time.
 - **Close**, or the Escape key, live while the scan runs too - closing ends it. While the listing
   holds occurrences *nothing has been done with yet*, the first press asks **Are you sure? (5)** and counts down from five; a
   second press within those five seconds closes. The scan runs off a rename that has already happened, so
-  a listing thrown away cannot be asked for again — press **Copy log** first if you want to
+  a listing thrown away cannot be asked for again — press **Copy Log** first if you want to
   keep it. It closes on the first press once there is nothing left to lose: nothing was
-  found, or **Proceed** has run. It is **green** in exactly those states, and gray
+  found, or **Apply N Changes** has run. It is **green** in exactly those states, and gray
   otherwise: green means the press will close rather than ask. An **Undo** puts the
-  question back, since it puts the listing back to one nobody has used. Pressing **Proceed** while it is counting down puts the
+  question back, since it puts the listing back to one nobody has used. Pressing **Apply N Changes** while it is counting down puts the
   button straight back to **Close** — the write is the answer to the question.
+- **Don't show this again** — at the bottom of the dialog a save of yours opened. It is read when
+  the dialog closes, however it closes: ticked, it turns off **Offer to Update Mentions After a
+  Rename**, so the next rename is saved and nothing opens. Once ticked, a line under it says where
+  to turn the switch back on. A rename handed over by another plugin's task has no box: that task
+  asked for the dialog.
 
 ## While it scans
 
@@ -121,7 +140,7 @@ page already carries its type's count.
 
 ## Safety
 
-- **Nothing is written until you press Proceed.** The scan is a read.
+- **Nothing is written until you press Apply N Changes.** The scan is a read.
 - **The rename is confirmed against your library, not against the reply to the save.** After
   the save lands, the entity is read once more; the dialog opens only if it really is called
   the new name now. A save that is acknowledged and changes nothing opens nothing.
@@ -133,7 +152,7 @@ page already carries its type's count.
   `ᱜ╦╦🞮_` mark, or the name Scene Filename Manager's, Scene Variants' or Custom Fields Bulk Editor's
   settings give theirs (its Hide from Add Lists field), is never
   offered: rewriting one would break the plugin that keeps it. The log names each one it passed over.
-- **[<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locked</abbr>](../GLOSSARY.md#lock) custom fields are left alone.** A field named in [ᝯㄝₓ Custom Fields Bulk
+- **[<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locked</abbr>](../GLOSSARY.md#lock) custom fields are left alone.** A field named in [ᝯㄝₓ Custom Fields Bulk
   Editor](../GTTx-CustomFieldsBulkEditor/README.md#locked-custom-fields)'s **Locked Custom Fields**
   setting is never offered: not a mention in its value, not its name, not a name that would become
   it, and not its description. The log says how many mentions were left out. If that plugin is
@@ -163,12 +182,29 @@ are for.
 
 ## Settings
 
+- **Offer to Update Mentions After a Rename** — on by default. Off: a rename is saved and no
+  dialog opens, so the old name stays wherever else it is written. The dialog's **Don't show
+  this again** box turns it off; this is where it comes back on. A rename handed over by another
+  plugin's task, such as Scene Variants' Rename [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">Variants</abbr>](../GLOSSARY.md#variant), is offered either way.
 - **Skip Images in the Scan** — leave Images out, so the scan covers the other six types.
   Images are usually the most numerous type by a wide margin, and reading them can be most of
   the wait after every rename.
+- **Offer to Update Titles** — off by default: a mention in a scene's, image's or gallery's title is
+  counted in the log, not listed, since a title is what the studio or the uploader published. On:
+  listed and ticked like any other mention.
+- **Offer to Update Annotations** — on by default: a mention in an annotation - in a note's words, or
+  in the name a note keeps of what it is about - is listed and ticked like any other. Off: counted in
+  the log, not listed. The Annotations field is locked against an edit by hand; a replacement ticked
+  and applied here is written all the same.
+
+  A mention inside a URL is never offered: a link holds the name its site gave the page, and
+  rewriting it breaks the link. It is counted in the log.
+
+  The log says how many mentions were left out, and which switch lists them; **Rescan** reads the
+  two switches again.
 - **Warn Above This Many Matches** — over this many occurrences the dialog adds a
   proceed-with-caution note. Default 200.
-- **Refuse Above This Many Matches** — the scan stops past this many occurrences and Proceed
+- **Refuse Above This Many Matches** — the scan stops past this many occurrences and Apply N Changes
   stays disabled. Default 2000. Counted in occurrences, not entities: one long description
   can hold several.
 
@@ -197,14 +233,19 @@ not a bulk run and does not suppress the dialog. It takes a lease of its own whi
 those plugins stand down in turn.
 
 **A sibling that renames things under its lease can hand the renames over instead.** ᝯㄝₓ Scene
-Variants does, for every title it writes - from its Rename [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">Variants</abbr>](../GLOSSARY.md#variant) task, a Synchronize dialog or
+Variants does, for every title it writes - from its Rename Variants task, a Synchronize dialog or
 the [<abbr title="Propagate Tags and Performers copying tags or performers from one entity to related ones.">propagate</abbr>](../GLOSSARY.md#propagate) offer after a save: once its writes are done, the renamed scenes are handed over in
-one batch, and each is offered here as if you had renamed it yourself; its Undo hands the put-back
-over the same way. Two differences from your own rename. A handed-over rename that nothing mentions
-opens no dialog at all - the trace in `status()` says so - and the titles of the batch are not
-mentions of each other, so two partials whose indexes were swapped are not offered to swap back.
-Several that do mention something open one after another, each as the one before it closes; the
-count still waiting is on the `status()` line. The call is `coop().api.EntityNameMaintainer
+one batch, and offered here as if you had renamed them yourself; its Undo hands the put-back
+over the same way. The differences from your own rename: a batch is **one dialog and one scan** -
+every old name is looked for at once, each line says which one it found and what it becomes, and
+there is no Replace-with box. Where two old names share the same text ("Real" inside "Real-Imagin",
+both renamed) the line is the longer one's. A batch that nothing mentions opens no dialog at all -
+the trace in `status()` says so - and the names of the batch are not mentions of each other, so two
+partials whose indexes were swapped are not offered to swap back. A batch has no **Cancel**: its
+names are put back by the sibling's own Undo History run. **Refuse Above This Many Matches** counts each old name on its
+own: a name mentioned more often than that is left out and named in the log, and the rest are still
+listed. A batch arriving while a dialog is open waits for it to close; the count still waiting is
+on the `status()` line. The call is `coop().api.EntityNameMaintainer
 .renamed({ type, owner, renames: [{ id, from, to }] })` - `type` is the entity's label in lower
 case, `scene` say; a single `{ type, owner, id, from, to }` works too - and it answers how many it
 took up.
@@ -215,12 +256,16 @@ took up.
 There is no server-side filter that can answer "does any text field of any type contain this
 string". Custom fields can only be filtered by naming the key up front, and there is no way
 to ask for whichever keys an entity happens to carry. So the rows come back and the matching
-happens in the browser, one page of one type at a time, with a progress line and a limit that
-can end it early.
+happens in the browser: the seven types side by side, one page of each at a time, with a progress
+line and a limit that can end it early. A scene, image or gallery's file name is read afterwards,
+only for those listed without a title. One type's page failing stops the others at their next page, and
+the list - what was found, said to be partial - is drawn only once every type has stopped.
 
-**A rename handed over by a sibling costs a whole-library scan.** Each rename another plugin hands over
-(De-Spicer's [<abbr title="A made-up value De-Spicer puts in place of a real one. Consistent: the same original always becomes the same pseudonym, so a performer's name in a title still matches the performer.">pseudonyms</abbr>](../GLOSSARY.md#pseudonym), Scene Variants' renames) is scanned for like one made by hand, one after
-another, so a batch of them takes as many scans.
+**A batch handed over by a sibling costs one whole-library scan,** however many renames it holds
+(Scene Variants' renames, Stash-Box Sync's Take Name): the old names are found together, by their first few characters, in one pass over each
+text. An alias of the renamed entity that is
+its old name, whole, is never offered: it is there on purpose - Stash-Box Sync keeps the old name so - and
+replacing it would only make it the name again.
 
 **What Undo leaves.** Undo puts back every text it rewrote, but a description copied to a custom
 field's new name stays under it; **Prune orphans** in Custom Fields Bulk Editor's descriptions dialog
@@ -231,7 +276,7 @@ Image replacements reach Undo History only with ᝯㄝₓ Core's **Record Librar
 
 ## What a run costs in memory
 
-The dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+The dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes.
 
@@ -282,7 +327,7 @@ stale-script banner and the Reload UI button](../GTTx-Core/README.md#the-stale-s
 
 ## Installing
 
-Copy the `EntityNameMaintainer` folder into your Stash plugins directory
+Copy the `GTTx-EntityNameMaintainer` folder - and `GTTx-Core` beside it - into your Stash plugins directory
 (`<stash-config-dir>/plugins/`) and press **Reload plugins** in Settings → Plugins.
 
 ## License

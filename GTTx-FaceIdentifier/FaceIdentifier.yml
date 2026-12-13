@@ -1,0 +1,39 @@
+name: ᝯㄝₓ Face Identifier
+description: "On a scene or image page, find the faces in the frame on screen and list the library's performers who look most like the face you pick.\n\nAdd one of them to the scene or image, and teach it by confirming a match. It runs in your browser: nothing leaves the machine.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-FaceIdentifier/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it. `plugins.tsx` topologically
+  # sorts on this and `useScript` sets `async = false`, so ᝯㄝₓ Core has finished
+  # running before this file begins - which is what lets the shared blocks be bound
+  # at load rather than looked up on every call.
+  requires:
+    - GTTxCore
+  javascript:
+    - FaceIdentifier.js
+  # Served at /plugin/FaceIdentifier/assets/: the ONNX Runtime Web files (their folder carries the version), fetched when
+  # Face ID first opens. The two model files go in assets/models/buffalo_l/ by hand: their license keeps them out.
+  assets:
+    /: assets
+settings:
+  a3MinFaceSize:
+    displayName: Smallest Face to Search (16 to 400 Pixels)
+    description: "The smallest face Face ID will search, in pixels wide in the frame itself: 16 to 400, clamped. 40 by default.\n\nA smaller face is still boxed, with a dashed line, and can be looked at again at full size by dragging a box around it. A face that small carries too little detail to match well."
+    type: NUMBER
+  a4LargestFaceFirst:
+    displayName: Search the Largest Face First
+    description: "Which face Face ID searches without a click when a picture has several. Off by default.\n\nOff: face 1, the face found with the highest score. On: the largest face. Either way a click on another box searches that one."
+    type: BOOLEAN
+  c1KeepLookAlikes:
+    displayName: Keep Look-Alikes in Stash
+    description: "Write each performer's look-alikes to a custom field of theirs. On by default.\n\nOn: at the end of a gallery build that read a face, and of a Find Look-Alike Performers... scan, each performer's closest five from 60% are written to their \"ᱜ╦╦🞮_Face_Look_Alikes\" custom field, one a line as Name [id] and the score, and the performer's page shows them under Face ID Samples. Only a list that changed is written; each write sets that performer's Updated At to now. The first time, that is every performer who has a look-alike.\n\nOff: nothing is written, and the fields already there stay as they are. Not in Undo History: the lists are worked out again from the faces this browser keeps."
+    type: BOOLEAN
+tasks:
+  - name: Rebuild Gallery...
+    description: "Discard the faces this browser keeps of performers' profile pictures and find every one again. It opens a dialog first, and nothing is written to your library by the rebuild itself. With Keep Look-Alikes in Stash on, a gallery build there ends by writing the look-alike lists that changed to a custom field of those performers.\n\nNeeded only when the gallery looks wrong: a performer's changed image is found again by itself."
+  - name: Review Face ID Samples...
+    description: "Review the faces Face ID compares a face with, for every performer: the face found in their profile picture, and each sample. It opens a dialog first, and nothing is written until you tick changes there and press Apply. With Keep Look-Alikes in Stash on, a gallery build there ends by writing the look-alike lists that changed to a custom field of those performers.\n\nA Face ID sample that looks more like another performer, or unlike the same performer's other samples, is marked suspect and listed first. Tick a wrong sample to remove it, a profile picture's face to set it aside, or a performer to leave them out. The list can be filtered and sorted."
+  - name: Scan for Face ID...
+    description: "Find performers in the pictures the library already has: each scene's cover and each image is read, its faces found, and the performers they look most like listed, a group a performer. It opens a dialog first. A scan writes what it finds into a custom field of each scene and image it reads, which sets their Updated At to now; nothing else is written until you tick changes and press Apply. With Keep Look-Alikes in Stash on, a gallery build there ends by writing the look-alike lists that changed to a custom field of those performers.\n\nEvery scene and image not scanned before is read unless you narrow it, and a match is listed from 50%. A hit can add its performer, keep its face as a sample, or record that the performer is not in the picture, so it is not listed again."
+  - name: Find Look-Alike Performers...
+    description: "A prototype. Compare the faces kept of every performer - profile pictures and samples - and list the pairs of performers who look most alike, best first: a performer entered twice, or one easily taken for another. It opens a dialog first.\n\nWith Keep Look-Alikes in Stash on, a scan ends by writing each performer's look-alike list to a custom field of theirs; off, a scan only reads and keeps nothing. Merge..., on a pair, shows the plan of a merge of the two, and writes nothing before Merge is pressed there."

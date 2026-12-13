@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console. Putting tags into an edit form depends on that Stash's UI
 plugin component patching.
 
@@ -24,7 +24,7 @@ onto the entity in this tab. A tag added anywhere else — another tab, a plugin
 next time you open the entity's page.
 
 **Paste.** Open the Edit tab of any other entity of any of those six types and press
-**📋Tags…**. A dialog lists the bundles on the clipboard, newest first. Pick one, tick the tags you
+**📋Tags...**. A dialog lists the bundles on the clipboard, newest first. Pick one, tick the tags you
 want, and press Add — they go straight into the tag box on the form behind the dialog.
 
 <img src="screenshots/paste.png" alt="The paste dialog on a gallery's Edit tab: three bundles on the clipboard, the newest picked, and the parent tag Prune found redundant grayed and unticked">
@@ -45,7 +45,9 @@ has landed, whether or not you take Undo up on its offer.
 ## The clipboard
 
 It holds several bundles at once — the number is a setting, five by default — and discards the
-oldest when it is full. Copying the same entity again with the same tags replaces its bundle and
+oldest when it is full. Each bundle in the dialog has a red trash can button, which removes that bundle from the clipboard. The button
+[asks twice](../GTTx-Core/README.md#asking-twice), because it sits on a row that a press selects, and nothing brings a
+removed bundle back. Copying the same entity again with the same tags replaces its bundle and
 moves it to the top; a copy whose tags differ is kept beside the earlier one.
 
 It lives in your browser, not on the server, which has one consequence worth knowing in each
@@ -137,12 +139,12 @@ differently for one paste would not survive it.
 ## Where the buttons are
 
 **⮺ Tags** goes on the detail view — in the row of actions beside Delete on a Performer or a
-Group, and in a small row of its own under the tab strip on a Scene or a Gallery, which render no
-action row there. It is Stash's blue, because it only reads.
+Group, and in a small row under the tab strip on a Scene or a Gallery, which render no
+action row there - one row, shared with the other ᝯㄝₓ plugins' buttons. It is Stash's blue, because it only reads.
 
-**📋Tags…** goes in the edit form's button row, between Save and Delete. It is orange, the color
+**📋Tags...** goes in the edit form's button row, between Save and Delete. It is orange, the color
 every plugin here uses for a control that changes something — in this case the form, not the
-library. The trailing "…" is this repo's convention for a button that asks before it acts. **Add**
+library. The trailing "..." is this repo's convention for a button that asks before it acts. **Add**
 in the dialog wears the same orange: that is the press. The redundancy dropdown beside it, the control
 deciding what the press covers, is outlined in the Highlighted Text Color once it is set to Prune or Roll-Up.
 
@@ -160,7 +162,7 @@ Two keys in a row, the way Stash's own shortcuts work, on any of the six entity 
 | Keys | What it does |
 |---|---|
 | `t` `c` | Presses **⮺ Tags**: this entity's tags go onto the clipboard |
-| `t` `v` | Presses **📋Tags…** on the Edit tab: the dialog opens with the newest bundle picked |
+| `t` `v` | Presses **📋Tags...** on the Edit tab: the dialog opens with the newest bundle picked |
 | `Enter` | In that dialog, presses **Add** |
 
 **Keyboard Shortcuts...**, on this plugin's settings, sets the first two - one or two single keys
@@ -217,7 +219,7 @@ shows ticked with a disabled box, and leaving it out means unticking the tag tha
 
 ## Troubleshooting
 
-**The 📋Tags… button is not there.** Three things it needs, in order: you are on one of the six
+**The 📋Tags... button is not there.** Three things it needs, in order: you are on one of the six
 entity pages; the **Edit** tab is open, since the button sits in the edit form's own button row; and
 your Stash exposes plugin component patching — the extension points its plugin API gives a UI
 plugin for adding to its forms — without which there is no way to put tags into a form. The last
@@ -257,7 +259,7 @@ in `<stash-config-dir>/plugins/`.
 
 ## Installing
 
-Copy the `TagBundleClipboard` folder into your Stash plugins directory (`<stash-config-dir>/plugins/`)
+Copy the `GTTx-TagBundleClipboard` folder - and `GTTx-Core` beside it - into your Stash plugins directory (`<stash-config-dir>/plugins/`)
 and reload plugins in **Settings → Plugins**.
 
 ## License

@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 [<abbr title="De-Spicer's goal of making the library's metadata and entity images non-explicit: the words you list rewritten, and the images blurred or replaced.">Vanillify</abbr>](../GLOSSARY.md#vanillify) and anonymize your library.
@@ -18,15 +18,18 @@ choose, with readable, consistent replacements, and lists every change before it
 
 Run **De-Spice Library...** from **Settings → Tasks → Plugin Tasks**. The dialog scans every
 [<abbr title="Which kind of entity an item is - scene, image, gallery, performer, studio, group, tag or scene marker. Much here is set, searched or run per entity-type.">entity-type</abbr>](../GLOSSARY.md#entity-type) and lists what the goals and rules change, one line per change: the [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entity</abbr>](../GLOSSARY.md#entity), the
-attribute, the value as it is, struck through, and what it becomes. A value too long for the line is
-shown around the part that changes, marked, and whole in its tooltip. Lines of one entity stand
-together. Untick what should stay, or turn off a filter by entity-type, by kind of data or by
-attribute; nothing is written until **Proceed**, and **Undo** puts back exactly what was written while
-the dialog stays open. **Close**, or Escape, leaves at any point but a write, an undo or a clean-up: a scan still running
+attribute, the value as it is in red and what it becomes in green, each on a black ground, an orange arrow between. A value too long for the
+line is shown around the part that changes, that part in its color, and whole in its tooltip. Lines of one entity stand
+together. Untick what should stay - a click on a line's words does it too, one in the empty space beside them nothing,
+and a Shift-click on a box or the words ticks or unticks every line between it and the last one clicked - or turn off a
+filter by entity-type, by kind of data or by
+attribute; nothing is written until **Apply N Changes**, and **Undo** puts back exactly what was written while
+the dialog stays open. After a write **Apply N Changes** stays, off, and **Undo** has a button of its own. **Close** -
+it reads **Cancel** while ticked lines wait to be written - or Escape, leaves at any point but a write, an undo or a clean-up: a scan still running
 ends there, and the next run scans afresh. A long listing is drawn a page at a time - as many lines as ᝯㄝₓ Core's **Lines
 Drawn at Once** says, 1000 by default - under a bar pinned above the lines as they scroll, with **Previous**
 and **Next**, which land on the new page's first line, and **⤒ Top** and **⤓ Bottom** within the page; Select
-All, the filters and Proceed reach every line, not only the page. **All On** and **All Off**, to the right of the
+All, the filters and Apply N Changes reach every line, not only the page. **All On** and **All Off**, to the right of the
 filter rows, set every filter at once.
 
 <img src="screenshots/run.png" alt="The De-Spice Library dialog: goals and rules above, every change it would make listed below">
@@ -35,15 +38,15 @@ A plan of more than 20,000 changes keeps no copy of the values it changes, so a 
 the browser: each page reads its own values when it is shown, and each field is read again, checked
 and worked out afresh as it is written - a field changed since the scan is still left alone and said.
 A run of more than 5,000 entities keeps no copy for the dialog's own Undo either: Undo History records
-it, and is where it is undone. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo). The dialog says both before Proceed, and Copy log gives the values of
+it, and is where it is undone. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo). The dialog says both before Apply N Changes, and Copy Log gives the values of
 the page shown. Where Undo History will not keep such a run either - one over half its Size Limit,
 which it records whole or not at all, or Image entities while ᝯㄝₓ Core's Record Library-Wide Image
-Writes is off, or any of it while **Record in Undo History** is off - Proceed asks for a second press,
+Writes is off, or any of it while **Record in Undo History** is off - Apply N Changes asks for a second press, whatever ᝯㄝₓ Core's [Ask Twice](../GTTx-Core/README.md#asking-twice) switches say,
 and a warning names what no Undo will cover. A run that draws an entity image asks the same way, at
 any size, since no Undo puts an image back, and so does one that blanks a counter at any size, which
 only the dialog's Undo puts back - and past the entities it keeps a copy of, nothing does.
 
-**A scan that fails part way writes nothing.** Proceed stays off, saying why, until a **Rescan**
+**A scan that fails part way writes nothing.** Apply N Changes stays off, saying why, until a **Rescan**
 reads it all. ᝯㄝₓ Propagate Tags and Performers does the opposite on purpose - it adds and removes
 links, and its next run completes what a partial one left. A run here renames the names themselves
 and keeps no record of the real ones, so a real name in a scene the scan never reached could not be
@@ -81,47 +84,61 @@ Each kind of data follows the goals unless a rule of its own says otherwise:
 
 A rule is one of **Keep**, **Blank**, **Placeholder** (the type and id: `Performer 412`),
 **Pseudonym** (named **Pseudo-link** on links & ids) or, for names, free text and saved filters, **Random
-words**, where the kind allows it. **Keep** is not quite untouched while Vanillify is on: the Explicit Terms
-are rewritten in kept text. So names, free text, custom field values, performer's facts and saved filters
-also offer **Never change**, and scene files and custom field names **Never rename**, which leave that kind
-of data exactly as it is whatever the goals say. Under Anonymize, a kind never changed is named among what
-still leads back to the originals, as a kept one is. A name in random words is random letters of its shape, the same wherever
-it is mentioned - in free text, in a filter's criteria - and never another's; it is kept in the same record
-as the pseudonyms, while a title is marked like random text. Custom field values offer **Random values**: random words for text, and for a number another of
-the same sign, digits and decimals, drawn from the entity and the field so a later run draws it again.
-Performer's facts offer **Random values** too, each a value of its own kind - a gender, a country, an eye
-color, a height - and a date within the ten-year span of the original (1985 to 1994, 1995 to 2004…), a
-career's start in its first half and its end in its second, never in the future; an empty fact stays empty. Random
-words keep the text's size, spaces and shape: every word is as many random letters of one script -
-Latin most often, then accented Latin, Cyrillic, Greek, Hebrew, Arabic, Devanagari, kana or Chinese -
-and every punctuation mark another. The same text always gives the same words, and they open with an
-invisible word joiner (U+2060) by which a later run knows them and leaves them alone; an image is kept, **blurred** or replaced by a placeholder.
-Vanillify alone blurs images. A name Stash requires - a performer's, studio's, group's or
-tag's - takes a placeholder where blank was asked for. A custom field holding a number or a true/false has
-no empty form, so blank removes it, and Undo puts it back; random values keep a true/false, and a
-pseudonym or a placeholder keeps the number or true/false as it is. A blanked O-counter, play count
-or resume time is reset by Stash's own mutation for it, which deletes its history of times; the dialog's Undo adds it back,
-times and all (an image's O-counter, which has no history, counted back up), but Undo History cannot ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). **Custom field
-names** kept have their explicit terms rewritten while Vanillify is on, as kept text does everywhere: on every
-entity holding the field and in every saved filter naming it, one name for the field everywhere, a name
-already in the library numbered ("Warm rating 2"); **Never rename** leaves every name as it is. Fields other
-ᝯㄝₓ plugins keep are never renamed. **Entity-Types** says which of the eight
-entity-types a run reads at all, and whether it reads saved filters, which are not an entity-type but
-have a switch beside them; what is off is neither read nor changed, and the run is faster for it. The goals, the
-types and the rules are set in the settings, and the dialog can change any of them for one run - a
-change there scans again - and **Save as Defaults** keeps what it shows. A rule left as the goals say
-shows after its box what they make of it now, "→ Pseudonym", in the dialog and in the settings alike,
-following the goals as they are ticked. While Vanillify is on, a rule that leaves words of the original -
-any but blank, random words and placeholder, on any kind but links, images, ratings and dates - adds "explicit
-terms rewritten", its own choice included: Vanillify rewrites them whatever the rule. On links & ids, anything
-but Keep adds "stash-ids removed".
+words**, where the kind allows it.
+
+- **Keep** is not quite untouched while Vanillify is on: the Explicit Terms are rewritten in kept text. So
+  names, free text, custom field values, performer's facts and saved filters also offer **Never change**, and
+  scene files and custom field names **Never rename**, which leave that kind of data exactly as it is whatever
+  the goals say. Under Anonymize, a kind never changed is named among what still leads back to the originals,
+  as a kept one is.
+- **Random words** keep the text's size, spaces and shape: every word is as many random letters of one
+  script - Latin most often, then accented Latin, Cyrillic, Greek, Hebrew, Arabic, Devanagari, kana or
+  Chinese - and every punctuation mark another. The same text always gives the same words, and they open with
+  an invisible word joiner (U+2060) by which a later run knows them and leaves them alone. A name in random
+  words is random letters of its shape, the same wherever it is mentioned - in free text, in a filter's
+  criteria - and never another's; it is kept in the same record as the pseudonyms, while a title is marked
+  like random text.
+- Custom field values offer **Random values**: random words for text, and for a number another of the same
+  sign, digits and decimals, drawn from the entity and the field so a later run draws it again. Performer's
+  facts offer **Random values** too, each a value of its own kind - a gender, a country, an eye color, a
+  height - and a date within the ten-year span of the original (1985 to 1994, 1995 to 2004…), a career's
+  start in its first half and its end in its second, never in the future; an empty fact stays empty.
+- An image is kept, **blurred** or replaced by a placeholder. Vanillify alone blurs images.
+
+A name Stash requires - a performer's, studio's, group's or tag's - takes a placeholder where blank was asked
+for. A custom field holding a number or a true/false has no empty form, so blank removes it, and Undo puts it
+back; random values keep a true/false, and a pseudonym or a placeholder keeps the number or true/false as it
+is.
+
+> [!WARNING]
+> A blanked O-counter, play count or resume time is reset by Stash's own mutation for it, which deletes its
+> history of times; the dialog's Undo adds it back, times and all (an image's O-counter, which has no
+> history, counted back up), but Undo History cannot ([not everything can be
+> undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
+
+**Custom field names** kept have their explicit terms rewritten while Vanillify is on, as kept text does
+everywhere: on every entity holding the field and in every saved filter naming it, one name for the field
+everywhere, a name already in the library numbered ("Warm rating 2"); **Never rename** leaves every name as
+it is. Fields other ᝯㄝₓ plugins keep are never renamed.
+
+**Entity-Types** says which of the eight entity-types a run reads at all, and whether it reads saved
+filters, which are not an entity-type but have a switch beside them; what is off is neither read nor
+changed, and the run is faster for it. The goals, the types and the rules are set in the settings, and the
+dialog can change any of them for one run - a change there scans again - and **Save as Defaults** keeps what
+it shows.
+
+A rule left as the goals say shows after its box what they make of it now, "→ Pseudonym", in the dialog and
+in the settings alike, following the goals as they are ticked. While Vanillify is on, a rule that leaves
+words of the original - any but blank, random words and placeholder, on any kind but links, images, ratings
+and dates - adds "explicit terms rewritten", its own choice included: Vanillify rewrites them whatever the
+rule. On links & ids, anything but Keep adds "stash-ids removed".
 
 ### Pseudonyms
 
 A pseudonym is consistent: the same original becomes the same made-up value everywhere, so a
 performer's name in a scene's details, or in a saved filter's search, becomes that performer's own
 pseudonym. It is the same tomorrow, too: it is derived from the original and a secret made once for
-your library and kept in this plugin's settings, stored by the first Proceed. Without that secret a
+your library and kept in this plugin's settings, stored by the first Apply N Changes. Without that secret a
 pseudonym cannot be traced back to the name it replaced. A made-up name is never one already in
 your library. Names are drawn from lists giving 65,536 of each kind - people, studios, [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">groups</abbr>](../GLOSSARY.md#group), tags,
 saved filters - so thousands of names and aliases rarely share one; a clash is tried again with
@@ -161,7 +178,7 @@ answer changes the lines below at once; **Rescan** keeps the answers. Each start
 **Only where related** for a word also written in lower case or found three times or more in
 unrelated text (a sign of an ordinary word), **Everywhere** for a rarer one. The rest take their
 suggestion, and one line counts them - except a performer's name, which past the 30 is replaced
-**Everywhere**: a person's name is never left in text without being asked about. Proceed remembers
+**Everywhere**: a person's name is never left in text without being asked about. Apply N Changes remembers
 the answers to the names asked about and answered before, as salted hashes of the name and the kind
 of thing it names rather than names, so a later scan asks only about names it has not shown, and an
 answer about the tag `Summer` never decides a performer `Summer`; **Show the names answered before**
@@ -170,22 +187,28 @@ replaced there only when the answer is **Everywhere**.
 
 ### Images
 
-An image is drawn in your browser while Proceed writes, one at a time across the whole run, and at
+An image is drawn in your browser while Apply N Changes writes, one at a time across the whole run, and at
 most 2048 pixels on its longer side - a larger original is read at that size and written back at it,
-since the blur shows nothing finer - so a library of large pictures is drawn in steady memory: fetched from Stash, blurred
-by **Blur Strength** - a percentage of its longer side - or replaced by a card naming the entity,
-by the name the same run gives it, in dark letters on a bright color of that entity's own. The longer
-side is the one Stash fits a card by, so a wide logo of 512 by 84 and a photo of 1999 by 831 blur
-alike on the page. A see-through image fades to nothing toward its edges rather than stop in a hard
-line, and an opaque one shows no dark frame. The listing names the strength each blur is drawn at. An entity with no image of its own (Stash's stand-in) is
-left alone, and one that cannot be drawn is left as it is and said, the entity's other changes
-written. An image is not recorded in Undo History and Undo here does not put it back - holding
-every original image for that would hold your library's - so the backup is the way back for it ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
+since the blur shows nothing finer - so a library of large pictures is drawn in steady memory: fetched
+from Stash, blurred by **Blur Strength** - a percentage of its longer side - or replaced by a card
+naming the entity, by the name the same run gives it, in dark letters on a bright color of that
+entity's own.
+
+The longer side is the one Stash fits a card by, so a wide logo of 512 by 84 and a photo of 1999 by 831
+blur alike on the page. A see-through image fades to nothing toward its edges rather than stop in a hard
+line, and an opaque one shows no dark frame. The listing names the strength each blur is drawn at. An
+entity with no image of its own (Stash's stand-in) is left alone, and one that cannot be drawn is left
+as it is and said, the entity's other changes written.
+
+> [!WARNING]
+> An image is not recorded in Undo History and Undo here does not put it back - holding every original
+> image for that would hold your library's - so the backup is the way back for it ([not everything can be
+> undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
 
 What the original is decides how it is drawn, and the entity's line in the log says so:
 
 - **Animated** (a GIF, WebP or APNG of more than one frame) - blurred, it becomes a still of its
-  middle frame where the browser offers `ImageDecoder`, else of its first; replaced, it becomes a canned
+  middle frame where the browser offers `ImageDecoder`, otherwise of its first; replaced, it becomes a canned
   looping animation (an APNG served from the plugin's own folder), or a card where that cannot be
   fetched. `ImageDecoder` is part of WebCodecs, which browsers give only to a secure page - Stash over
   HTTPS, or on `localhost` - and which Safari lacks; over plain HTTP on your network, the first frame
@@ -205,14 +228,20 @@ since knowing which are marked would mean downloading each one; the final check 
 A scene's file is renamed only where [ᝯㄝₓ Scene Filename Manager](../GTTx-SceneFilenameManager/README.md)
 has archived its original name, so its **Restore Original Filenames** can always take it back; a file
 with no archived name is left and counted in the log, and without Scene Filename Manager - or one too
-old to be asked - no file is renamed. The new name is a pseudonym of the archived original - the same one every
-run - with the extension kept; Vanillify's words are rewritten in file names too. Two files in one folder
-whose originals draw the same pseudonym, or a pseudonym another file there already has, are told apart by a
-number, as names are (`Silver Beacon 115 2.mp4`), the first in scan order keeping it plain. A file is moved in
-its own folder, recorded in Undo History as Scene Filename Manager records its own renames ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). A file
-moved or deleted outside Stash since its last scan cannot be renamed: the log says so, and a Scan of
-its folder, then Clean, brings the library up to date - but Clean removes every entry whose file is
-not on the disk or is outside Stash's library folders: in a copy whose folders point elsewhere, every entry.
+old to be asked - no file is renamed.
+
+The new name is a pseudonym of the archived original - the same one every run - with the extension kept;
+Vanillify's words are rewritten in file names too. Two files in one folder whose originals draw the same
+pseudonym, or a pseudonym another file there already has, are told apart by a number, as names are
+(`Silver Beacon 115 2.mp4`), the first in scan order keeping it plain. A file is moved in its own folder,
+recorded in Undo History as Scene Filename Manager records its own renames ([not everything can be
+undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
+
+> [!WARNING]
+> A file moved or deleted outside Stash since its last scan cannot be renamed: the log says so, and a Scan
+> of its folder, then Clean, brings the library up to date - but Clean removes every entry whose file is
+> not on the disk or is outside Stash's library folders: in a copy whose folders point elsewhere, every
+> entry.
 
 The archive itself names your real files. In live mode it is kept, so Restore works; in copy mode
 the run lists it to be cleared, a line per scene - unless Custom Fields Bulk Editor locks it.
@@ -290,19 +319,19 @@ library entries only, their generated files too (the default), or the media file
 dialog can name another tag, or choose another level, for one run.
 
 **A removal is not undone, here or in Undo History.** Deleted media files are gone from the disk ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)):
-not even the backup brings them back. The dialog warns before Proceed.
+not even the backup brings them back. The dialog warns before Apply N Changes.
 
 ## After the run
 
-While Proceed writes, the progress line counts the entities written and gives the time left at the
+While Apply N Changes writes, the progress line counts the entities written and gives the time left at the
 pace so far, taken from the third batch on (images make the first ones uneven):
 `Writing 2,345 of 12,345 entities · about 3 min left`. Each entity's line in the log names what changed
-rather than a count - `Studio 1494 "Only A/Cs" → "Quiet Harbor Films": name, aliases (2), details
+rather than a count - `Studio "Only A/Cs" [1494] → "Quiet Harbor Films": name, aliases (2), details
 blanked` - its entity a link with the listing's hover card, and the values themselves, before and
 after, in the tooltip over the rest of the line, a long value cut around the change. A run of more
 than 20,000 changes logs a count every thousand entities instead.
 
-When Proceed has written, the dialog scans the library again with the same goals and rules - a
+When Apply N Changes has written, the dialog scans the library again with the same goals and rules - a
 **final check** that writes nothing - and says what is still left for them to change: a field that
 failed or moved since the scan, a line left unticked or hidden, a removal not made. **Final Check**
 runs it again. A pseudonym already written is recognized and kept, so the check, and any later run,
@@ -321,15 +350,15 @@ Done in 4 min 12 s.
 ```
 
 The WARN and ERROR counts narrow the log to those lines, and **Show all** brings every line back.
-**Copy log** and **Save log** carry the summary; Save log downloads the log as a text file named by
+**Copy Log** and **Save Log** carry the summary; Save Log downloads the log as a text file named by
 the date and time, for a log too long to paste or to keep with the backup.
 
-What Proceed does next follows what is left. With nothing left it is off - "Everything listed was
+What Apply N Changes does next follows what is left. With nothing left it is off - "Everything listed was
 written. Close, or Rescan to start over" - and **Close** is green. With lines that failed it stays on,
 its tooltip counting them, and writes them again; a line changed since the scan is left out of it,
 since written now it would only be found changed again - **Rescan** lists it afresh.
 
-Two clean-ups are offered there, each asking a second press within five seconds:
+Two clean-ups are offered there, each asking a second press within four seconds, whatever ᝯㄝₓ Core's Ask Twice switches say:
 
 - **Delete Media Files** - where a removal kept the media files, deletes them from the disk. Not even
   the backup brings them back.
@@ -355,14 +384,20 @@ Four settings in **What a Run Reads** leave entities alone, by a tag they carry 
 A tag is found as the row's 🔗 finds it - by its name or an alias, in any case - and matched
 carried directly (a scene marker's primary tag counts); a custom field by its presence alone,
 whatever its value - scene markers and saved filters have none. The two exclusion tags leave
-themselves alone. Each box is filled in to start with - `ᱜ╦╦🞮✅DoNotDeSpice⚠∙`,
-`ᱜ╦╦🞮_Do_Not_De-Spice`, `ᱜ╦╦🞮✅DoNotDeSpiceImage⚠∙` and `ᱜ╦╦🞮_Do_Not_De-Spice_Image` - so making
-that tag or adding that field is all it takes; until a tag by the name exists, the row shows a red
-?, the log says so, and the scan reads no entity's tags for it. A tag name of your own that no tag
-has is most likely misspelled: the log warns, and **Proceed** waits until the setting names a tag
-or is cleared, since the entities meant to be left alone would be rewritten. Proceed files
-a description of each exclusion field in Custom Fields Bulk Editor's description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store), where it has
-none. The log names what was left alone, and why.
+themselves alone.
+
+Each box is filled in to start with - `✅DoNotDeSpice⚠`, `ᱜ╦╦🞮_Do_Not_De-Spice`, `✅DoNotDeSpiceImage⚠`
+and `ᱜ╦╦🞮_Do_Not_De-Spice_Image` - so making that tag or adding that field is all it takes; until a tag
+by the name exists, the row shows a red ?, the log says so, and the scan reads no entity's tags for it. A
+tag box still holding an old default, `ᱜ╦╦🞮✅DoNotDeSpice⚠∙` or `ᱜ╦╦🞮✅DoNotDeSpiceImage⚠∙`, is read as
+the new one and changed to it once, recorded in Undo History.
+
+A tag name of your own that no tag has is most likely misspelled: the log warns, and **Apply N Changes** waits
+until the setting names a tag or is cleared, since the entities meant to be left alone would be
+rewritten.
+
+Apply N Changes files a description of each exclusion field in Custom Fields Bulk Editor's description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store),
+where it has none. The log names what was left alone, and why.
 
 ## What is left alone
 
@@ -373,12 +408,12 @@ none. The log names what was left alone, and why.
 - **De-Spicer's own Leave Alone fields** - the entity and image exclusion fields keep their names and
   values on the entities they protect; renamed or blanked, they would stop protecting them.
 - **The tags ᝯㄝₓ plugins work by** - every tag a plugin's settings name, by its name or an alias:
-  an exclusion tag, Scene Variants' length and [<abbr title="Scene Variants' flag tag, kept on every scene that has at least one other variant, so one tag filter lists them.">flag</abbr>](../GLOSSARY.md#flag) tags, De-Spicer's own removal tag. Each keeps its
+  an exclusion tag, Scene Variants' duration and [<abbr title="Scene Variants' flag tag, kept on every scene that has at least one other variant, so one tag filter lists them.">flag</abbr>](../GLOSSARY.md#flag) tags, De-Spicer's own removal tag. Each keeps its
   name and aliases, here and where free text mentions it; renamed, the setting would name nothing.
 - **Custom Fields Bulk Editor's description store** - the tag it keeps every field's description in,
   as JSON. The descriptions themselves are rewritten as free text, through Custom Fields Bulk
   Editor.
-- **A [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">locked</abbr>](../GLOSSARY.md#lock) custom field** (Custom Fields Bulk Editor's Locked Custom Fields).
+- **A [<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">locked</abbr>](../GLOSSARY.md#lock) custom field** (Custom Fields Bulk Editor's Locked Custom Fields).
 - **A field changed since the scan**: re-read before it is written, and said in the log.
 - **Each file's fingerprints and duration** - Stash's own, which no plugin can change (see
   [What anonymity covers](#what-anonymity-covers)).
@@ -389,7 +424,7 @@ Each is named in the dialog's log.
 
 A run is recorded in Undo History, so it can be undone after the dialog closes - except stash-ids,
 scene marker titles and saved filters, which Undo History has no place for; the dialog says so
-before Proceed, and its own Undo puts them back while it stays open ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). Entity images are neither
+before Apply N Changes, and its own Undo puts them back while it stays open ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). Entity images are neither
 recorded nor undone (see [Images](#images)).
 
 **Real Library or Copy**, in **Removal and Safety**, holds three switches - **Record in Undo History**, **Offer Stash's Backup
@@ -436,13 +471,15 @@ beyond the rewrite - deleting, and what makes undoing possible.
   custom fields they keep.
 - **Scene Filename Manager** - asked where it keeps its archive of original filenames and what each
   scene's holds; a file is renamed only where one is archived.
-- **Find & Replace Entities by Text Content** asks this plugin: its **Term counts** export says, for
-  each word and phrase your library uses most, whether it is already an Explicit Term or holds one,
-  and what it becomes - by the matching above, from the terms saved now. Its **De-Spicer changes**
-  and **De-Spicer leaves** buttons ask which entity-types a run reads, and which text fields the goals
-  and rules would change - a rule other than Keep, or Vanillify rewriting the Explicit Terms in kept
-  text - or would leave with your original words in them, and search those. Its **Skip what De-Spicer
-  removes** asks what a run would remove - the same lookup, Leave Alone included - and leaves it out.
+- **Find & Replace Entities by Text Content** asks this plugin:
+  - Its **Term counts** export says, for each word and phrase your library uses most, whether it is
+    already an Explicit Term or holds one, and what it becomes - by the matching above, from the terms
+    saved now.
+  - Its **De-Spicer changes** and **De-Spicer leaves** buttons ask which entity-types a run reads, and
+    which text fields the goals and rules would change - a rule other than Keep, or Vanillify rewriting
+    the Explicit Terms in kept text - or would leave with your original words in them, and search those.
+  - Its **Skip what De-Spicer removes** asks what a run would remove - the same lookup, Leave Alone
+    included - and leaves it out.
 
 ## Troubleshooting
 
@@ -461,7 +498,7 @@ read back after the dialog is closed.
 
 ## Installing
 
-Copy the `DeSpicer` folder into your Stash plugins directory (`<stash-config-dir>/plugins/`) and
+Copy the `GTTx-DeSpicer` folder - and `GTTx-Core` beside it - into your Stash plugins directory (`<stash-config-dir>/plugins/`) and
 reload plugins in **Settings → Plugins**.
 
 ## License

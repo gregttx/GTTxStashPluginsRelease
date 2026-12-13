@@ -17,6 +17,8 @@ it means here.
 | <a id="organized"></a>organized | Stash's per-scene, image and gallery flag saying you have finished organizing it. |
 | <a id="auto-tagging"></a>auto-tagging | Stash's Auto Tag task: it tags scenes, images and galleries with performers, studios and tags whose names appear in the file paths. |
 | <a id="tagger"></a>tagger | Stash's Scene Tagger, which matches scenes against a stash-box. |
+| <a id="fingerprint"></a>fingerprint, fingerprints | A file's hash and duration as a stash-box keeps them for a scene, each with the number of users who submitted it (its submissions). Stash's Tagger matches files by them. |
+| <a id="submission"></a>submission, submissions | How many users sent a stash-box the same fingerprint for a scene; one sent by many is less likely a mistake. |
 | <a id="marker"></a>marker | A scene marker: a moment in a scene (a time, and optionally an end), with a title, a primary tag and other tags. |
 | <a id="group"></a>group, sub-group | A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups. |
 | <a id="parent"></a>parent, ancestor, descendant, hierarchy, hierarchies, multi-parent | Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it. |
@@ -25,6 +27,7 @@ it means here.
 
 | Term | Meaning |
 |---|---|
+| <a id="erroneous"></a>erroneous | A tag Performer Auto-Tag's rules manage that a performer's own fields contradict - another gender's tag, an origin tag of another country. Listed unticked, since the field may be the wrong side. |
 | <a id="reaction"></a>reaction, react | A plugin's automatic response to a save you just made in Stash - auto-propagation, auto-prune. |
 | <a id="auto-mode"></a>auto-mode | A plugin's reaction to every save, switched on per entity type: Normalize Parent Tags' Auto-Prune and Auto-Roll-Up, Propagate's two directions. |
 | <a id="propagate"></a>propagate, auto-propagation | Propagate Tags and Performers copying tags or performers from one entity to related ones. |
@@ -41,15 +44,17 @@ it means here.
 | <a id="partial-duration"></a>partial-duration | Scene Variants: a variant that is a cut out of the whole work - a trailer, a promo, a clip - told by the Partial-duration tag. |
 | <a id="base-title"></a>base-title | The title a variant set's partials are named after. |
 | <a id="postfix"></a>postfix | What follows the base-title in a partial's title, before its index: " - Promo ". |
-| <a id="pseudo-stash-id"></a>pseudo-stash-id | A stand-in stash-id Scene Variants writes to group scenes that no stash-box knows. |
 | <a id="drift-score"></a>drift-score | How far a variant set's members have moved apart - tags, performers, cover and other attributes - each difference priced by a weight. |
 | <a id="store"></a>store | The tag Custom Fields Bulk Editor keeps the custom-field descriptions in. |
-| <a id="lock"></a>lock, locked | A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed. |
+| <a id="lock"></a>lock, locked | A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it. |
 | <a id="bundle"></a>bundle | Tag Bundle Clipboard: a set of tags copied from one entity to paste on others. |
 | <a id="flag"></a>flag, unflagged | Scene Variants' flag tag, kept on every scene that has at least one other variant, so one tag filter lists them. |
-| <a id="staging"></a>staging, stage | Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply or Proceed. |
+| <a id="staging"></a>staging, stage | Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply N Changes. |
 | <a id="chrome"></a>chrome | Stash's own interface around the page content - top bar, tab strips, toolbars - where these plugins add their controls. |
 | <a id="namespace-marker"></a>namespace-marker | A character put in the names of the tags that only group other tags - the headings of a tag tree, never put on an entity - so one assigned by mistake stands out wherever it lands. A naming convention the name filters here make easy to use; Stash itself has no such notion. |
+| <a id="synthetic"></a>synthetic | Drawn on the page from what a tag is - its parents, children, stash-ids - rather than stored in its name or description, and shown dimmed. |
+| <a id="unprunable"></a>unprunable | An Unprunable Tag is one Normalize Parent Tags' Prune leaves on beside a tag under it, and Unprune Tags puts back where it is missing: its name holds a word Never Remove Tags Whose Name Contains lists - often the Important Tag Mark, such as ✨ - and Never Add Tags Whose Name Contains lets Roll-Up add it. An Unprunable Parent Tag is one another tag on the same entity implies. A tag Prune leaves alone only through Ignore Auto Tag is not one: Unprune does not put it back. |
+| <a id="pill"></a>pill | The small tag badge Stash shows on a scene, performer or other entity; hovering it opens the tag's card. |
 
 ## Not used in the settings
 

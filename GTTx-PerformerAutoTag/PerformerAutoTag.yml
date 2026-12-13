@@ -1,0 +1,17 @@
+name: ᝯㄝₓ Performer Auto-Tag
+description: "Which performers lack the tags their gender, ethnicity, country, height, eye color, circumcised value or surgery custom field imply - and which carry tags those fields contradict? This plugin lists both, performer by performer, and adds and removes the ones you tick.\n\nRun it from Settings - Tasks - Plugin Tasks. Every tag a rule writes or checks is set below, prefilled; a tag renamed since, or named by an alias, follows into its box by itself. A field left empty adds nothing and checks nothing. The height, eye color, circumcised and surgery rules, and the tags only checked, are sections of Body Tags, each behind a switch that starts off.\n\nMissing tags start ticked; erroneous ones start unticked, since the field may be what is wrong. A tag added is annotated with the field and value it came from. Apply asks for a second press, reads each performer again first, and records every change in ᝯㄝₓ Core's Undo History; the dialog's own Undo puts the tags back while it stays open.\n\nBACKING UP YOUR DATABASE BEFORE THE FIRST APPLY IS STRONGLY RECOMMENDED.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-PerformerAutoTag/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: Stash topologically sorts on this, so
+  # ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - PerformerAutoTag.js
+  # The world map Pick Countries and the Country Map draw, served at /plugin/PerformerAutoTag/assets/map/world.svg.
+  assets:
+    /map: map
+tasks:
+  - name: Audit Performer Tags...
+    description: List, performer by performer, the tags its gender, ethnicity, country, height, eye color, circumcised value and surgery custom field imply and it lacks - ticked - and the tags those fields contradict - unticked. Tick what to change and press Apply twice. Each performer is read again first and every change is recorded in Undo History.

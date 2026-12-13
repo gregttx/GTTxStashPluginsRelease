@@ -1,0 +1,19 @@
+name: ᝯㄝₓ Group Organizer
+description: "Keeps group collections in one shape: a collection - a group whose name starts with one \".\" - holds one group per feature release, named for the series and the feature release's number, and each scene sits in its feature release group at its number and in the collection at feature release x 1000 + disk x 100 + scene.\n\nRun Organize Collections... from Settings - Tasks - Plugin Tasks, or Organize This Collection... on a collection's page. It reads each scene's title - \"Night Train 12 - Scene 3\", \"Blue Coast 8 (Disk 1)\", \"... - Extra 2\" - and lists what the model would change: a feature release group to make, a scene to place or number again, a name to pad. Untick what should stay and press Apply twice; nothing is written before that, each scene and group is read again first, and every write is recorded in ᝯㄝₓ Core's Undo History. A title it cannot read is listed, never placed.\n\nAfter you save a scene with a new title or new groups, it offers the same for that scene, and writes only if you accept.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-GroupOrganizer/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: Stash topologically sorts on this, so
+  # ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - GroupOrganizer.js
+settings:
+  a1OfferOnSave:
+    displayName: Offer to Place a Scene After a Save
+    description: "When you save a scene whose title or groups changed in that save, open the dialog with that scene's line: the feature release group and the numbers its collection's model gives it. Nothing is written unless you press Apply.\n\nOn by default. Off: a save opens nothing, and Organize Collections... still finds the scene. Ticking the box at the bottom of the dialog to stop showing it turns this off, and this is where it comes back on. It stays quiet while another ᝯㄝₓ plugin runs a bulk task."
+    type: BOOLEAN
+tasks:
+  - name: Organize Collections...
+    description: List what every collection needs to match the model - a feature release group to make, a scene to place or number again, a name to pad - with each title it cannot read listed for you to look at. Tick what to write and press Apply twice. Each write is checked again first and recorded in Undo History.

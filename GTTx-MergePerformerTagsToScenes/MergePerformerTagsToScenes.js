@@ -8,17 +8,13 @@
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
   //
-  // These used to be copies in this file, pinned byte-identical by a test that could
-  // prove the copies agreed and never that this plugin could run one. They are bound
-  // here instead: `ui: requires:` in the .yml is topologically sorted by Stash and
+  // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
-  // Binding rather than looking up per call is what keeps every call site below
-  // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.27.0 or newer, told by the newest export it binds (`sharedRead`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.sharedRead !== 'function') {
-    var NAME = 'ᝯㄝₓ Merge Performer Tags To Scenes', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.27.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Merge Performer Tags To Scenes', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[cpt2s] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -45,10 +41,11 @@
   }
   // Shared with every ᝯㄝₓ plugin, from Core.
   var pickTagByNameOrAlias = C.pickTagByNameOrAlias;
+  var tagQuoted = C.tagQuoted;
   var hasOwn = C.hasOwn, hasClass = C.hasClass, el = C.el, byClass = C.byClass, settle = C.settle,
     gqlRequest = C.gqlRequest,
     stripEllipsis = C.stripEllipsis, pickControl = C.pickControl, holdWidth = C.holdWidth,
-    coop = C.coop, domBus = C.domBus, plural = C.plural, copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile,
+    coop = C.coop, plural = C.plural, copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile,
     droppedLine = C.droppedLine, linkTarget = C.linkTarget,
     tagTip = C.tagTip, tagLinkTitle = C.tagLinkTitle,
     cfTipMark = C.cfTipMark, settingsDialog = C.settingsDialog, logsToConsole = C.logsToConsole,
@@ -62,6 +59,9 @@
   var pluginConfig = C.pluginConfig;
 
   var PLUGIN_ID           = 'MergePerformerTagsToScenes';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return ['b1ExcludeSceneWithTagName'].indexOf(key) !== -1; } });
   var PLUGIN_NAME         = 'ᝯㄝₓ Merge Performer Tags To Scenes';
   // The name the dialog wears, declared beside the full one the way
   // `PropagateTagsAndPerformers` declares its own - there, the manifest name is long
@@ -86,11 +86,11 @@
   // The one version that proves anything. The settings page reads the manifest over
   // GraphQL and updates as soon as plugins are reloaded, while the browser can still
   // be running a script it cached before the edit — a heading reading one version
-  // over the previous one's behaviour is the normal look of a stale script. This
+  // over the previous one's behavior is the normal look of a stale script. This
   // constant travels
   // inside the file. Bump it with the manifest and the yml; the `version` suite
   // fails if the three disagree.
-  var PLUGIN_VERSION      = '6.0.0';
+  var PLUGIN_VERSION      = '7.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is told
   // apart from one that never loaded: banner plus error means the new code is running
@@ -148,7 +148,6 @@
   var TASKS            = [TASK_MERGE_ALL];
   var TASK_PAGE_SIZE   = 500;   // performers per page while walking the library
   var TASK_UNDO_CHUNK  = 100;   // scene ids per undo mutation
-  var TASK_UNDO_ARM_MS = 4000;  // how long Undo stays armed for its second click
 
   var settings = {
     showManualMergeButtons: false,
@@ -157,9 +156,11 @@
     excludeSceneOrganized: false,
     excludeSceneWithTagName: '',
     excludeTagWithIgnoreAutoTag: false,
-    excludeTagWithCustomFieldName: '',
+    // Propagate's own default for the same mark (the user, 2026-12-07: "maybe MPT2S could use the same default"): one field on a tag
+    // keeps it out of both plugins. Absent from the stored settings it is this; a box emptied by hand stays empty.
+    excludeTagWithCustomFieldName: 'ᱜ╦╦🞮_Do_Not_Propagate_Tag',
     // Inverted on purpose. Stash has no default value for plugin settings and renders
-    // an unset BOOLEAN as unchecked, so the behaviour we want by default has to be the
+    // an unset BOOLEAN as unchecked, so the behavior we want by default has to be the
     // one that "off" selects — otherwise the box would read off while acting on, and
     // the first click on it would send true rather than false.
     saveTagsImmediately: false,
@@ -194,8 +195,8 @@
   // old to know about leases" and warn the user accordingly.
   coop().respecters[PLUGIN_ID] = true;
 
-  // A fixed, agreed priority for the deterministic-ordering protocol below
-  // (`insertOrdered`) - not a capability like `respecters`, but a number both sides
+  // A fixed, agreed priority for Core's deterministic-ordering protocol
+  // (its `insertOrdered`) - not a capability like `respecters`, but a number both sides
   // have to pick once and keep consistent, the same way the two plugins pin their
   // overlapping CSS byte-identical. Higher sits closer to Save/Delete; this plugin's
   // performer and scene buttons were on the page first, so they keep that position
@@ -206,18 +207,34 @@
 
   // Declared at load, unconditionally: this plugin always performs this one path,
   // via its buttons at minimum, whatever its auto-merge settings say. `declares` is
-  // the N-way registry `PropagateTagsAndPerformers` (a later, generalised sibling
-  // that implements the same path among thirteen) reads to warn about redundant
+  // the N-way registry `PropagateTagsAndPerformers` (a later, generalized sibling
+  // that implements the same path among fourteen) reads to warn about redundant
   // work - see the repo-root AGENTS.md. The id matches its own path table exactly,
   // by agreement rather than by any shared code: the two plugins carry no shared
   // module, so the string `'tags:performer>scene'` is the entire contract.
   coop().declares[PLUGIN_ID] = ['tags:performer>scene'];
 
+  // **Whether this plugin's own button for a path is coming on an entity's page**, for a sibling that would draw the same one (the
+  // user, 2026-11-29: "The button [Add all Tags from all Performers] moves from 2nd position (after [Save]) to 4th (before [Delete])
+  // after page refresh is complete ... Undesirable"). Propagate Tags and Performers draws its own where ours is not showing; its
+  // answer came first, so its button stood in the row for a moment and ours then took its place, further right. 'pending' until
+  // the settings and the scene's check have answered, then 'yes' or 'no'; null where the button is switched off or the path is
+  // not ours.
+  coop().api[PLUGIN_ID] = {
+    version: PLUGIN_VERSION,
+    pathButton: function (pathId, entityId) {
+      if (pathId !== 'tags:performer>scene') return null;
+      if (!_settingsRead) return 'pending';
+      if (!settings.showManualMergeButtons) return null;
+      return sceneCheck && sceneCheck.id === String(entityId) ? sceneCheck.status : 'pending';
+    },
+  };
+
   var _standDownAnnounced = false;
   function autoMergeSuppressed() {
     var c = coop();
     var now = Date.now();
-    // Expired leases are dropped rather than honoured: a tab that crashes mid-run
+    // Expired leases are dropped rather than honored: a tab that crashes mid-run
     // must not leave auto-merge disabled until the next page reload.
     for (var i = c.leases.length - 1; i >= 0; i--) {
       if (!c.leases[i] || !(c.leases[i].until > now)) c.leases.splice(i, 1);
@@ -231,9 +248,18 @@
     return true;
   }
 
-  // Staging is the default, but it needs PluginApi. Where that is missing the button
-  // falls back to merging and saving, because the user never opted into review — they
-  // just get the behaviour their Stash can support.
+  // With no box to stage into, the scene button's dialog writes this scene: gray while the Edit form holds unsaved edits (Core's
+  // `formUnsaved`), saying why - a Save after its write would put them back (the user, 2026-11-11: "same thing should happen to
+  // buttons which save immediately"). Mid-flash its caption is its own feedback, left alone.
+  function sceneUnsaved() { return !stagingActive() && !!C.formUnsaved(); }
+  function sceneUnsavedGate(btn) {
+    if (btn.textContent !== btn._cpt2sLabel) return;
+    var off = sceneUnsaved();
+    if (btn.disabled !== off) btn.disabled = off;
+    if (btn._cpt2sTitle) btn._cpt2sTitle();
+  }
+  // Staging is the default, but it needs PluginApi. Where that is missing the scene button
+  // opens the review dialog instead, as it does with Save Immediately on.
   // COMPAT: a Stash with no `PluginApi.patch`, before Stash 0.31.0
   // (since MergePerformerTagsToScenes 0.8.0); remove when never on its own: it is also what
   // runs if a Stash drops that API.
@@ -245,15 +271,9 @@
   function warnNoStagingOnce() {
     if (_warnedNoStaging || settings.saveTagsImmediately || _tagPatchInstalled) return;
     _warnedNoStaging = true;
-    console.warn('[cpt2s] tag staging is unavailable — this Stash does not expose PluginApi ' +
-      'component patching, so "Add all Tags from all Performers" will merge and save directly.');
+    console.warn('[cpt2s] tag staging is unavailable - this Stash does not expose PluginApi ' +
+      'component patching, so "Add all Tags from all Performers..." opens its review dialog instead.');
   }
-  // Depth of merge work currently in flight. A counter rather than a boolean so
-  // that overlapping flows (a bulk update racing a single update, a manual button
-  // click racing auto-merge) cannot have the first one to finish re-open fetch
-  // interception while the others are still issuing mutations.
-  var _mergeDepth = 0;
-
   var _excludeTag     = null;   // the resolved tag, or null for a cached miss
   var _excludeTagName = '';
   var _excludeTagAt   = 0; // when the current cached hit/miss was resolved
@@ -264,23 +284,9 @@
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  // Runs fn() with fetch interception suppressed for the lifetime of the promise
-  // it returns. Every entry point into merge work goes through this, so the
-  // mutations we issue ourselves are never mistaken for user edits.
-  function guarded(fn) {
-    _mergeDepth++;
-    var p;
-    try {
-      p = fn();
-    } catch (e) {
-      _mergeDepth--;
-      throw e;
-    }
-    return p.then(
-      function (v) { _mergeDepth--; return v; },
-      function (e) { _mergeDepth--; throw e; }
-    );
-  }
+  // This plugin's own writes are each a `mutation MPTTS_…`, and the fetch wrapper lets them by on that name alone. A
+  // counter held for a whole merge once let every other save in the tab by too while it ran (review 2026-11-03, as
+  // Propagate's #26: a performer in 2,000 scenes merging, and a scene saved meanwhile went unseen).
 
   function getPerformerId() {
     var m = window.location.pathname.match(/^\/performers\/(\d+)(?:\/|$)/);
@@ -301,13 +307,14 @@
 
   function journalTags(scene, added, removing) {
     var name = scene.title || ((scene.files || [])[0] || {}).basename || '';
-    return { type: 'scenes', id: String(scene.id), name: name, field: 'tag_ids',
+    // `file`: its name is the file's, the scene having no title - so Undo History marks it (the user, 2026-11-16).
+    return { type: 'scenes', id: String(scene.id), name: name, file: (!scene.title && !!name) || undefined, field: 'tag_ids',
       before: removing ? added.slice() : [], after: removing ? [] : added.slice() };
   }
 
   function updateSceneTags(sceneId, tagIds) {
     return gqlRequest(
-      'mutation SceneUpdate($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }',
+      'mutation MPTTS_SceneUpdate($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }',
       { input: { id: sceneId, tag_ids: tagIds } }
     );
   }
@@ -319,7 +326,7 @@
   // which is exactly what an undo must not do.
   function removeSceneTags(sceneIds, tagIds) {
     return gqlRequest(
-      'mutation BulkSceneUpdate($input: BulkSceneUpdateInput!) {' +
+      'mutation MPTTS_BulkSceneUpdate($input: BulkSceneUpdateInput!) {' +
       '  bulkSceneUpdate(input: $input) { id }' +
       '}',
       { input: { ids: sceneIds, tag_ids: { ids: tagIds, mode: 'REMOVE' } } }
@@ -345,11 +352,10 @@
 
   // ── Merge logging (Core's Dev Mods: LOG_MPTTS) ────────────────────────────────────
 
-  // Scene fields the log line needs, spliced into whichever scene query is about to
-  // run. Requested only when logging is on: on the performer path these ride along
-  // with every scene of the performer, so they are pure weight otherwise.
+  // Scene fields the log line and Undo History's names need, spliced into whichever scene query is about to run. Always:
+  // asked only with console logging on, every auto-merge was recorded as an untitled scene (review 2026-11-02).
   function sceneLogFields() {
-    return logsToConsole(PLUGIN_ID) ? ' title files { basename }' : '';
+    return ' title files { basename }';
   }
 
   // A scene's title is optional in Stash, so fall back to the file name the way its
@@ -357,16 +363,15 @@
   // separately because the single-scene queries look the scene up by id and do not
   // ask for it back.
   //
-  // The label carries its own quotes and leaves the id outside them - "Name" (12),
-  // not "Name (12)" - so a title containing brackets cannot be misread as an id.
+  // The label carries its own quotes and leaves the id outside them - "Name" [12],
+  // not "Name [12]" - so a title containing brackets cannot be misread as an id.
   // NormalizeParentTags logs the same shape.
+  // With no title: "Untitled Scene " (`sceneLead`, Core's `nameLead`) and its file bare, then the id ((the user, 2026-11-20: "Every plugin, through Core")).
+  // `sceneLogLabel` is the half a line links; `sceneLead` the words before it.
+  function sceneLead(scene) { return C.nameLead('Scene', scene && scene.title); }
   function sceneLogLabel(scene, sceneId) {
-    var name = scene.title;
-    if (!name) {
-      var files = scene.files || [];
-      if (files.length) name = files[0].basename;
-    }
-    return '"' + (name || 'untitled') + '" (' + (scene.id || sceneId) + ')';
+    var file = scene.title ? '' : C.entityFile(scene);
+    return (scene.title ? C.nameText(scene.title, '') + ' ' : file ? file + ' ' : '') + '[' + (scene.id || sceneId) + ']';
   }
 
   function logInfo(msg) {
@@ -383,7 +388,7 @@
     if (!logsToConsole(PLUGIN_ID)) { _loggingAnnounced = false; return; }
     if (_loggingAnnounced) return;
     _loggingAnnounced = true;
-    logInfo('merge logging enabled — one line will appear here per tag merged into a scene. ' +
+    logInfo('merge logging enabled - one line will appear here per tag merged into a scene. ' +
       'The number in brackets after a name is that tag\'s or scene\'s id.');
   }
 
@@ -396,8 +401,8 @@
     if (!logsToConsole(PLUGIN_ID)) return;
     var label = sceneLogLabel(scene, sceneId);
     tags.forEach(function (t) {
-      logInfo('Tag "' + (t.name || 'unnamed') + '" (' + t.id + ') ' +
-        action + ' to Scene ' + label);
+      logInfo('Tag ' + (t.name ? tagQuoted(t.name, t.id) : '"unnamed"') + ' [' + t.id + '] ' +
+        action + ' to ' + sceneLead(scene) + label);
     });
   }
 
@@ -417,7 +422,7 @@
   // tag starts the filter working without a reload - what changed is that the run stops
   // meanwhile instead of proceeding without the protection it was asked for.
   // `PropagateTagsAndPerformers`' `resolveExclusionTagId` throws on the same condition,
-  // with the same message shape; the two were opposite until now.
+  // with the same message shape.
   function excludeTagMissing(name) {
     return new Error('The exclusion tag "' + name + '" does not exist, by name or by ' +
       'alias. Nothing was merged: running without it would write to the scenes it is ' +
@@ -532,7 +537,7 @@
       _excludeTagAt   = Date.now();
       if (!match) {
         console.warn('[cpt2s] exclusion tag not found: ' + name +
-          (had ? ' (it existed a moment ago — merging is stopping until it is back)' : ''));
+          (had ? ' (it existed a moment ago - merging is stopping until it is back)' : ''));
         throw excludeTagMissing(name);
       }
       return _excludeTag;
@@ -590,8 +595,15 @@
   // `pass`, when given, is a run in Undo History the merge adds to and leaves open - a
   // bulk edit's scenes are one run, finished by the caller once the last one is done.
   function mergeTagsIntoScene(sceneId, pass) {
-    return guarded(function () { return runMergeTagsIntoScene(sceneId, pass); });
+    return runMergeTagsIntoScene(sceneId, pass);
   }
+
+  // The reason the most recent `scenePlanFrom` refused, so a *cached* eligibility answer
+  // can still be explained. The gate probes once per scene, so without this the debug
+  // channel says nothing at all to someone who switches it on while already looking at
+  // the page whose button they are asking about - which is the normal way to switch it
+  // on. Read straight after the call that set it, never later.
+  var _lastPlanReason = null;
 
   // Everything between "here is a scene" and "here is what it needs", extracted so
   // the scene button's gate can ask the identical question the click answers.
@@ -600,16 +612,9 @@
   // button that hides while a click would have merged is the drift nobody would notice.
   // Returns `null` for a scene with nothing to do - no performers, no mergeable tags,
   // excluded, or already carrying everything.
-  // `who` labels the diagnostic line, because the gate and the click now ask this the
+  // `who` labels the diagnostic line, because the gate and the click ask this the
   // same question through this same function - two identical lines with nothing to tell
   // them apart would be worse than none.
-  // The reason the most recent `scenePlanFrom` refused, so a *cached* eligibility answer
-  // can still be explained. The gate probes once per scene, so without this the debug
-  // channel says nothing at all to someone who switches it on while already looking at
-  // the page whose button they are asking about - which is the normal way to switch it
-  // on. Read straight after the call that set it, never later.
-  var _lastPlanReason = null;
-
   function scenePlanFrom(scene, exclTagId, who) {
     function no(reason) { _lastPlanReason = reason; gateLog(who + ': no - ' + reason); return null; }
     if (!scene) return no('scene not found');
@@ -660,7 +665,7 @@
         { id: sceneId }
       ).then(function (data) {
         var scene = data.findScene;
-        var plan = scenePlanFrom(scene, exclTagId, 'merge into scene ' + sceneId);
+        var plan = scenePlanFrom(scene, exclTagId, 'merge into Scene [' + sceneId + ']');
         if (!plan) return false;
         return updateSceneTags(sceneId, plan.existingIds.concat(plan.missing)).then(function () {
           logMerges(plan.missing.map(function (id) { return plan.tagById[id]; }), scene, sceneId, 'saved');
@@ -720,15 +725,6 @@
     }
   }
 
-  // **The newest capture for this page is the live control, and nothing else is.** This
-  // used to prefer the capture whose contents matched what was last staged, on the
-  // reasoning that a second click has to see the already-staged list. It does - but
-  // staging mutates the capture's own `values`, so that stale capture goes on matching
-  // for ever, and the moment the user edits the box by hand the plugin is diffing against
-  // a list the form no longer holds. Newest-first needs no such rule: a newer capture is
-  // a more recent render, which is by definition more current, and it makes a second
-  // click correct for the same reason it makes a hand edit correct. It also deleted the
-  // "what we expect it to hold" bookkeeping rather than simplifying it.
   // What the scene's tag control is expected to be holding: our own last staged list if
   // we have written to it, otherwise whatever the scene carries on the server. The
   // picking rule itself is ᝯㄝₓ Core's - see `pickControl` for why neither "newest" nor
@@ -743,7 +739,7 @@
 
   // Resolves to a status string: 'staged' (with count), 'nochange', or 'excluded'.
   function stageTagsIntoSceneForm(sceneId) {
-    return guarded(function () {
+    return (function () {
       return resolveExclusionTagId().then(function (exclTagId) {
         return gqlRequest(
           'query FindSceneForStaging($id: ID!) {' +
@@ -772,7 +768,7 @@
           var expectedIds = _stagedForm.sceneId === sceneId ? _stagedForm.ids : existingIds;
           var control = findSceneTagControl(expectedIds);
           if (!control) {
-            throw new Error('could not find the scene tag editor — open the Edit tab first');
+            throw new Error('could not find the scene tag editor - open the Edit tab first');
           }
 
           // Diff against what is in the form, not what is on the server, so tags the
@@ -808,14 +804,15 @@
           return { status: 'staged', count: added.length };
         });
       });
-    });
+    })();
   }
 
-  function mergeTagsIntoAllPerformerScenes(performerId, onProgress) {
-    return guarded(function () { return runMergeTagsIntoAllPerformerScenes(performerId, onProgress); });
+  // `shared`: a pass the caller records several performers' merges in, as one run, and finishes itself.
+  function mergeTagsIntoAllPerformerScenes(performerId, onProgress, shared) {
+    return runMergeTagsIntoAllPerformerScenes(performerId, onProgress, shared);
   }
 
-  function runMergeTagsIntoAllPerformerScenes(performerId, onProgress) {
+  function runMergeTagsIntoAllPerformerScenes(performerId, onProgress, shared) {
     return resolveExclusionTagId().then(function (exclTagId) {
       return gqlRequest(
         'query FindPerformer($id: ID!) { findPerformer(id: $id) { tags { ' + tagFields() + ' } } }',
@@ -847,7 +844,7 @@
 
           var i = 0;
           var failed = 0;
-          var pass = journalPass('Tags merged into a performer\u2019s scenes');
+          var pass = shared || journalPass('Tags merged into a performer\'s scenes');
           // Skipped scenes advance the loop; only a scene that actually needs updating
           // chains a promise and re-enters. Recursing on skips instead grew the stack
           // by a frame per scene and overflowed at roughly twelve thousand consecutive
@@ -864,7 +861,7 @@
                 .catch(makeSceneFailureHandler(scene))
                 .then(next);
             }
-            pass.finish();
+            if (!shared) pass.finish();
             // Report failures only after every scene has been attempted, so one bad
             // scene cannot silently cancel the rest of the run.
             if (failed) {
@@ -878,7 +875,7 @@
           function makeSceneFailureHandler(scene) {
             return function (e) {
               failed++;
-              console.error('[cpt2s] scene ' + scene.id + ' update failed:', e);
+              console.error('[cpt2s] Scene [' + scene.id + '] update failed:', e);
             };
           }
 
@@ -900,23 +897,12 @@
 
   // ── Settings ──────────────────────────────────────────────────────────────
 
-  // loadSettings is called on every link click and popstate as well as on a timer, so
-  // that a settings change is picked up promptly after the user navigates away from
-  // the settings page. Those triggers fire far more often than settings actually
-  // change, and the query behind them is not free: Core's shared read
-  // (`pluginConfig`) returns every ᝯㄝₓ plugin's settings but De-Spicer's. Throttling keeps the prompt pickup while collapsing a
-  // burst of navigation into a single request, and stops a slow response from
-  // overlapping the next call.
-  // The manifest's setting keys, each mapped to the plugin's own name for it. One
-  // table rather than the three hand-kept lists this replaced - the unpacking below,
-  // the tooltip list, and the pair of keys the settings group is found by - because a
-  // key missing from any one of them failed silently: no tooltip, or an anchor that a
-  // rename could quietly break. `.tests/version.test.js` fails if the `.yml` declares a
-  // key this does not name.
+  // The stored setting keys, each mapped to the plugin's own name for it and its default: the
+  // one table `loadSettings`, the two dialogs and Core's `settingsPage` read. None has a row in
+  // the `.yml` - all eight are in the two dialogs - and `.tests/version.test.js` holds the
+  // two lists together.
   //
-  // The a1/b2/d1 prefixes on the manifest keys are what orders the settings page:
-  // `settings:` is a YAML map, so Stash renders the keys sorted, and without them
-  // "Save Immediately" lands five rows below the button toggle it modifies. This
+  // The a1/b2/c1 prefixes are part of the stored keys: renaming one resets every install. This
   // is the only place the wire names are read - the internal names on the right are
   // the plugin's own and stay plain. A `false` default means a boolean, `''` a string.
   var SETTING_MAP = {
@@ -927,11 +913,24 @@
     b1ExcludeSceneWithTagName:     ['excludeSceneWithTagName', ''],
     b2ExcludeSceneOrganized:       ['excludeSceneOrganized', false],
     c1ExcludeTagWithIgnoreAutoTag: ['excludeTagWithIgnoreAutoTag', false],
-    c2ExcludeTagWithCustomFieldName: ['excludeTagWithCustomFieldName', ''],
+    c2ExcludeTagWithCustomFieldName: ['excludeTagWithCustomFieldName', 'ᱜ╦╦🞮_Do_Not_Propagate_Tag'],
   };
+  // Every setting's default, for Core's Reset to Default Settings.
+  C.settingDefaults(PLUGIN_ID, function () {
+    var out = {};
+    for (var k in SETTING_MAP) if (hasOwn(SETTING_MAP, k)) out[k] = SETTING_MAP[k][1];
+    return out;
+  });
 
+  // loadSettings is called on every link click and popstate as well as on a timer, so
+  // that a settings change is picked up promptly after the user navigates away from
+  // the settings page. Those triggers fire far more often than settings actually
+  // change, and the query behind them is not free: Core's shared read
+  // (`pluginConfig`) returns every ᝯㄝₓ plugin's settings but De-Spicer's. Throttling keeps the prompt pickup while collapsing a
+  // burst of navigation into a single request, and stops a slow response from
+  // overlapping the next call.
   var LOAD_SETTINGS_MIN_INTERVAL_MS = 2000;
-  var _settingsLoadedAt = 0;
+  var _settingsLoadedAt = 0, _settingsRead = false;   // read once: until then no setting here is the user's
   var _settingsInFlight = false;
   var _siblingSettings = null;
   var _supersederSettings = null;
@@ -950,8 +949,9 @@
         for (var key in SETTING_MAP) {
           if (!hasOwn(SETTING_MAP, key)) continue;
           var spec = SETTING_MAP[key];
-          settings[spec[0]] = typeof spec[1] === 'boolean' ? !!ps[key] : (ps[key] || '');
+          settings[spec[0]] = typeof spec[1] === 'boolean' ? !!ps[key] : (ps[key] == null ? spec[1] : ps[key]);
         }
+        _settingsRead = true;
         // Every plugin's settings arrive in this one response - Stash cannot scope
         // it - so the sibling's are already paid for, and the task dialog uses them
         // to warn (see checkSibling). Kept as the raw object rather than unpacked
@@ -980,11 +980,8 @@
   // runPluginTask mutation carries.
   //
   // What the run does is what the performer button does, for every performer in the
-  // library. There is no dry-run phase: the merge only ever *adds* tags, and the set
-  // it would add is exactly what the per-performer pass computes scene by scene, so
-  // a planning pass would cost the same queries as the run itself and could still be
-  // stale by the time it was applied. The dialog opens ready-but-not-started
-  // instead, so the user confirms before anything is written.
+  // library: reviewed first - every tag it would add listed, nothing written - and
+  // written only on Apply N Changes.
 
   var TASK_STYLE_ID = 'cpt2s-task-style';
   var TASK_CSS =
@@ -993,29 +990,29 @@
     '.cpt2s-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.cpt2s-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.cpt2s-title{font-size:1.1rem;font-weight:600;}' +
+    '.cpt2s-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.cpt2s-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.cpt2s-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.cpt2s-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.cpt2s-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.cpt2s-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
     '.cpt2s-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;' +
-    'font-size:.8rem;line-height:1.35;min-height:14rem;}' +
+    'font-size:var(--gttx-fs-body,.8rem);line-height:1.35;min-height:14rem;}' +
     '.cpt2s-line{white-space:pre-wrap;word-break:break-word;}' +
-    '.cpt2s-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.cpt2s-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
     // The highlight, not the stale banner's red: nothing is broken and nothing needs doing
     // today. It is the repo's "a plugin wrote this" color, used here for the one
     // thing on this page that is about a plugin rather than about a setting.
     '.cpt2s-super{display:inline-block;max-width:22rem;margin:0 .5rem;vertical-align:middle;' +
     'padding:.2rem .45rem;border-left:4px solid var(--gttx-highlight,#ffc107);background:rgba(255,182,72,.14);' +
-    'color:var(--gttx-highlight,#ffc107);font-size:.75rem;line-height:1.3;font-weight:600;}' +
-    '.cpt2s-ERROR{color:#ff7373;} .cpt2s-WARN{color:var(--gttx-highlight,#ffc107);} .cpt2s-MERGE{color:#84d68a;}' +
+    'color:var(--gttx-highlight,#ffc107);font-size:var(--gttx-fs-small,.75rem);line-height:1.3;font-weight:600;}' +
+    '.cpt2s-ERROR{color:var(--gttx-error,#ff7373);} .cpt2s-WARN{color:var(--gttx-highlight,#ffc107);} .cpt2s-MERGE{color:var(--gttx-good,#84d68a);}' +
     '.cpt2s-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     '.cpt2s-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
-    '.cpt2s-foot button{margin-right:.5rem;}' +
+    '.cpt2s-foot button{margin-right:.5rem;}.cpt2s-foot .cpt2s-unselall{margin-left:auto;}' +
     // **`!important`, because a hidden utility that loses a cascade is not one.** Every
     // one of these rules is a single class, so the last one written wins - and this one
     // is written before the strips and rows that set their own `display`. A `-hidden` on
@@ -1037,30 +1034,27 @@
     // but the first paragraph is the only thing that shortens it.
     '.cpt2s-desc-collapsed .cpt2s-p:not(:first-child){display:none;}' +
     '.cpt2s-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The box a tag's tooltip opens instead of the browser's own, which cannot hold a
     // picture. Fixed to the viewport and placed from the node, because the logs these
     // open over are `overflow:auto` boxes that would clip a positioned child against
     // their own top edge. `pointer-events:none` is load-bearing: a box that took the
     // pointer would fire mouseleave on the node, close, hand the pointer back and
-    // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
-    // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    // reopen. Unprefixed, like the Reload UI button's id - every plugin that names an
+    // entity draws this one box and it belongs to none of them.
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
     '.gttx-tipbox img{display:block;width:100%;max-height:14rem;object-fit:contain;' +
     'margin-bottom:.4rem;border-radius:3px;background:var(--gttx-sunken,#111a20);}' +
-    // The exclusion tag's own row, when the name in it names something. A link, so the
-    // tag is one click away and the name beside it can be selected; the same blue the
-    // dialog's own entity links use.
     // The mark beside a setting that names a custom field. Gray and `cursor:help`,
-    // not the tag links' blue: it opens a tooltip and goes nowhere. The one shared,
-    // unprefixed class in this repo besides the Reload UI button's id, and for the
-    // same reason - five plugins draw the identical mark.
+    // not the tag links' blue: it opens a tooltip and goes nowhere. Shared and
+    // unprefixed like the tip box above, and for the same reason - every plugin that
+    // names a custom field draws the identical mark.
     '.gttx-cftip{margin-left:.2em;font-family:monospace,monospace;font-size:1.25em;line-height:1;' +
     'color:var(--gttx-highlight,#ffc107);cursor:help;}' +
     // **A box of ours, not a native `title`, and the cursor is why.** A `title` opens
@@ -1082,9 +1076,10 @@
     '.gttx-cftipbox{display:none;position:fixed;left:0;top:0;' +
     'z-index:1600;width:max-content;max-width:min(48rem,60vw);padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-cftipped.gttx-cftip-open .gttx-cftipbox{display:block;}' +
+    // The 🔗 beside the exclusion tag's box and in its row's summary: a link to the tag the name resolves to.
     '.cpt2s-tagicon{margin-left:.9rem;text-decoration:none;}' +
     '.cpt2s-tagicon:hover{text-decoration:underline;}';
 
@@ -1163,7 +1158,7 @@
       // than part of what the tag is called, and underlining it would say otherwise. Two
       // segments, so `partsText` still produces the line it always did.
       parts.push({
-        text: '"' + ((t && t.name) || 'unnamed') + '" (' + tid + ')',
+        text: '"' + ((t && t.name) || 'unnamed') + '" [' + tid + ']',
         href: entityHref('tags', tid),
         title: d && tagHasDetail(d) ? tagTooltip(d, tid, 'unnamed') : null,
         tip: tid,
@@ -1175,7 +1170,7 @@
   }
 
   function performerLabel(p) {
-    return '"' + (p.name || 'unnamed') + '" (' + p.id + ')';
+    return '"' + (p.name || 'unnamed') + '" [' + p.id + ']';
   }
 
   // Where an entity of each type lives in Stash's UI, keyed by `TYPES[].key` - which
@@ -1193,7 +1188,7 @@
 
   // One entity named in the log: a link to its page, and a card on hover saying which
   // one it is. Every line here names a scene, a performer or a tag, and none of them is
-  // recognisable from a title and an id alone - which is what the log had.
+  // recognizable from a title and an id alone.
   function entSeg(key, id, text) {
     return { text: text, href: entityHref(key, String(id)),
       ent: { type: key, id: String(id) } };
@@ -1203,8 +1198,8 @@
   // label functions the log already writes, so a title and a log line can never
   // disagree about how an entity is named.
   //
-  // A query for a title, and it earns it: the dialog used to say "Performer 57", which
-  // names the one thing about that performer the user cannot recognise. It is one by-id
+  // A query for a title, and it earns it: a bare id names the one thing about that
+  // performer the user cannot recognize. It is one by-id
   // read, made while a dialog opens on a review about to make several.
   //
   // Falls back to the bare kind and id rather than rejecting - a dialog that cannot
@@ -1216,9 +1211,9 @@
       : 'query CPT2S_ScopeName($id: ID!) { findScene(id: $id) { id title files { basename } } }';
     return gqlRequest(query, { id: String(id) }).then(function (data) {
       var ent = (data && (performer ? data.findPerformer : data.findScene)) || { id: id };
-      return kind + ' ' + (performer ? performerLabel(ent) : sceneLogLabel(ent, id));
+      return performer ? kind + ' ' + performerLabel(ent) : sceneLead(ent) + sceneLogLabel(ent, id);
     }, function () {
-      return kind + ' ' + id;
+      return kind + ' [' + id + ']';
     });
   }
 
@@ -1269,6 +1264,7 @@
     this.pass = (this.pass || 0) + 1;
     this.tagsPlanned = 0;
     this.performersSeen = 0;
+    this.ticks = null;   // the plan's lines with a box each, once the scan has finished (`listPlan`)
     this.performersTotal = 0;
     this.scenesUpdated = 0;
     this.tagsAdded = 0;
@@ -1290,7 +1286,7 @@
     this.undoTotal = 0;
     this.cancelled = false;
     this.stopped = false;
-    // `lines` is the export buffer and survives a Rescan, because Copy log is meant
+    // `lines` is the export buffer and survives a Rescan, because Copy Log is meant
     // to hand over the whole session - rescan() saves it across this call. It is
     // emptied here rather than kept, so a first run starts clean without the
     // constructor needing a special case. The rendered log survives a Rescan too, so
@@ -1313,12 +1309,12 @@
     // A plain block, so a scoped title too long for one line wraps rather than being
     // clipped. Nothing to set: it is the default, and it holds only because no rule in
     // `TASK_CSS` makes this a flex child or sets `white-space`.
-    head.appendChild(el('div', 'cpt2s-title', PLUGIN_SHORT_NAME + ' - ' + stripEllipsis(this.taskName)));
+    var foldTitle = head.appendChild(el('div', 'cpt2s-title', PLUGIN_SHORT_NAME + ' - ' + stripEllipsis(this.taskName)));
     // The stale-script warning gets a box of its own, in the same red the settings
     // banner uses, rather than a sentence appended to `noteEl` among the run's other
     // warnings. Every other note here is about the library or another plugin; this one
     // is about the dialog itself running code the user has already replaced, and it is
-    // the only one that disables Proceed. It reads as a different kind of thing because
+    // the only one that disables Apply N Changes. It reads as a different kind of thing because
     // it is one.
     this.staleEl = el('div', 'cpt2s-stale cpt2s-hidden', '');
     head.appendChild(this.staleEl);
@@ -1332,15 +1328,17 @@
     // Same legend as NormalizeParentTags', because the log lines are the same shape:
     // the id sits outside the quotes, and the only other numbers here are counts
     // written as x250. Saying which is which is cheaper than a misread scene id.
-    head.appendChild(el('div', 'cpt2s-legend',
+    var foldPart1 = head.appendChild(el('div', 'cpt2s-legend',
       'Reading the log: the number in brackets after a name is that scene\'s, performer\'s or ' +
-      'tag\'s id - Scene "My Scene" (345) is the scene with id 345. Counts are written ' +
+      'tag\'s id - Scene "My Scene" [345] is the scene with id 345. Counts are written ' +
       'as x250, never in brackets.'));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(foldTitle, [foldPart1], 'cpt2s');
     this.noteEl = el('div', 'cpt2s-note', '');
     head.appendChild(this.noteEl);
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'cpt2s-progress', 'Starting...');
+    this.progressEl = el('div', 'cpt2s-progress', 'Starting…');
     this.modal.appendChild(this.progressEl);
 
     this.logEl = el('div', 'cpt2s-log');
@@ -1348,12 +1346,12 @@
 
     var foot = el('div', 'cpt2s-foot');
     // Orange: the two buttons that write. See "one color for a plugin wrote this".
-    this.proceedBtn = taskButton('Proceed', 'cpt2s-proceed');
+    this.proceedBtn = taskButton('Apply', 'cpt2s-proceed');
     this.cancelBtn  = taskButton('Cancel', 'cpt2s-cancel');
     this.stopBtn    = taskButton('Stop', 'cpt2s-stop cpt2s-hidden');
-    this.copyBtn    = taskButton('Copy log', 'cpt2s-copy');
-    this.saveLogBtn = taskButton('Save log', 'cpt2s-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn    = taskButton('Copy Log', 'cpt2s-copy');
+    this.saveLogBtn = taskButton('Save Log', 'cpt2s-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.undoBtn    = taskButton('Undo', 'cpt2s-undo cpt2s-hidden');
     [this.proceedBtn, this.undoBtn].forEach(function (b) {
@@ -1362,12 +1360,13 @@
     this.rescanBtn  = taskButton('Rescan', 'cpt2s-rescan cpt2s-hidden');
     this.closeBtn   = taskButton('Close', 'cpt2s-close cpt2s-hidden');
     this.proceedBtn.disabled = true;
-    this.undoBtn.title = 'Remove the tags this dialog added, from the scenes it added them to. ' +
+    this.undoBtn.title = '# Remove the tags this dialog added, from the scenes it added them to\n' +
       'Only what this dialog wrote, and only while it stays open.';
-    this.rescanBtn.title = 'Review again and replace the plan with whatever is left to merge. ' +
-      'The log is kept, and so is what Undo can still reverse.';
+    this.rescanBtn.title = '# Review again and replace the plan with whatever is left to merge\n' +
+      'The log is kept, and so is what **Undo** can still reverse.';
 
-    this.proceedBtn.addEventListener('click', function () { self.proceed(); });
+    // Apply, an other write (Core's `pressTwice`): where those ask, on as many lines as its first press found ticked.
+    this.proceedBtn.addEventListener('click', function () { if (C.pressTwice(self, self.proceedBtn, 'write', 'apply', self.ticks ? self.ticks.count() : 0)) self.proceed(); });
     this.cancelBtn.addEventListener('click', function () { self.cancel(); });
     this.stopBtn.addEventListener('click', function () { self.stop(); });
     this.copyBtn.addEventListener('click', function () { self.copy(); });
@@ -1375,9 +1374,15 @@
     this.undoBtn.addEventListener('click', function () { self.undo(); });
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
+    this.unselAllBtn = taskButton('Unselect All', 'cpt2s-unselall cpt2s-hidden');
+    this.selAllBtn = taskButton('Select All', 'cpt2s-selall cpt2s-hidden');
+    this.unselAllBtn.addEventListener('click', function () { if (self.ticks && !self.unselAllBtn.disabled) self.ticks.set(false); });
+    this.selAllBtn.addEventListener('click', function () { if (self.ticks && !self.selAllBtn.disabled) self.ticks.set(true); });
 
-    [this.proceedBtn, this.cancelBtn, this.stopBtn, this.copyBtn, this.saveLogBtn, this.undoBtn,
-      this.rescanBtn, this.closeBtn].forEach(function (b) { foot.appendChild(b); });
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.proceedBtn, this.cancelBtn, this.closeBtn, this.stopBtn, this.undoBtn, this.rescanBtn,
+      this.copyBtn, this.saveLogBtn, this.unselAllBtn, this.selAllBtn].forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
     wireEscape(this, 'cpt2s');
@@ -1409,7 +1414,7 @@
     // nothing to abandon and "Cancel" would be answering a question nobody asked.
     // Close is the same act with the honest word on it.
     var nothingToDo = ready && !this.plan.length;
-    this.show(this.proceedBtn, scanning || ready);
+    this.show(this.proceedBtn, true);
     this.show(this.cancelBtn, (scanning || ready) && !nothingToDo);
     this.show(this.stopBtn, applying || undoing);
     // Offered in ready as well as done: a rescan leaves the dialog holding a fresh
@@ -1421,7 +1426,9 @@
     // Undo is deliberately not gated on `stale`: it takes back tags this dialog has
     // already added, and stranding the user with a merge they cannot reverse would be
     // worse than the mismatch it is protecting them from.
-    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale;
+    this.show(this.unselAllBtn, ready && !!this.ticks);
+    this.show(this.selAllBtn, ready && !!this.ticks);
+    this.syncTicks();
     // Green when nothing is left to write: an empty plan, or a pass that has run. Undo
     // does not take the green away - it is an offer, not something waiting on the user.
     // Errors, a stopped pass and a stale script stay gray: those say "something is
@@ -1431,10 +1438,71 @@
     this.spin(scanning || applying || undoing);
   };
 
+  // Apply N Changes, Select All and Unselect All, as the ticks stand: Apply N Changes needs a line ticked, each of the two a line it would change.
+  TaskRun.prototype.syncTicks = function () {
+    var ready = this.state === 'ready', n = this.ticks ? this.ticks.count() : 0, all = this.ticks ? this.ticks.total() : 0;
+    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale || (!!this.ticks && !n);
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9; the user, 2026-11-23: "use Apply N Changes
+    // consistently everywhere"); always there, off with its reason when a press would do nothing (A5).
+    var writes = !ready ? 0 : this.ticks ? n : this.plan.length, caption = (writes ? 'Apply ' + plural(writes, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.proceedBtn.textContent !== caption) this.proceedBtn.textContent = caption;
+    var st = this.state, off = st === 'scanning' ? 'The plan is still being read.'
+      : st === 'applying' || st === 'undoing' ? 'Not while this dialog is writing.'
+        : st === 'done' ? 'Written. Rescan plans again from the library as it is now.'
+          : this.stale ? 'This page is running an older script than Stash has installed. Reload first.'
+              : !this.plan.length ? 'Nothing to change.' : this.ticks && !n ? 'Nothing is ticked.' : '';
+    this.proceedBtn.title = off || (this.ticks && n < all ? 'Write the ' + plural(n, 'tag assignment') + ' ticked of ' + all + '.'
+      : 'Write the ' + plural(writes, 'tag assignment') + ' listed.');
+    this.selAllBtn.disabled = !ready || !this.ticks || n === all;
+    this.unselAllBtn.disabled = !ready || !this.ticks || !n;
+    this.selAllBtn.title = this.selAllBtn.disabled && this.ticks && n === all ? 'Every line is ticked already.' : 'Tick every line of the plan, on every page.';
+    this.unselAllBtn.title = this.unselAllBtn.disabled && this.ticks && !n ? 'No line is ticked.' : 'Untick every line of the plan, on every page.';
+  };
+
+  // The plan's lines take the log's place, one per tag a scene gains, a box each (Core's `tickList`; the user, 2026-11-12:
+  // "Do all of them"): the MERGE lines drawn leave the log, and every addition is reached a page at a time, ticked.
+  TaskRun.prototype.listPlan = function () {
+    var self = this;
+    Array.prototype.slice.call(this.logEl.childNodes).forEach(function (n) {
+      if (/(^|\s)cpt2s-MERGE(\s|$)/.test(String(n.className || ''))) self.logEl.removeChild(n);
+    });
+    this.ticks = C.tickList({ prefix: 'cpt2s', plan: this.plan,
+      size: function (entry) { return entry.tagIds.length; },
+      key: function (entry, j) { return entry.scene.id + ':' + entry.tagIds[j]; },
+      fill: function (node, entry, j) {
+        var t = entry.tags[j] || {}, src = entry.tagFrom[j];
+        node.className += ' cpt2s-MERGE';
+        node.appendChild(el('span', null, '[MERGE] '));
+        C.drawParts(node, [{ text: sceneLead(entry.scene) }, entSeg('scenes', entry.scene.id, sceneLogLabel(entry.scene, entry.scene.id)),
+          { text: ' - Tag ' }, entSeg('tags', entry.tagIds[j], '"' + (t.name || 'unnamed') + '" [' + entry.tagIds[j] + ']'),
+          { text: ' - from Performer ' }, entSeg('performers', src.id, src.label)], 'cpt2s');
+      },
+      change: function () { self.syncTicks(); } });
+    this.logEl.appendChild(this.ticks.el);
+  };
+
+  // The plan as ticked: each scene a copy holding its ticked tags alone, and the performers they came from; one left with
+  // none dropped. Copies, so the list keeps showing every line as it was ticked.
+  function cutPlan(plan, ticks) {
+    var out = [];
+    plan.forEach(function (entry) {
+      var copy = { scene: entry.scene, existingIds: entry.existingIds, tagIds: [], tags: [], tagFrom: [], from: [] };
+      entry.tagIds.forEach(function (id, j) {
+        if (!ticks.ticked(entry, j)) return;
+        copy.tagIds.push(id);
+        copy.tags.push(entry.tags[j]);
+        copy.tagFrom.push(entry.tagFrom[j]);
+        if (copy.from.indexOf(entry.tagFrom[j]) === -1) copy.from.push(entry.tagFrom[j]);
+      });
+      if (copy.tagIds.length) out.push(copy);
+    });
+    return out;
+  }
+
   // The log - its cursor, lines, flush, and the Undo button's disarm - is Core's `runLog`.
   runLog(TaskRun.prototype, 'cpt2s');
 
-  // A run-level warning: into the log, where Copy log will carry it, and into the
+  // A run-level warning: into the log, where Copy Log will carry it, and into the
   // dialog head, where it stays visible after the log has scrolled past it. Appends
   // rather than assigns, so a second warning cannot silently replace the first;
   // begin() blanks the head on every pass, so a rescan re-derives both.
@@ -1459,11 +1527,11 @@
     for (id in counts) if (hasOwn(counts, id)) ids.push(id);
     if (!ids.length) return Promise.resolve();
     var self = this;
-    return gqlRequest(
-      'query CPT2STagDetail($ids: [ID!]) { findTags(ids: $ids) ' +
-      '{ tags { id name aliases description } } }', { ids: ids }
-    ).then(function (data) {
-      (((data.findTags || {}).tags) || []).forEach(function (t) { self.tagDetail[t.id] = t; });
+    // Through Core's `readByIds`: a tag deleted since only missing from the answer (the user, 2026-11-09).
+    return C.readByIds(ids, function (some) {
+      return gqlRequest('query CPT2STagDetail($ids: [ID!]) { findTags(ids: $ids) { tags { id name aliases description } } }', { ids: some });
+    }).then(function (data) {
+      ((((data || {}).findTags || {}).tags) || []).forEach(function (t) { self.tagDetail[t.id] = t; });
     }, function () { /* the recap still reads; it just does not hover */ });
   };
 
@@ -1528,7 +1596,7 @@
     this.checkSibling();
     this.checkDeclaredOverlap();
     // Not chained ahead of the walk: one small query against a pass that reads every
-    // performer in the library. It lands long before Proceed is reachable, and
+    // performer in the library. It lands long before Apply N Changes is reachable, and
     // setState is re-applied when it does.
     this.checkVersion();
 
@@ -1672,141 +1740,143 @@
       self.performersTotal = result.count || 0;
       if (!list.length) return;
 
-      var i = 0;
-      function nextChunk() {
-        // Performers with nothing mergeable are skipped here rather than costing a
-        // scene query each: on a large library that is most of the run's savings. The
-        // rest go out in chunks, which is the other half of it.
-        var chunk = [];
-        while (i < list.length && chunk.length < TASK_SCENE_CHUNK) {
-          if (self.cancelled) return;
-          var p = list[i++];
-          self.performersSeen++;
-          var perfTags = (p.tags || []).filter(function (t) {
-            return tagIsMergeable(t, exclTagId, (settings.excludeTagWithCustomFieldName || '').trim());
-          });
-          if (!perfTags.length) continue;
-          chunk.push({ p: p, tags: perfTags });
-        }
-        if (chunk.length) {
-          return self.scenesFor(chunk.map(function (c) { return c.p; })).then(function (by) {
-            // In the order the page listed them, which is the order the log had when
-            // each of these was a query of its own.
-            chunk.forEach(function (c) {
-              self.planPerformer(c.p, c.tags, exclTagId, by[String(c.p.id)] || []);
-            });
-            self.renderProgress();
-          }, function (e) {
-            // One line per performer, as before: the chunk is how they were asked
-            // about, not something the reader of a log has to know.
-            chunk.forEach(function (c) { self.sceneQueryFailed(c.p, e); });
-          }).then(nextChunk);
-        }
+      return self.planChunks(list, exclTagId).then(function () {
         self.renderProgress();
         if (self.cancelled || self.performersSeen >= self.performersTotal) return;
         return self.walk(page + 1, exclTagId);
-      }
-      return nextChunk();
+      });
     });
+  };
+
+  // Performers read with their tags, planned a chunk at a time - the walk's page, and a selection's (review 2026-11-02
+  // #53). One with nothing mergeable is passed over rather than costing a scene query (said, where `say`: a selection
+  // names what it was given); the rest's scenes are read `TASK_SCENE_CHUNK` performers to a query.
+  TaskRun.prototype.planChunks = function (list, exclTagId, say) {
+    var self = this, i = 0, cf = (settings.excludeTagWithCustomFieldName || '').trim();
+    function nextChunk() {
+      var chunk = [];
+      while (i < list.length && chunk.length < TASK_SCENE_CHUNK) {
+        if (self.cancelled) return Promise.resolve();
+        var p = list[i++];
+        self.performersSeen++;
+        var perfTags = (p.tags || []).filter(function (t) { return tagIsMergeable(t, exclTagId, cf); });
+        if (perfTags.length) { chunk.push({ p: p, tags: perfTags }); continue; }
+        if (!say) continue;
+        var none = [{ text: 'Performer ' }, entSeg('performers', p.id, performerLabel(p)),
+          { text: ' carries no mergeable tags - they have none, or every one is excluded.' }];
+        self.log('INFO', partsText(none), none);
+      }
+      if (!chunk.length) return Promise.resolve();
+      return self.scenesFor(chunk.map(function (c) { return c.p; })).then(function (by) {
+        // In the order the list holds them, which is the order the log had when
+        // each of these was a query of its own.
+        chunk.forEach(function (c) {
+          self.planPerformer(c.p, c.tags, exclTagId, by[String(c.p.id)] || []);
+        });
+        self.renderProgress();
+      }, function (e) {
+        // One line per performer, as before: the chunk is how they were asked
+        // about, not something the reader of a log has to know.
+        chunk.forEach(function (c) { self.sceneQueryFailed(c.p, e); });
+      }).then(nextChunk);
+    }
+    return nextChunk();
   };
 
   // ── Phase 1, scoped: what a manual button reviews ─────────────────────────
   //
-  // The same review pass, over one performer or one scene instead of the library. It
-  // goes through `reviewPerformer` / `sceneMergePlan` / `planScene` like the walk does,
+  // The same review pass, over chosen performers or scenes instead of the library. It
+  // goes through `planChunks` / `sceneMergePlan` / `planScene` like the walk does,
   // so the plan the dialog lists is the plan the walk would have listed - §3's "one
   // filter, one implementation" extended to the review itself. What it replaces is a
   // click that wrote with nothing in front of the user.
+  //
+  // A selection is read `SELECTION_CHUNK` ids to a request, not one each (review 2026-11-02 #53).
+  var SELECTION_CHUNK = 100;
   TaskRun.prototype.scanScope = function (exclTagId) {
     var self = this, perf = !!this.scope.performerIds;
-    var ids = perf ? this.scope.performerIds : this.scope.sceneIds;
+    var ids = (perf ? this.scope.performerIds : this.scope.sceneIds).map(String), parts = [];
     if (perf) this.performersTotal = ids.length;
-    return ids.reduce(function (chain, id) {
+    for (var i = 0; i < ids.length; i += SELECTION_CHUNK) parts.push(ids.slice(i, i + SELECTION_CHUNK));
+    return parts.reduce(function (chain, part) {
       return chain.then(function () {
         if (self.cancelled) return null;
-        return perf ? self.scanPerformer(id, exclTagId) : self.scanScene(id, exclTagId);
+        return perf ? self.scanPerformers(part, exclTagId) : self.scanScenes(part, exclTagId);
       });
     }, Promise.resolve());
   };
 
-  // One performer's scenes. `reviewPerformer` does the whole of it once the performer's
-  // own mergeable tags are in hand, which is the same shape the walk uses per page.
-  TaskRun.prototype.scanPerformer = function (performerId, exclTagId) {
+  // The chosen performers with their tags, then `planChunks` as the walk plans a page; one not found is said.
+  TaskRun.prototype.scanPerformers = function (ids, exclTagId) {
     var self = this;
-    return gqlRequest(
-      'query CPT2S_TaskPerformer($id: ID!) {' +
-      '  findPerformer(id: $id) { id name tags { ' + taskTagFields() + ' } }' +
-      '}',
-      { id: String(performerId) }
-    ).then(function (data) {
-      var p = data && data.findPerformer;
-      self.performersSeen++;
-      if (!p) {
-        self.log('ERROR', 'Performer ' + performerId + ' was not found.');
-        self.errors++;
-        return null;
-      }
-      var perfTags = (p.tags || []).filter(function (t) {
-        return tagIsMergeable(t, exclTagId, (settings.excludeTagWithCustomFieldName || '').trim());
+    return C.readByIds(ids, function (some) {
+      return gqlRequest('query CPT2S_TaskPerformersByIds($ids: [ID!]) {' +
+        '  findPerformers(ids: $ids, filter: { per_page: -1 }) { performers { id name tags { ' + taskTagFields() + ' } } }' +
+        '}', { ids: some });
+    }).then(function (data) {
+      var by = {}, found = [];
+      ((((data && data.findPerformers) || {}).performers) || []).forEach(function (p) { by[String(p.id)] = p; });
+      ids.forEach(function (id) {
+        if (hasOwn(by, id)) { found.push(by[id]); return; }
+        // Deleted since it was chosen: said as the other plugins say it, not an error (the user, 2026-11-09).
+        self.performersSeen++;
+        self.log('SKIP', 'Performer [' + id + ']: left alone - gone already.');
       });
-      if (!perfTags.length) {
-        var none = [{ text: 'Performer ' }, entSeg('performers', p.id, performerLabel(p)),
-          { text: ' carries no mergeable tags - they have none, or every one is excluded.' }];
-        self.log('INFO', partsText(none), none);
-        self.renderProgress();
-        return null;
-      }
-      return self.reviewPerformer(p, perfTags, exclTagId);
+      return self.planChunks(found, exclTagId, true).then(function () { self.renderProgress(); });
     });
   };
 
   // One scene, from the other end: its performers are the sources, and each contributes
   // to the same single plan entry - which is exactly what `planScene` is for, and why
   // this does not need a plan shape of its own.
-  TaskRun.prototype.scanScene = function (sceneId, exclTagId) {
+  TaskRun.prototype.scanScenes = function (ids, exclTagId) {
     var self = this;
-    return gqlRequest(
-      'query CPT2S_TaskScene($id: ID!) {' +
-      '  findScene(id: $id) {' +
-      '    id organized title files { basename } tags { id }' +
-      '    performers { id name tags { ' + taskTagFields() + ' } }' +
-      '  }' +
-      '}',
-      { id: String(sceneId) }
-    ).then(function (data) {
-      var scene = data && data.findScene;
-      if (!scene) {
-        self.log('ERROR', 'Scene ' + sceneId + ' was not found.');
-        self.errors++;
-        return;
-      }
-      // Said out loud rather than left as an empty plan: an excluded scene and a scene
-      // that already has everything are one empty dialog and two different things to go
-      // and fix. `sceneMergePlan` folds both into `null`, so this asks first.
-      if (sceneIsExcluded(scene, exclTagId)) {
-        var skip = [{ text: 'Scene ' }, entSeg('scenes', scene.id, sceneLogLabel(scene, scene.id)),
-          { text: ' is excluded by a filter (Organized, or the exclusion tag). Nothing to merge.' }];
-        self.log('INFO', partsText(skip), skip);
-        self.renderProgress();
-        return;
-      }
-      var performers = scene.performers || [];
-      self.performersTotal += performers.length;
-      var cfName = (settings.excludeTagWithCustomFieldName || '').trim();
-      performers.forEach(function (p) {
-        self.performersSeen++;
-        var perfTags = (p.tags || []).filter(function (t) {
-          return tagIsMergeable(t, exclTagId, cfName);
-        });
-        if (!perfTags.length) return;
-        var perfTagById = {};
-        perfTags.forEach(function (t) { perfTagById[t.id] = t; });
-        var need = sceneMergePlan(scene, Object.keys(perfTagById), exclTagId, self);
-        if (!need) return;
-        self.planScene(scene, need, perfTagById, p);
-      });
-      self.renderProgress();
+    return C.readByIds(ids, function (some) {
+      return gqlRequest('query CPT2S_TaskScenesByIds($ids: [ID!]) {' +
+        '  findScenes(ids: $ids, filter: { per_page: -1 }) { scenes {' +
+        '    id organized title files { basename } tags { id }' +
+        '    performers { id name tags { ' + taskTagFields() + ' } }' +
+        '  } }' +
+        '}', { ids: some });
+    }).then(function (data) {
+      var by = {};
+      ((((data && data.findScenes) || {}).scenes) || []).forEach(function (sc) { by[String(sc.id)] = sc; });
+      ids.forEach(function (id) { self.planOneScene(hasOwn(by, id) ? by[id] : null, id, exclTagId); });
     });
+  };
+  // One chosen scene, read with its performers and their tags: planned as the walk would plan it, or said why not.
+  TaskRun.prototype.planOneScene = function (scene, sceneId, exclTagId) {
+    var self = this;
+    if (!scene) {
+      self.log('SKIP', 'Scene [' + sceneId + ']: left alone - gone already.');
+      return;
+    }
+    // Said out loud rather than left as an empty plan: an excluded scene and a scene
+    // that already has everything are one empty dialog and two different things to go
+    // and fix. `sceneMergePlan` folds both into `null`, so this asks first.
+    if (sceneIsExcluded(scene, exclTagId)) {
+      var skip = [{ text: sceneLead(scene) }, entSeg('scenes', scene.id, sceneLogLabel(scene, scene.id)),
+        { text: ' is excluded by a filter (Organized, or the exclusion tag). Nothing to merge.' }];
+      self.log('INFO', partsText(skip), skip);
+      self.renderProgress();
+      return;
+    }
+    var performers = scene.performers || [];
+    self.performersTotal += performers.length;
+    var cfName = (settings.excludeTagWithCustomFieldName || '').trim();
+    performers.forEach(function (p) {
+      self.performersSeen++;
+      var perfTags = (p.tags || []).filter(function (t) {
+        return tagIsMergeable(t, exclTagId, cfName);
+      });
+      if (!perfTags.length) return;
+      var perfTagById = {};
+      perfTags.forEach(function (t) { perfTagById[t.id] = t; });
+      var need = sceneMergePlan(scene, Object.keys(perfTagById), exclTagId, self);
+      if (!need) return;
+      self.planScene(scene, need, perfTagById, p);
+    });
+    self.renderProgress();
   };
 
   // ── The scenes a page of performers appears in ────────────────────────────
@@ -1859,9 +1929,8 @@
     });
   };
 
-  // What one performer's scenes mean for the plan, once they are in hand. Split out of
-  // `reviewPerformer` so the chunked walk and the scoped single-performer run share it
-  // rather than each having a copy of the loop.
+  // What one performer's scenes mean for the plan, once they are in hand: `planChunks`' one
+  // loop, for the walk and a selection alike.
   TaskRun.prototype.planPerformer = function (p, perfTags, exclTagId, scenes) {
     var self = this;
     var perfTagIds = perfTags.map(function (t) { return t.id; });
@@ -1881,14 +1950,6 @@
     this.errors++;
   };
 
-  TaskRun.prototype.reviewPerformer = function (p, perfTags, exclTagId) {
-    var self = this;
-    return this.scenesFor([p]).then(function (by) {
-      self.planPerformer(p, perfTags, exclTagId, by[String(p.id)] || []);
-      self.renderProgress();
-    }, function (e) { self.sceneQueryFailed(p, e); });
-  };
-
   // Folds one performer's needs for one scene into that scene's single plan entry.
   TaskRun.prototype.planScene = function (scene, need, perfTagById, p) {
     var entry = this.planByScene[scene.id];
@@ -1898,16 +1959,18 @@
         existingIds: need.existingIds,
         tagIds: [],
         tags: [],
+        tagFrom: [],   // in step with `tagIds`: the performer that tag came from, a line of its own in the list
         from: [],
       };
       this.planByScene[scene.id] = entry;
       this.plan.push(entry);
     }
     var added = [];
-    var self = this;
+    var self = this, src = { id: p.id, label: performerLabel(p) };
     need.missing.forEach(function (id) {
       if (entry.tagIds.indexOf(id) !== -1) return;   // another performer already needs it
       entry.tagIds.push(id);
+      entry.tagFrom.push(src);
       entry.tags.push(perfTagById[id]);
       added.push(perfTagById[id]);
       self.tagsById[id] = perfTagById[id];
@@ -1915,19 +1978,19 @@
       // of its performers asked for the tag.
       self.plannedTagCounts[id] = (hasOwn(self.plannedTagCounts, id) ? self.plannedTagCounts[id] : 0) + 1;
     });
-    entry.from.push({ id: p.id, label: performerLabel(p) });
+    entry.from.push(src);
     this.tagsPlanned += added.length;
     if (added.length) {
       var parts = [{ text: 'Performer ' },
         entSeg('performers', p.id, performerLabel(p)),
-        { text: ' - Scene ' },
+        { text: ' - ' + sceneLead(scene) },
         entSeg('scenes', scene.id, sceneLogLabel(scene, scene.id)),
         { text: ' - ' + plural(added.length, 'tag') + ': ' }];
       added.forEach(function (t, i) {
-        parts.push(entSeg('tags', t.id, '"' + (t.name || 'unnamed') + '" (' + t.id + ')'));
+        parts.push(entSeg('tags', t.id, '"' + (t.name || 'unnamed') + '" [' + t.id + ']'));
         if (i < added.length - 1) parts.push({ text: ', ' });
       });
-      // `partsText` is what goes into `lines`, so Copy log hands over exactly the
+      // `partsText` is what goes into `lines`, so Copy Log hands over exactly the
       // text it always did - a link and a card are not text.
       this.log('MERGE', partsText(parts), parts);
     }
@@ -1952,7 +2015,7 @@
         cpt2s('[cpt2s] version check: running ' + PLUGIN_VERSION + ', which is what is installed.');
         return;
       }
-      // The plan is being computed by code that is not what is installed, so Proceed
+      // The plan is being computed by code that is not what is installed, so Apply N Changes
       // is held back until the page is reloaded. This is the one warning in this
       // dialog that blocks: every other one is about the library or another plugin,
       // where the user knows more than the dialog does - here the dialog knows
@@ -1961,9 +2024,9 @@
       var msg = '\u26a0 This page is running ' + PLUGIN_SHORT_NAME + ' ' + PLUGIN_VERSION +
         ', but ' + installed + ' is installed. Reload the page (F5) and run the task again; ' +
         'if this warning comes back, hard-refresh with Ctrl+Shift+R (\u2318+Shift+R on a Mac). ' +
-        'Proceed stays disabled until the script matches, since the plan would be computed by ' +
+        'Apply N Changes stays disabled until the script matches, since the plan would be computed by ' +
         'the older code.';
-      // Into the log as well as the box: Copy log is how a user reports this, and a
+      // Into the log as well as the box: Copy Log is how a user reports this, and a
       // warning that only exists as chrome is one they cannot paste.
       self.log('WARN', msg);
       self.showStale(msg);
@@ -1982,9 +2045,10 @@
     if (!this.plan.length) {
       this.log('INFO', 'Nothing to merge.');
     } else {
+      this.listPlan();
       this.log('INFO', 'Review complete: ' + plural(this.tagsPlanned, 'tag assignment') +
         ' across ' + plural(this.plan.length, 'scene') +
-        '. Nothing has been written. Press Proceed to apply.');
+        '. Nothing has been written. Untick what you do not want and press Apply N Changes.');
       this.logTagSummary(this.plannedTagCounts, 'to add');
     }
     this.setState('ready');
@@ -2002,11 +2066,10 @@
   // per unit and released in every outcome - success, failure, Stop - so a reactive
   // plugin is never left standing down.
   //
-  // One guard around the whole thing rather than one per unit: every scene written
-  // would otherwise look to our own fetch wrapper like a user edit and re-enter the
-  // merge - and `bulkSceneUpdate`, which the undo issues, is precisely what auto-merge
-  // on scene update watches for, so without this an undo would merge the tags straight
-  // back in. That is internal re-entrancy; the lease is about other plugins, and the
+  // Its own writes go by on their name (`MPTTS_`, the fetch wrapper's first test): every
+  // scene written would otherwise look like a user edit and re-enter the merge - and
+  // `bulkSceneUpdate`, which the undo issues, is precisely what auto-merge on scene update
+  // watches for. That is internal re-entrancy; the lease is about other plugins, and the
   // two are not substitutes.
   //
   // Progress is rendered by `applyEntry`/`undoBatch` themselves, not from here.
@@ -2021,14 +2084,11 @@
       pass.finish().then(function (line) { if (line) self.log('INFO', line); });
     };
 
-    guarded(function () {
-      function next() {
-        if (self.stopped || i >= units.length) return Promise.resolve();
-        lease.renew();
-        return step(units[i++]).then(next);
-      }
-      return next();
-    }).then(function () {
+    (function next() {
+      if (self.stopped || i >= units.length) return Promise.resolve();
+      lease.renew();
+      return step(units[i++]).then(next);
+    })().then(function () {
       lease.release();
       finish.call(self);
       recorded();
@@ -2043,7 +2103,11 @@
 
   TaskRun.prototype.proceed = function () {
     if (this.state !== 'ready' || !this.plan.length) return;
-    var self = this;
+    var self = this, ticks = this.ticks;
+    if (ticks && !ticks.count()) return;
+    // One path, so nothing an unticked line adds is carried on: the plan is cut to the ticked lines.
+    if (ticks && ticks.count() < ticks.total()) this.plan = cutPlan(this.plan, ticks);
+    if (ticks) ticks.freeze(true);
     this.disarmUndo();   // any other button takes back an armed Undo, as Rescan and Close do
     this.setState('applying');
     this.scenesUpdated = 0;
@@ -2079,7 +2143,7 @@
         self.appliedTagCounts[id] = (hasOwn(self.appliedTagCounts, id) ? self.appliedTagCounts[id] : 0) + 1;
       });
       logMerges(entry.tags, entry.scene, entry.scene.id, 'saved');
-      var parts = [{ text: 'Scene ' },
+      var parts = [{ text: sceneLead(entry.scene) },
         entSeg('scenes', entry.scene.id, sceneLogLabel(entry.scene, entry.scene.id)),
         { text: ' - ' + plural(entry.tagIds.length, 'tag') + ' added - from Performer ' }];
       entry.from.forEach(function (f, i) {
@@ -2089,7 +2153,7 @@
       self.log('MERGE', partsText(parts), parts);
       self.renderProgress();
     }, function (e) {
-      var failed = [{ text: 'Scene ' },
+      var failed = [{ text: sceneLead(entry.scene) },
         entSeg('scenes', entry.scene.id, sceneLogLabel(entry.scene, entry.scene.id)),
         { text: ' update failed: ' + (e && e.message ? e.message : e) }];
       self.log('ERROR', partsText(failed), failed);
@@ -2104,7 +2168,7 @@
       (this.stopped ? ' (stopped early; what was written stays written)' : '') +
       '. Press Rescan to review what is left.');
     // Counted from what was written, not from the plan: a failed scene, or a Stop,
-    // must not be summarised as though it had landed.
+    // must not be summarized as though it had landed.
     this.logTagSummary(this.appliedTagCounts, 'added');
     this.setState('done');
     this.flush();
@@ -2168,22 +2232,17 @@
   // Allowed from ready and done - anywhere the dialog is not itself mid-write. It
   // finishes in done either way: once the writes are reversed, a plan reviewed
   // against the library as it was no longer describes it, so Rescan is the honest
-  // next step rather than a Proceed left armed over stale ground.
+  // next step rather than an Apply N Changes left armed over stale ground.
   TaskRun.prototype.undo = function () {
     if ((this.state !== 'ready' && this.state !== 'done') || !this.undoable.length) return;
     var self = this;
 
     // A single click here starts a library-wide write, in the one state where the
-    // user is most likely to be clicking around - Copy log, Rescan and Close are its
-    // neighbours - so it arms and asks. The count is what makes the prompt worth
+    // user is most likely to be clicking around - Copy Log, Rescan and Close are its
+    // neighbors - so it arms and asks. The count is what makes the prompt worth
     // reading: it is the scope of the reversal, not a generic "are you sure".
-    if (!this.undoArmed) {
-      this.undoArmed = true;
-      this.undoBtn.textContent = 'Undo ' + plural(this.undoable.length, 'scene') + '?';
-      this.undoTimer = setTimeout(function () { self.disarmUndo(); }, TASK_UNDO_ARM_MS);
-      return;
-    }
-    this.disarmUndo();
+    // An other write (Core's `pressTwice`): where those ask, it asks with its count.
+    if (!C.pressTwice(this, this.undoBtn, 'write', 'undo ' + plural(this.undoable.length, 'scene'))) return;
 
     this.setState('undoing');
     this.stopped = false;
@@ -2221,15 +2280,15 @@
           self.undoneTagCounts[id] = (hasOwn(self.undoneTagCounts, id) ? self.undoneTagCounts[id] : 0) + 1;
         });
         self.undone++;
-        var back = [{ text: 'Undo - Scene ' },
+        var back = [{ text: 'Undo - ' + sceneLead(entry.scene) },
           entSeg('scenes', entry.scene.id, sceneLogLabel(entry.scene, entry.scene.id)),
           { text: ' - ' + plural(entry.tagIds.length, 'tag') + ' removed again' }];
         self.log('MERGE', partsText(back), back);
       });
       self.renderProgress();
     }, function (e) {
-      self.log('ERROR', 'Undo failed for ' + plural(ids.length, 'scene') + ' (' +
-        ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', ...' : '') + '): ' +
+      self.log('ERROR', 'Undo failed for ' + plural(ids.length, 'scene') + ' (ids ' +
+        ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', …' : '') + '): ' +
         (e && e.message ? e.message : e));
       self.errors++;
       self.undoFailed += batch.entries.length;
@@ -2255,7 +2314,7 @@
     if (this.state !== 'applying' && this.state !== 'undoing') return;
     this.stopped = true;
     this.log('WARN', 'Stopping after the current ' +
-      (this.state === 'undoing' ? 'request' : 'scene') + '...');
+      (this.state === 'undoing' ? 'request' : 'scene') + '…');
   };
 
   TaskRun.prototype.cancel = function () {
@@ -2271,9 +2330,10 @@
   //
   // The rendered log is kept rather than emptied: the "--- Rescan ---" marker
   // separates the passes, and a log that stays until the dialog closes is the whole
-  // session on screen - the same thing Copy log has always handed over.
+  // session on screen - the same thing Copy Log has always handed over.
   TaskRun.prototype.rescan = function () {
     this.disarmUndo();
+    if (this.ticks) this.ticks.retire();   // kept in the log, as the lines a rescan follows are
     var lines = this.lines.slice();
     // Carried across the reset for the same reason `lines` is: both are the record
     // of what this dialog has already done, and a rescan starts a pass rather than
@@ -2300,7 +2360,7 @@
     copyToClipboard(this.logLines(), function (ok) {
       holdWidth(self.copyBtn);
       self.copyBtn.textContent = ok ? 'Copied' : 'Failed';
-      setTimeout(function () { self.copyBtn.textContent = 'Copy log'; }, 2000);
+      setTimeout(function () { self.copyBtn.textContent = 'Copy Log'; }, 2000);
     });
   };
 
@@ -2316,7 +2376,7 @@
     // Whatever this dialog wrote may have made a button on the page behind it eligible
     // or not, and the buttons were unreachable while it was open - so this is the first
     // moment a re-check is worth anything. The fetch wrapper's own invalidation cannot
-    // do it: every write in here runs inside `guarded()`, which returns before those
+    // do it: every write in here is one of ours (`MPTTS_…`), which it lets by before those
     // branches. Clearing only arms the probe; the tick is what runs it.
     sceneCheck = null;
     performerCheck = null;
@@ -2346,8 +2406,7 @@
   // ── Fetch interception for auto-merge ─────────────────────────────────────
   //
   // Wraps window.fetch to detect sceneUpdate / performerUpdate mutations from
-  // Stash itself. _mergeDepth guards against recursion when our own merge work
-  // fires a sceneUpdate mutation.
+  // Stash itself; our own (`MPTTS_…`) go by.
 
   var _fetch = window.fetch;
   // A scene save the auto-merge reacts to, registered on Core's settling registry - the
@@ -2361,7 +2420,7 @@
   window.fetch = function (url, opts) {
     // Layer 2 of the task interception, ahead of everything else: the mutation must
     // be answered rather than forwarded, so it cannot go through _fetch first, and
-    // the check has to sit in front of the _mergeDepth early return - a task click
+    // the check has to sit in front of the own-write early return - a task click
     // is a user action and stays one even if a merge happens to be in flight.
     if (typeof url === 'string' && url.indexOf('/graphql') !== -1 && opts && opts.body) {
       try {
@@ -2375,12 +2434,14 @@
     }
 
     var p = _fetch.apply(this, arguments);
-    if (_mergeDepth > 0 || typeof url !== 'string' || url.indexOf('/graphql') === -1 || !opts || !opts.body) {
+    if (typeof url !== 'string' || url.indexOf('/graphql') === -1 || !opts || !opts.body) {
       return p;
     }
     try {
       var parsed = JSON.parse(opts.body);
       var q = parsed.query || '';
+      // Our own writes, by name: a merge does not react to itself.
+      if (/^\s*mutation MPTTS_/.test(q)) return p;
       var vars = parsed.variables || {};
 
       // Our own settings saved - on Stash's settings page, or seeded - are read again once
@@ -2451,13 +2512,16 @@
           mutationSucceeded(p).then(function (ok) {
             if (!ok) return;
             var i = 0;
+            // One run for the whole edit, as a bulk scene edit's is (AGENTS.md; review 2026-11-02: one a performer).
+            var pass = journalPass('Tags merged into the scenes of ' + plural(performerIds.length, 'performer'));
             function nextPerformer() {
               if (i >= performerIds.length) {
+                pass.finish();
                 refreshSceneList();
                 return;
               }
               var pid = String(performerIds[i++]);
-              mergeTagsIntoAllPerformerScenes(pid)
+              mergeTagsIntoAllPerformerScenes(pid, null, pass)
                 .catch(function (e) { console.error('[cpt2s] auto-merge bulk performer:', e); })
                 .then(nextPerformer);
             }
@@ -2499,12 +2563,9 @@
       }
 
       // The same two branches for `sceneCheck`, which the scene button's eligibility
-      // gate needs. This cache had no invalidation at all before that,
-      // which was survivable while it only asked "has this scene any performers" - the
-      // one edit that could change that answer was rare. It is not survivable now that
-      // the gate reads the scene's own tags: adding a performer in the Edit tab and
-      // pressing Save has to make the button appear, and merging its tags has to make it
-      // go away, neither with a navigation.
+      // gate needs: it reads the scene's own tags, so adding a performer in the Edit tab
+      // and pressing Save has to make the button appear, and merging its tags has to make
+      // it go away, neither with a navigation.
       //
       // Unconditional on `autoMergeOnSceneUpdate`, for the reason §3 already states
       // about the performer pair: this decides whether a button appears, and that is not
@@ -2617,7 +2678,7 @@
       removePerformerButton();
       return;
     }
-    gateLogOnce('p:container', 'performer button: detail navbar found on performer ' + performerId);
+    gateLogOnce('p:container', 'performer button: detail navbar found on Performer [' + performerId + ']');
     var existing = document.querySelector('.' + PERFORMER_BTN_CLASS);
     if (existing) {
       if (existing.parentNode === container) return;
@@ -2629,13 +2690,13 @@
       // see `_lastPlanReason` for why that matters. Both halves named rather than the
       // verdict: "no tags of their own" and "in no scenes" are one absent button and
       // two different things to go and fix.
-      gateLogOnce('p:outcome', 'performer button, performer ' + performerCheck.id + ': ' +
+      gateLogOnce('p:outcome', 'performer button, Performer [' + performerCheck.id + ']: ' +
         (performerCheck.status === 'yes' ? 'SHOWN' : 'hidden') +
         (performerCheck.why ? ' - ' + performerCheck.why : ''));
     }
     if (!performerCheck || performerCheck.id !== performerId) {
       performerCheck = { id: performerId, status: 'pending' };
-      gateLog('probing performer ' + performerId + ' - the outcome below is this probe\'s');
+      gateLog('probing Performer [' + performerId + '] - the outcome below is this probe\'s');
       checkPerformerHasScenes(performerId);
       return;
     }
@@ -2643,27 +2704,24 @@
 
     var button = document.createElement('button');
     button.type = 'button';
-    button._coopOwner = PLUGIN_ID; // read by `insertOrdered`'s cross-plugin priority scan
+    button._coopOwner = PLUGIN_ID; // read by Core's `insertOrdered`, its cross-plugin priority scan
     // No spacing class here - `applyButtonSpacing` copies the row's own
     // margins inline and adds `mx-2` back itself when there is nothing to copy. A
     // Bootstrap `mx-*` is `!important` and would outrank the copied margins.
     button.className = 'btn ' + PLUGIN_BTN_VARIANT + ' ' + PERFORMER_BTN_CLASS;
-    // "Add Tags to all Scenes", not the older "Add Tags to Scene(s)": harmonized
-    // with PropagateTagsAndPerformers' naming convention, since that plugin's own
-    // manual-button dedup (§7d's `declares`) matches on this exact label text to
-    // decide whether its own identical-path button is already showing here.
+    // "Add Tags to all Scenes" is PropagateTagsAndPerformers' naming convention: that
+    // plugin's own manual-button dedup (§7d's `declares`) matches on this exact label text
+    // to decide whether its own identical-path button is already showing here.
     // "..." because the click opens the review dialog rather than merging - the
-    // convention every button in these plugins that asks something first now follows.
+    // convention of every button in these plugins that asks something first.
     button.textContent = PERFORMER_BTN_LABEL;
     // The scene set comes from a findScenes query keyed only on this performer, not
     // from the list below, so say so — an active filter looks like it ought to apply.
-    button.title = "Add this performer's tags to every scene featuring them. " +
+    button.title = "# Add this performer's tags to every scene featuring them\n" +
       "Opens a dialog listing every change first; nothing is written until you press " +
-      "Proceed. Filters and selections in the scene list are ignored.";
-    // This used to merge straight into every scene the performer appears in - the
-    // widest unreviewed write in the plugin, and the only one with no staging and no
-    // plan. It opens the task's own dialog scoped to this performer instead: same review,
-    // same Proceed, same Undo, over one performer's scenes instead of the library.
+      "**Apply N Changes**.\n---\nFilters and selections in the scene list are ignored.";
+    // It opens the task's own dialog scoped to this performer: same review, same Apply N Changes,
+    // same Undo, over one performer's scenes instead of the library.
     // The click makes a round trip before the dialog appears, and until it does the page
     // looks exactly as it did - which on a slow instance reads as a button that did
     // nothing and invites a second press. `Working...` and a disabled button for the
@@ -2676,7 +2734,7 @@
       if (!perfId) return;
       var orig = button.textContent;
       button.disabled = true;
-      button.textContent = 'Working...';
+      button.textContent = 'Working…';
       function done() {
         button.disabled = false;
         button.textContent = orig;
@@ -2699,17 +2757,13 @@
   var _sceneFlashToken = 0;
   var FLASH_MS = 1400;
 
-  // Eligibility, not existence. This used to ask only whether the scene
-  // had any performers, so a scene already carrying every one of their tags showed a
-  // button whose click could report nothing but "No changes" - which is what the
-  // *performer* button had never done (`checkPerformerHasScenes` has always required
-  // `hasTags && hasScenes`). The two of this plugin's own buttons disagreeing was never
-  // a decision; the performer side got the reasoning and this side was not revisited.
+  // Eligibility, not existence: a scene already carrying every one of its performers'
+  // tags shows no button, as a performer without tags or scenes shows none
+  // (`checkPerformerHasScenes`) - a click there could report nothing but "No changes".
   //
-  // It costs no extra round trip. The query grows from `performers { id }` to what a
-  // merge actually reads, and `scenePlanFrom` then answers exactly the question the
-  // click will answer - including the Organized and exclusion-tag filters and the
-  // custom-field tag rules, which the old gate could not see at all.
+  // One round trip: the query reads what a merge reads, and `scenePlanFrom` then answers
+  // exactly the question the click will answer - including the Organized and
+  // exclusion-tag filters and the custom-field tag rules.
   //
   // What it reads is the server. In staging mode the click diffs against the *form*, so
   // an unsaved edit is invisible here until Save - which the `sceneUpdate` branch in the
@@ -2723,7 +2777,7 @@
           '}',
           { id: sceneId }
         ).then(function (data) {
-          var plan = scenePlanFrom(data.findScene, exclTagId, 'scene button, scene ' + sceneId);
+          var plan = scenePlanFrom(data.findScene, exclTagId, 'scene button, Scene [' + sceneId + ']');
           if (sceneCheck && sceneCheck.id === sceneId) {
             sceneCheck.status = plan ? 'yes' : 'no';
             sceneCheck.why = _lastPlanReason;
@@ -2732,7 +2786,7 @@
       })
       .catch(function (e) {
         var failed = 'the check itself failed: ' + (e && e.message ? e.message : e);
-        gateLog('scene button, scene ' + sceneId + ': no - ' + failed);
+        gateLog('scene button, Scene [' + sceneId + ']: no - ' + failed);
         if (sceneCheck && sceneCheck.id === sceneId) { sceneCheck.status = 'no'; sceneCheck.why = failed; }
       });
   }
@@ -2759,21 +2813,18 @@
         'on a Scene that means the Edit tab is not open');
       return;
     }
-    gateLogOnce('s:container', 'scene button: row found on scene ' + sceneId);
+    gateLogOnce('s:container', 'scene button: row found on Scene [' + sceneId + ']');
 
     if (!sceneCheck || sceneCheck.id !== sceneId) {
       sceneCheck = { id: sceneId, status: 'pending' };
-      gateLog('probing scene ' + sceneId + ' - the outcome below is this probe\'s');
+      gateLog('probing Scene [' + sceneId + '] - the outcome below is this probe\'s');
       checkSceneHasPerformers(sceneId);
       return;
     }
-    // Not eligible means *removed*, not merely "not added". The
-    // already-exists early return used to sit above this check, so once the button was
-    // on the page nothing ever re-evaluated it - harmless while the gate asked only
-    // whether the scene had performers and nothing invalidated the cache anyway, and
-    // wrong the moment a save can make an eligible scene ineligible. A click that
-    // merges everything now takes its own button away.
-    gateLogOnce('s:outcome', 'scene button, scene ' + sceneId + ': ' +
+    // Not eligible means *removed*, not merely "not added": this check runs ahead of the
+    // already-there return below, since a save can make an eligible scene ineligible. A
+    // click that merges everything takes its own button away.
+    gateLogOnce('s:outcome', 'scene button, Scene [' + sceneId + ']: ' +
       (sceneCheck.status === 'yes' ? 'SHOWN' : 'hidden') +
       (sceneCheck.why ? ' - ' + sceneCheck.why : ''));
     var showing = document.querySelector('.' + SCENE_BTN_CLASS);
@@ -2782,7 +2833,7 @@
       return;
     }
     if (showing) {
-      // The caption depends on a setting, so a button already on the page is relabelled
+      // The caption depends on a setting, so a button already on the page is relabeled
       // rather than left saying "..." after staging was switched back on. Only while it
       // is showing its own label: mid-flash the text is "Added 3", and rewriting that
       // would cut the flash short.
@@ -2790,34 +2841,37 @@
       if (showing.textContent === showing._cpt2sLabel && showing._cpt2sLabel !== want) {
         showing.textContent = showing._cpt2sLabel = want;
       }
+      sceneUnsavedGate(showing);
       return;
     }
 
     var button = document.createElement('button');
     button.type = 'button';
-    button._coopOwner = PLUGIN_ID; // read by `insertOrdered`'s cross-plugin priority scan
+    button._coopOwner = PLUGIN_ID; // read by Core's `insertOrdered`, its cross-plugin priority scan
     // No spacing class here, same as the performer button - the fallback
     // `mx-2` (a left-only `ml-2` would not do, once this button lands *between* Save
     // and Delete rather than at the row's end) is applied by
     // `applyButtonSpacing` only when the row has no margins of its own to copy.
     button.className = 'btn ' + PLUGIN_BTN_VARIANT + ' ' + SCENE_BTN_CLASS;
-    // "Add all Tags from all Performers", not the older "Add Perf Tags" - same
-    // harmonization as the performer button above. `_cpt2sLabel` is what the caption
+    // "Add all Tags from all Performers" - the same naming convention as the performer
+    // button's. `_cpt2sLabel` is what the caption
     // is *supposed* to read, held apart from `textContent` because a click overwrites
     // that with "Adding..."/"Added 3" while a flash is in flight.
     button.textContent = button._cpt2sLabel = sceneButtonLabel();
     function updateSceneButtonTitle() {
-      button.title = stagingActive()
-        ? "Add all performer tags to the tag box for review — you still have to press Save"
-        : "Add all performer tags into this scene's tags. Opens a dialog listing every " +
-          "change first; nothing is written until you press Proceed.";
+      button.title = sceneUnsaved() ? C.UNSAVED_TIP : stagingActive()
+        ? "# Add all performer tags to the tag box for review\nYou still have to press **Save**"
+        : "# Add all performer tags into this scene's tags\nOpens a dialog listing every " +
+          "change first; nothing is written until you press **Apply N Changes**.";
     }
     updateSceneButtonTitle();
+    button._cpt2sTitle = updateSceneButtonTitle;
+    sceneUnsavedGate(button);
     button.addEventListener('mouseenter', updateSceneButtonTitle);
     button.addEventListener('click', function (event) {
       event.preventDefault();
       var sId = getSceneId();
-      if (!sId) return;
+      if (!sId || sceneUnsaved()) return;
       var btn = event.currentTarget;
       var orig = btn.textContent;
 
@@ -2839,7 +2893,7 @@
       }
       function fail(err) {
         console.error('[cpt2s]', err);
-        alert('Error merging tags: ' + err.message);
+        C.notice(PLUGIN_SHORT_NAME, 'Merging tags failed: ' + err.message);   // not the browser's alert box (the user, 2026-11-03)
         _sceneFlashToken++; // cancel any flash still in flight
         btn.disabled = false;
         btn.textContent = orig;
@@ -2849,7 +2903,7 @@
       holdWidth(btn);
 
       if (stagingActive()) {
-        btn.textContent = 'Adding...';
+        btn.textContent = 'Adding…';
         stageTagsIntoSceneForm(sId)
           .then(function (result) {
             btn.disabled = false;
@@ -2865,7 +2919,7 @@
 
       // No form to stage into, so the review happens in the dialog instead of not at
       // all. It plans this one scene through the same pass the library-wide
-      // task uses and writes nothing until Proceed - which is what the "..." on the
+      // task uses and writes nothing until Apply N Changes - which is what the "..." on the
       // caption promises. The button itself goes straight back to its label: the dialog
       // covers it, so a flash underneath would be a caption nobody can see.
       warnNoStagingOnce();
@@ -2881,13 +2935,13 @@
   // ── The selection menu ────────────────────────────────────────────────────
   //
   // The two buttons' runs over a list's ticked cards: the ticked performers' scenes, or the
-  // ticked scenes from their performers - the same review, nothing written until Proceed.
+  // ticked scenes from their performers - the same review, nothing written until Apply N Changes.
   C.selectionMenuItem({
     owner: PLUGIN_ID, label: SEL_PERFORMERS_LABEL,
     show: function (type) { return type === 'performers'; },
     tip: function (type, ids) {
       return 'Add the tags of the ' + plural(ids.length, 'selected performer', 'selected performers') +
-        ' to every scene featuring them. Opens a dialog listing every change first; nothing is written until you press Proceed.';
+        ' to every scene featuring them. Opens a dialog listing every change first; nothing is written until you press Apply N Changes.';
     },
     run: function (type, ids) {
       startTaskRun(stripEllipsis(SEL_PERFORMERS_LABEL) + ' - from ' + plural(ids.length, 'selected performer', 'selected performers'),
@@ -2899,7 +2953,7 @@
     show: function (type) { return type === 'scenes'; },
     tip: function (type, ids) {
       return 'Add their performers\' tags to the ' + plural(ids.length, 'selected scene', 'selected scenes') +
-        '. Opens a dialog listing every change first; nothing is written until you press Proceed.';
+        '. Opens a dialog listing every change first; nothing is written until you press Apply N Changes.';
     },
     run: function (type, ids) {
       startTaskRun(stripEllipsis(SEL_SCENES_LABEL) + ' - for ' + plural(ids.length, 'selected scene', 'selected scenes'),
@@ -2968,13 +3022,13 @@
   //
   // Core's `settingsPage` finds the group, splits the description behind Show more,
   // reduces each multi-paragraph setting to its summary, shows the stale-script banner
-  // and adds the labelled README link. It reads the heading through `headingText`,
+  // and adds the labeled README link. It reads the heading through `headingText`,
   // because the superseded notice below sits inside that h3.
   var README_URL = 'https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-MergePerformerTagsToScenes/README.md';
 
   // The group heading's own text, with the superseded notice - which sits inside that
   // h3, after the name - left out. Both readers of this heading are exact: the name
-  // match compares the whole string, and the installed version is a parenthesised
+  // match compares the whole string, and the installed version is a parenthesized
   // number anchored at the end. An injected node breaks both silently: the settings
   // group stops being findable by heading, and the stale-script banner stops finding
   // the installed version. So nothing reads `h3.textContent` directly.
@@ -2996,7 +3050,7 @@
 
   // ── "PropagateTagsAndPerformers has taken this over" ──────────────────────
   //
-  // That plugin performs this plugin's whole job as one of its thirteen paths, and
+  // That plugin performs this plugin's whole job as one of its fourteen paths, and
   // adopts these four exclusion filters where it has never had its own. Somebody
   // running both is running two implementations of one operation, and the place to
   // say so is beside the button that turns this one off.
@@ -3042,7 +3096,7 @@
     return supersederRegistered() || supersederPathEnabled(_supersederSettings);
   }
 
-  // That plugin keeps its thirteen paths in one string of `<id>=<MODE>` pairs, a path
+  // That plugin keeps its fourteen paths in one string of `<id>=<MODE>` pairs, a path
   // named twice taking its last mention. Anything that is not OFF is on - a mode this
   // reader has never heard of is one that plugin has and this copy does not know
   // about, which is still a path it walks.
@@ -3067,6 +3121,7 @@
       var ours = settings[mine];
       if (!ours) continue;                                  // default: '' or false
       var there = theirs[SUPERSEDER_EXCLUSIONS[mine]];
+      if (there == null && mine === 'excludeTagWithCustomFieldName') there = SETTING_MAP.c2ExcludeTagWithCustomFieldName[1];   // theirs unset is the same default
       if (typeof ours === 'boolean' ? !there : String(there || '') !== String(ours)) {
         return false;
       }
@@ -3161,33 +3216,37 @@
 
   // ── Two rows and two dialogs ──────────────────────────────────────────────
   //
-  // Eight settings - four about the buttons and the auto-merges, four filters - were eight
-  // rows of the group, and the page read as a wall. They are two rows now, each opening a
-  // dialog of Core's (`settingsDialog`): stored under the same keys, so nothing already set
-  // moves, the sibling plugin still adopts the filters from them, and config.yml still edits
+  // Eight settings - four about the buttons and the auto-merges, four filters - are two
+  // rows of the group, each opening a dialog of Core's (`settingsDialog`): stored each under
+  // its own key, so the sibling plugin adopts the filters from them and config.yml edits
   // them; each keeps its whole description on hover. The three switches that make this plugin
-  // write on its own are highlighted there, as they were on the page. The tag box gets its link and
-  // the field box its ⓕ beside them, where the rows carried them.
+  // write on its own are highlighted there. The tag box gets its link and the field box its
+  // ⓕ beside them.
   var BUTTON_FIELDS = [
     { key: 'a1ShowManualMergeButtons', label: 'Show Manual Buttons',
-      tip: 'Show "Add Tags to all Scenes..." on the performer detail view (not while editing) and "Add all ' +
-        'Tags from all Performers" on the scene Edit tab.\n\nButtons only appear when related content ' +
-        'exists - the performer button also needs the performer to have at least one tag.\n\nA caption ' +
-        'ending in "..." opens a dialog listing every change first; nothing is written until you press ' +
-        'Proceed.' },
+      tip: '# Show Manual Buttons ((off by default))\n' +
+        'Show **Add Tags to all Scenes...** on the performer detail view (not while editing) and **Add all Tags from all ' +
+        'Performers** on the scene Edit tab.\n\n' +
+        'Buttons only appear when related content exists - the performer button also needs the performer to have at least one tag.\n' +
+        '---\n' +
+        'A caption ending in `...` opens a dialog listing every change first; nothing is written until you press **Apply N Changes**.' },
     { key: 'a2SaveTagsImmediately', label: 'Save Immediately',
       warn: true,
-      tip: 'Make "Add all Tags from all Performers" review in a dialog instead of staging in the ' +
-        'form.\n\nLeave this off to stage the tags in the scene\'s tag box, so you can check them and ' +
-        'press Save yourself. Turned on - or on a Stash that cannot stage - the button opens a dialog ' +
-        'listing every change first, and nothing is written until you press Proceed. Only affects the ' +
-        'scene button; the performer button always reviews in the dialog, and auto-merge always saves.' },
+      tip: '# Save Immediately ((off by default))\n' +
+        'Make **Add all Tags from all Performers** review in a dialog instead of staging in the form.\n\n' +
+        'Leave this off to stage the tags in the scene\'s tag box, so you can check them and press **Save** yourself.\n\n' +
+        'Turned on - or on a Stash that cannot stage - the button opens a dialog listing every change first, and nothing is ' +
+        'written until you press **Apply N Changes**.\n' +
+        '---\n' +
+        'Only affects the scene button; the performer button always reviews in the dialog, and auto-merge always saves.' },
     { key: 'a3AutoMergeOnSceneUpdate', label: 'Auto-Merge when the Scene is Saved',
       warn: true,
-      tip: 'When a scene is saved, automatically merge all of its performers\' tags into that scene.' },
+      tip: '# Auto-Merge when the Scene is Saved ((off by default))\n' +
+        'When a scene is saved, automatically merge all of its performers\' tags into that scene.' },
     { key: 'a4AutoMergeOnPerformerUpdate', label: 'Auto-Merge when the Performer is Saved',
       warn: true,
-      tip: 'When a performer is saved, automatically merge their tags into all of their scenes.\n\nCovers ' +
+      tip: '# Auto-Merge when the Performer is Saved ((off by default))\n' +
+        'When a performer is saved, automatically merge their tags into all of their scenes.\n\nCovers ' +
         'every scene featuring the performer; filters and selections in the scene list are ignored.' },
   ];
 
@@ -3195,21 +3254,26 @@
     { key: 'b1ExcludeSceneWithTagName', label: 'Exclude Scenes Carrying This Tag', tag: true, warn: 'semi',
       text: true, wide: true,
       mark: function (v) { return exclusionMark(v); },
-      tip: 'Do not merge performer tags to scenes if the scene has this tag.\n\nMatched by exact name, ' +
-        'case-sensitive; a tag one of whose aliases is that exact string counts too, with the name ' +
-        'winning where both match. A link to the tag appears beside the box once it resolves - if it ' +
-        'does not, nothing here names anything, and every merge stops rather than writing into the ' +
-        'scenes this is meant to protect.' },
+      tip: '# Exclude Scenes Carrying This Tag\n' +
+        'Do not merge performer tags to scenes if the scene has this tag.\n\n' +
+        'Matched by exact name, case-sensitive; a tag one of whose aliases is that exact string counts too, with the name winning ' +
+        'where both match.\n' +
+        '!! A link to the tag appears beside the box once it resolves - if it does not, nothing here names anything, and every ' +
+        'merge stops rather than writing into the scenes this is meant to protect.' },
     { key: 'b2ExcludeSceneOrganized', label: 'Exclude Scenes Marked as Organized', warn: 'semi',
-      tip: 'Do not merge performer tags to scenes if the scene is marked as Organized' },
+      tip: '# Exclude Scenes Marked as Organized ((off by default))\n' +
+        'Do not merge performer tags to scenes if the scene is marked as Organized' },
     { key: 'c1ExcludeTagWithIgnoreAutoTag', label: 'Never Merge Tags Set to Ignore Auto Tag', warn: 'semi',
-      tip: 'Do not merge a performer tag to scenes if the tag is set to Ignore Auto Tag' },
+      tip: '# Never Merge Tags Set to Ignore Auto Tag ((off by default))\n' +
+        'Do not merge a performer tag to scenes if the tag is set to Ignore Auto Tag' },
     { key: 'c2ExcludeTagWithCustomFieldName', label: 'Never Merge Tags Marked via This Custom Field', warn: 'semi',
-      text: true, wide: true,
+      text: true, wide: true, dflt: SETTING_MAP.c2ExcludeTagWithCustomFieldName[1], emptyStays: true,
       cf: true, mark: function (v) { return v ? cfTipMark(v) : null; },
-      tip: 'Do not merge a performer tag to scenes if the tag has this custom field.\n\nOnly the presence ' +
+      tip: '# Never Merge Tags Marked via This Custom Field\n' +
+        'Do not merge a performer tag to scenes if the tag has this custom field. "' + SETTING_MAP.c2ExcludeTagWithCustomFieldName[1] +
+        '" by default, the field Propagate Tags and Performers reads for the same mark, so one field on a tag keeps it out of both.\n\nOnly the presence ' +
         'of the field matters - its value is ignored, so any value at all excludes the tag. Remove the ' +
-        'field from a tag to have it merged again.' },
+        'field from a tag to have it merged again. The box empty, no tag is left out by a field.' },
   ];
 
   // The settings under their stored keys, from the plugin's own names for them.
@@ -3224,7 +3288,7 @@
       var ps = ((data.configuration || {}).plugins || {})[PLUGIN_ID] || {}, out = {};
       for (var key in SETTING_MAP) {
         if (!hasOwn(SETTING_MAP, key)) continue;
-        out[key] = typeof SETTING_MAP[key][1] === 'boolean' ? !!ps[key] : (ps[key] || '');
+        out[key] = typeof SETTING_MAP[key][1] === 'boolean' ? !!ps[key] : (ps[key] == null ? SETTING_MAP[key][1] : ps[key]);
       }
       return out;
     });
@@ -3242,6 +3306,7 @@
   // The tag with its 🔗 and the field with its ⓕ after them, as the dialog draws them; each
   // exclusion in force in the semi level, as the dialog names them.
   function exclusionSummary(cfg) {
+    if (!_settingsRead) return '';   // the default field is not the user's: said once the settings are read, not before and then changed
     var q = function (k) { return String(cfg[k] || '').trim(); };
     var tag = q('b1ExcludeSceneWithTagName'), field = q('c2ExcludeTagWithCustomFieldName'), on = [];
     if (tag) on.push(['scenes tagged ', { text: '"' + tag + '"', tag: true, mark: function () { return exclusionMark(tag, EXCL_LINK_ID + '-sum'); } }]);
@@ -3296,18 +3361,6 @@
     C.paintTaskButtons(PLUGIN_NAME, TASKS, function () { return PLUGIN_BTN_VARIANT; });
   }
 
-  // The MutationObserver watches the whole SPA subtree, which churns constantly
-  // during video playback, so coalesce bursts into a single tick.
-  var _tickScheduled = false;
-  function scheduleTick() {
-    if (_tickScheduled) return;
-    _tickScheduled = true;
-    setTimeout(function () { _tickScheduled = false; tick(); }, 100);
-  }
-
-  // The DOM is watched through the shared bus rather than an observer of our own (`domBus`), subscribed
-  // at script bottom and on `load` - `subscribe` is idempotent - with no retry: a guard that reads as
-  // protection and provides none is worse than none, and the interval below covers a missed start.
   // Patches have to be registered before the components they target first render,
   // so this runs at script load. Stash sets window.PluginApi before loading plugin
   // scripts; the load-event retry only covers an unusual ordering.
@@ -3315,7 +3368,7 @@
     window.addEventListener('load', function () { installTagSelectPatch(); });
   }
 
-  window.addEventListener('load', function () { loadSettings(); domBus().subscribe(scheduleTick); tick(); });
+  window.addEventListener('load', function () { loadSettings(); tick(); });
   document.addEventListener('click', function (event) {
     var target = event.target;
     var link = target && target.closest ? target.closest('a') : null;
@@ -3328,14 +3381,12 @@
     setTimeout(function () { loadSettings(); }, 300);
   });
 
-  // Started before the observer so a missing/unobservable root can never stop the
-  // polling fallback from being installed.
-  setInterval(tick, 1000);
+  // The page watched through Core's shared page tick (`C.pageTick`): on its one-second timer, and on the frame after Stash's page
+  // changes - churning constantly during video playback, taken at most once per Core's gap.
+  C.pageTick(tick, { mutations: true });
   // force: the periodic refresh is the backstop that guarantees settings changes are
   // picked up, so it must never be throttled away by a recent navigation.
   setInterval(function () { loadSettings(true); }, 10000);
-
-  domBus().subscribe(scheduleTick);
 
   loadSettings();
   tick();

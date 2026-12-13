@@ -35,21 +35,32 @@ plugin you have, with no warning from Stash. See [Troubleshooting](#troubleshoot
 
 ## What you actually see
 
-Seventeen things: six are off until you turn them on, two counters on the cards are on, one says how
-many lines a dialog draws at once, one is the busy cursor's style and seven are colors — and [Undo History](#undo-history), which is on ([not everything can be undone](#what-undo-history-cannot-undo)).
+Thirty-five things: six are off until you turn them on - Ask Twice: Other Writes among them - seven counters on the cards, Not Saved beside edited fields, the player's time copied on a click, verbose descriptions and five of the six [Ask Twice](#asking-twice) switches are on, one says how
+many lines a dialog draws at once, one is the busy cursor's style, the update flash is on, two are the sizes of the hover cards' and the tooltips' text, one says whether an id follows a name, one says which names the plugins' settings show for a tag and seven are colors — and [Undo History](#undo-history), which is on ([not everything can be undone](#what-undo-history-cannot-undo)).
 
-Those seventeen are one dialog: the first row of this plugin's settings, **UI Customizations**, says
-what they are now, and its **UI Customizations...** button opens them. **Set All to Default**, at
-the bottom right of that dialog, puts all seventeen back to their defaults in their boxes; **Save**
-writes them, and **Close** leaves the settings as they were, so opening the dialog again brings the
-stored ones back. Below that
+Those thirty-five are one dialog: the first row of this plugin's settings, **UI / UX Customizations**, says
+what they are now, and its **UI / UX Customizations...** button opens them. The switches and Lines Drawn at Once sit two to a
+line, as do the two text sizes, each one's description in its tooltip; Busy Cursor, Flash Updates and the colors have
+theirs under them, beside their samples. **Set All to Default**, at
+the bottom right of that dialog, puts all thirty-five back to their defaults in their boxes; **Save**
+writes them, and the way out leaves the settings as they were, so opening the dialog again brings the
+stored ones back. In every settings dialog that way out reads **Close** while nothing differs from what is stored and
+**Cancel** once something does - and then its first press, or Escape, asks **Discard Changes? (5)** before a second one leaves, while **Ask Twice: Leaving With Unsaved Changes** is on. Below that
 row are the row for [Undo History](#undo-history)'s settings, **Maximum Log Lines Kept**
 ([below](#how-many-log-lines-a-dialog-keeps)), the **Case-Sensitive Matching** switch
-([below](#where-every-case-sensitive-box-starts)) and [Dev Mods](#dev-mods).
+([below](#where-every-case-sensitive-box-starts)), **Allow Changing an Animated GIF Image, Once**
+([below](#animated-gif-images-are-never-changed-unasked)), **Alternate Titles Heading in Details**
+and [Dev Mods](#dev-mods).
+
+**Alternate Titles Heading in Details** is the heading a scene's details list its other titles under, `Also Known As`
+unless you change it: what [ᝯㄝₓ Alternate Titles & Studios](../GTTx-AlternateTitlesAndStudios/README.md) collects from and
+[ᝯㄝₓ Stash-Box Sync](../GTTx-StashBoxSync/README.md) offers to take out. It is read alone on a line, at the start of the
+details or after a blank line, with a colon or none and in any letter case, a title a line under it - or followed on its
+own line by one title. One heading is read at a time: change it, and a block under the old one is text again.
 
 <img src="screenshots/settings.png" alt="Core's group on Settings → Plugins: each row says what its dialog holds now, above the button that opens it">
 
-<img src="screenshots/ui-customizations.png" alt="The UI Customizations dialog: a switch or a box for each setting, with what it does under it">
+<img src="screenshots/ui-customizations.png" alt="The UI / UX Customizations dialog: the switches two to a line, each one's description on hover, then Busy Cursor and Flash Updates with their samples and the two text sizes side by side">
 
 ### The Scene Tagger's duration mismatch
 
@@ -98,22 +109,39 @@ and fine to turn off.
 
 The ᝯㄝₓ dialogs, listings and cards name entities as links — a scene, a tag, a performer, the
 plugin's own README. Every one of them opens a **new tab**, which is what keeps the dialog you are
-reading open behind it.
-
-Turn on **Open Links in the Same Tab** and they all open in the tab you are already in, the way
-Stash's own links do. It reaches every ᝯㄝₓ plugin at once — this is the one place the answer is
-kept — and takes effect on the next link drawn rather than on the next page load.
-
-It is off by default, which is a new tab.
+reading open behind it. No setting changes that: a link followed in the tab it stands in would take
+the dialog with it, and what the dialog had read or scanned.
 
 ### Folding the plugins' settings
 
 Turn on **Fold Every ᝯㄝₓ Plugin's Settings** and every ᝯㄝₓ plugin's group on **Settings → Plugins**
 that has settings folds them under a chevron, folded to start; a click on the heading opens and
 shuts it, as Stash's own folding groups do. A plugin with no settings has nothing to fold and gets
-no chevron. Off, a group folds only where Stash folds the plugin groups around it - a Stash that
+no chevron, only the room of one, so its Disable button stands under the others'. Off, a group folds only where Stash folds the plugin groups around it - a Stash that
 folds only plugins with a setting of their own in the `.yml`, which would otherwise leave one whose
 settings are all in dialogs standing open among them.
+
+### The ᝯㄝₓ plugins in order
+
+On **Settings → Plugins** and **Settings → Tasks**, Core is listed first among the ᝯㄝₓ plugins, then the others
+in a fixed order: the plugins you use on anything at any time (Custom Fields Bulk Editor, Tag Bundle Clipboard,
+Find & Replace, Annotator, Find Duplicate URLs), then those of a curation pass in the order it runs them, ending with Orphan Cleanup,
+and De-Spicer last. A ᝯㄝₓ plugin newer than this Core's list follows them, by version, the highest first.
+Stash's own order - by name, or by folder on a released Stash - is kept for every
+other plugin, and the ᝯㄝₓ block stays where its first plugin was. Only what you see moves: the Tab key still
+goes through the plugins in Stash's order.
+
+### The whole suite under one heading
+
+Turn on **Gather the ᝯㄝₓ Suite Under One Heading** - the first of Core's settings - and the ᝯㄝₓ
+plugins take one line on **Settings → Plugins** and one on **Settings → Tasks**: a heading,
+**ᝯㄝₓ Suite For Stash (Core:** *its version* **)**, folded to start. The version is Core's, or that of the ᝯㄝₓ
+plugin released last when it is newer than Core (from the release dates Stash keeps for what it
+installed from a source; plugins copied in by hand have none, and then it is Core's). Click the heading
+and the plugins show beneath it, each folded to start too. What you open or fold - the heading and
+each plugin - is remembered in Core's own settings, so it is the same in every browser. A plugin
+warning that the page runs an older script stays in view with the heading folded, and the heading
+says so. Off, every group is shown as Stash draws it again, without reloading the page.
 
 ### The counts on the Tags, Performers and Custom Fields headings
 
@@ -121,33 +149,125 @@ The word **Tags** above a tag list says nothing about how long the list is, and 
 carrying forty the number is what you want before reading them.
 
 Turn on **Show Counts on Headings** and the heading reads **Tags (12)** — Stash's own word, with
-the count in brackets after it — on the details view and the edit form of every scene, image,
+the count in parentheses after it in the [Highlighted Text Color](#the-colors) — on the details view and the edit form of every scene, image,
 gallery, performer, studio, [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">group</abbr>](../GLOSSARY.md#group) and tag. **Performers (3)** and **Custom Fields (5)** read the
 same way wherever an entity has them, and on a tag's own page so do **[<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">Parent</abbr>](../GLOSSARY.md#parent) Tags** and
-**[<abbr title="A tag's children in Stash's tag hierarchy.">Sub-Tags</abbr>](../GLOSSARY.md#sub-tag)**. On a details page with the colon style, it reads **Tags (12):**.
+**[<abbr title="A tag's children in Stash's tag hierarchy.">Sub-Tags</abbr>](../GLOSSARY.md#sub-tag)**. On a details page with the colon style, it reads **Tags (12):**. The **Annotations** heading
+[ᝯㄝₓ Annotator](../GTTx-Annotator/README.md) draws under Custom Fields follows the same switch.
 
 The count is what the page shows: the tags, performer cards or fields listed under the heading,
 or the chips and rows in the form you are editing, so on the edit form it follows every one you
-add or remove before you save. The empty row for the next custom field is not counted. Nothing is
+add or remove before you save. The empty row for the next custom field is not counted, and neither is a field a ᝯㄝₓ plugin hides. Nothing is
 read from your library for it, and nothing but the heading's text changes.
 
 It is off by default because it changes a page this plugin does not own. Turn it off and every
 heading goes back to Stash's own word on the next tick.
 
+### A mark before a section's heading
+
+On an entity's page and its Edit tab, the **Custom Fields** heading has the mark the cards count custom fields by, **cF**
+in its circle, before the word, in the [Highlighted Text Color](#the-colors). The sections two plugins add beside it carry
+theirs the same way: 🗈 before [Annotator](../GTTx-Annotator/README.md)'s **Annotations**, and before
+[Face Identifier](../GTTx-FaceIdentifier/README.md)'s **Face ID Samples** a drawn mark - a face between a viewfinder's
+corners, with a second frame behind it. A mark is not a count: it shows whether **Show Counts on Headings** is on or off.
+
+### The player's time, copied on a click
+
+On a scene's page, a click on the player's current time - the left of the two under the picture - copies it to the
+hundredth of a second: `@12:34.56`. A double click copies it with its scene before it: `Scene 4711 @12:34.56`. With
+Shift held, either copies the time as the player shows it, without the hundredths: `@12:34`. One copy a gesture: a click waits a third of a second to learn whether a second follows. Both are forms an
+[Annotator](../GTTx-Annotator/README.md) annotation or a [Stash-Box Sync](../GTTx-StashBoxSync/README.md) review's
+reason shows as a link to that moment - the short one in a note on that scene, the long one anywhere - so a note about
+what happens at a time is a click and a paste. The time lights
+for a moment in the [Match Background Color](#the-colors) once it is copied, and in the Error Message Background Color where
+there was nothing to copy - no time shown yet - or the browser refused. Nothing else changes: the scene plays or stays
+paused as it was. **Copy the Player's Time on a Click** in **UI / UX Customizations...**, on by default, turns it off: the
+time then takes no press, as Stash draws it.
+
+### Edited, not saved
+
+On an entity's **Edit** page - a scene's, performer's, studio's, tag's, group's, gallery's or image's - a field you have
+changed since the last save shows **Not saved** in the [Highlighted Text Color](#the-colors): to the right of its box
+where the row leaves room, under the box where it does not. It goes when Stash's **Save** writes the change, or when you
+put the field back as it was. Stash's own Custom Fields rows and [Annotator](../GTTx-Annotator/README.md)'s annotation
+boxes show it too. In a list of lines - aliases, URLs - it is beside each line you added or typed. A line you took out is said on the list's
+empty line, where a new value is typed - **Deleted URL not saved**, **Deleted alias not saved**, or how many - and lines
+put in a new order show **Not saved** beside the whole list. While a field fails Stash's own check, Save is off and the notes are taken off with it. **Show Not
+Saved Beside Edited Fields** in **UI / UX Customizations...**, on by default, turns it off.
+
+### The ᝯㄝₓ custom fields stand out
+
+A custom field a ᝯㄝₓ plugin keeps for itself - every name starting `ᱜ╦╦🞮_`, and the fields a
+plugin's setting names, as Scene Filename Manager's archive field - has its name drawn in the
+[Highlighted Text Color](#the-colors), on the entity's page and in its Edit tab's Custom Fields. Its
+value stays as Stash draws it. A field a setting names is marked once the settings are read, on the
+first page with custom fields after Stash's page loads.
+
+### A JSON value reads indented in Stash's hover
+
+Stash cuts a long custom field value after five lines on an entity's page and shows the whole text when the pointer
+rests on it. Where that text is a JSON record, such as the [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">Stash-Box</abbr>](../GLOSSARY.md#stash-box) Official Entry field's, Core shows it indented, one
+entry a line. Any other text stays as Stash shows it, and so does a record over 8,000 characters.
+
+### The names of the custom fields the plugins share
+
+Nine custom fields are read or written by several ᝯㄝₓ plugins: the annotations field, the alternate titles, alternate
+studios and titles kept off, and the five fields Stash-Box Sync records in. The **Custom Field Names** row of this plugin's
+settings says which go by a name of your own, and its **Custom Field Names...** button opens a box for each, holding the
+name it goes by now - its default until you change it. A field one plugin alone keeps is named in that plugin's own settings.
+
+- A name is refused, and **Save** held, while Stash would not take it - over 64 bytes, or with a space at either end - or
+  while another ᝯㄝₓ field already goes by it, in any letter case.
+- **Saving a name renames nothing in your library.** The plugins read and write under the new name from their next read of
+  the settings, so what is still under the old name is not seen until it is renamed.
+- **The rename is offered beside the box**: where entities still carry a name the field went by before, a button says how
+  many - `Rename 12 from "old"...` - and the dialog stays open after a save that leaves some. It opens
+  [Custom Fields Bulk Editor](../GTTx-CustomFieldsBulkEditor/README.md) on that rename, staged, written only by its own
+  **Apply**. Without that plugin the button is there and held, saying so. Stopped half-way, the button counts what is left.
+  As that dialog closes, the count is asked again, so a rename its Apply finished takes the button away.
+  That plugin's own **Manage Custom Field Descriptions and [<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locks</abbr>](../GLOSSARY.md#lock)** dialog offers the same rename when it finds one waiting.
+- **A field renamed by hand in Custom Fields Bulk Editor takes its setting with it**: its **Apply** writes the new name
+  here first, then renames the field, and its **Undo** puts both back.
+- The same check and the same offer are on every custom-field name a ᝯㄝₓ plugin's settings dialog holds.
+- **A page uses the names it started with.** The plugins take the names once, as the page loads - none starts before the
+  settings are read - so after a name is saved, here or in another tab, a bar across the top of each open page says the
+  plugins on it still use the old name, with **Reload UI** to take the new one.
+
+Stash's saved filters that name a custom field are not followed by a rename, and an older run undone in Undo History
+writes the name the field went by then.
+
 ### Counters on the cards
 
-Last in the row of counters Stash draws under a card — tags, performers, groups — two of this
+Last in the row of counters Stash draws under a card — tags, performers, groups — five of this
 plugin's, in the [Highlighted Text Color](#the-colors), each drawn only where it has something to say. On a scene card Scene Variants'
-⸎ goes before them:
+⸎ goes before them.
+
+ⓕ, ⓣ and ⓢ are drawn as their two letters in a circle - **cF**, **aT**, **aS** - wherever Core draws them: on the cards,
+beside a custom field's name, in a setting's name and in a tooltip.
 
 - **ⓕ and a number**: the custom fields the entity holds, on scene, image, gallery, performer,
   studio, group and tag cards. Its tooltip lists them, name and value. The fields are read once for
   a page of cards at a time.
 - **🖬 and a number**: the files of a scene that has more than one. Its tooltip names them, the
   first being the one Stash plays and names the scene by. Nothing is read for it.
+- **🗈 and a number**: the [Annotator](../GTTx-Annotator/README.md) annotations an entity holds, read with its custom
+  fields. Its tooltip, half as wide again as others, gives each under what it is on - *This scene*, a field, `Tag "Pool"`
+  where the card holds the tag - a long annotation cut only where a word ends, so a web address in it stays whole and can be clicked.
+- **ⓣ and a number**, **ⓢ and a number**: the alternate titles and alternate studios a scene holds, as
+  [Alternate Titles & Studios](../GTTx-AlternateTitlesAndStudios/README.md) keeps them, read with its custom fields. Each
+  tooltip lists them.
+- **The face mark and a number**, on a performer's card: their profile picture, where they have one of their own,
+  and the Face ID samples [Face Identifier](../GTTx-FaceIdentifier/README.md) keeps of them, read with their custom
+  fields. The picture counts as one whether or not a face is read in it.
+- **SB over ID and a number**, on a scene's, performer's, studio's or tag's card: how many [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-ids</abbr>](../GLOSSARY.md#stash-id) it is known by -
+  its links to stash-boxes in Stash and, on a scene, the stash-ids kept in the [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variant</abbr>](../GLOSSARY.md#variant) custom field, one both name
+  counted once. The [mark](#linked-to-a-stash-box) is green where Stash holds a link and orange where the custom field
+  alone does; a variant set ID is not counted beside a stash-id, and a scene holding nothing else shows it, **VS** over **ID** in the bad color. Its tooltip lists them.
 
-**Show ⓕ Custom Field Count on Cards** and **Show 🖬 File Count on Scene Cards** turn them off; both
-are on by default.
+**Show ⓕ Custom Field Count on Cards**, **Show 🖬 File Count on Scene Cards**, **Show 🗈 Annotation Count on
+Cards**, **Show ⓣ Alternate Title Count on Scene Cards**, **Show ⓢ Alternate Studio Count on Scene Cards**, **Show
+Face ID Sample Count on Performer Cards** and **Show (SB/ID) Stash-ID Count on Cards** turn them off; all seven are on
+by default.
 
 ### Where every Case-sensitive box starts
 
@@ -159,9 +279,50 @@ ticking or unticking the box there lasts for that dialog without changing this s
 
 With it off, the Turkish `İ` is matched as a plain `i`, so `istanbul` finds `İstanbul`.
 
+### Animated GIF images are never changed unasked
+
+A performer's or studio's image that is an animated GIF is not replaced or removed by any save this page
+sends: on Stash's own edit page, in its tagger, in every ᝯㄝₓ plugin and in Undo History, the save is
+refused before it leaves the browser, Stash shows why, and nothing is written. Each save that would change
+a performer's or studio's image first reads the current one - only that save, so nothing else slows - and
+one that cannot be read to tell is refused too: a GIF written over is gone, a refused save is pressed again.
+
+**Allow Changing an Animated GIF Image, Once** - its name in red, off by default - lets the next such change
+through, then turns itself off: one change, even when two saves go out at once. It clears itself after each use
+because an animated GIF is valuable: the guard is back before the next save, so one is never overwritten by accident. The Settings page keeps
+the switch as it read it, on, and saves it with any other change of this plugin's settings there - kept off
+all the same, unless you press the switch itself. [ᝯㄝₓ Stash-Box Sync](../GTTx-StashBoxSync/README.md)'s dialog, opened while it
+is on, lets its own changes through until it closes, and turns it off then.
+
+Not covered: Stash's server tasks (Identify, batch updates from a stash-box), which do not go through the
+page, and anything sent from a browser without the ᝯㄝₓ plugins. Deleting a performer or studio is not a
+change of its image; merging a performer away is - its image goes with it - and is refused the same way.
+
+### Tag names in settings: yours, or the stash-box's
+
+A plugin's setting naming a tag finds it by its name, then - after a rename - by the tag it found last
+time, then by an alias; and the box is then written with the name **Source For Tag Names Set By Default
+In Settings** asks for, a dropdown in **UI / UX Customizations**:
+
+- **ᝯㄝₓ Tag Names** (the default): the name the plugin ships with and, once that names a tag of yours,
+  the tag's name here. A box naming an alias is rewritten to the name.
+- **A stash-box**: the tag's official name on that stash-box - the one
+  [ᝯㄝₓ Stash-Box Sync](../GTTx-StashBoxSync/README.md) recorded with **Record Official Name** - wherever
+  that name is one of the tag's aliases and no other tag's name or alias, so the box can never be read as
+  a different tag. Anywhere else the box keeps the name here, and the plugin's log says why.
+
+The dropdown lists the stash-boxes Stash's settings name: StashDB, FansDB, PMVStash, JAVStash and
+ThePornDB first, then any other by its host. On a fresh install the first of those five that Stash lists
+is chosen; with none of them, ᝯㄝₓ Tag Names.
+
+A box is rewritten the next time its plugin reads its settings - an audit, or a settings dialog
+opening - one line in its log each; choosing the other way rewrites them back. With no official names
+recorded, choosing a stash-box changes nothing. **ᝯㄝₓ Performer Auto-Tag** follows it; the other
+plugins' boxes keep the names they hold.
+
 ### The colors
 
-Seven color pickers in **UI Customizations...** set the colors every ᝯㄝₓ plugin draws in. Each
+Seven color pickers in **UI / UX Customizations...** set the colors every ᝯㄝₓ plugin draws in. Each
 picker's box leads its row with **Default** beside it, which puts its default back, and the name
 comes after them, so the boxes line up. On the right of each, a few made-up lines show that color
 at work the way the plugins draw it - card counters, a stale **Rescan** breathing, a [<abbr title="How far a variant set's members have moved apart - tags, performers, cover and other attributes - each difference priced by a weight.">drift-score</abbr>](../GLOSSARY.md#drift-score), a
@@ -171,7 +332,7 @@ as they are saved, and on a page opened later once the ᝯㄝₓ settings are re
 shows the defaults. The defaults are written in the first time the Plugins tab of the settings page
 is opened. The row's summary lists each color in force after a square of it, outlined in black.
 
-<img src="screenshots/ui-customizations-colors.png" alt="The second half of UI Customizations: the seven color pickers, each with Default beside it and made-up lines drawn in its color">
+<img src="screenshots/ui-customizations-colors.png" alt="The second half of UI / UX Customizations: the seven color pickers, each with Default beside it and made-up lines drawn in its color">
 
 **Follow the Stash Theme**, a switch above them, draws the ᝯㄝₓ dialogs, tooltips and panes in the
 grays of the theme you run instead of their own dark ones. The grays are read off a hidden sample of
@@ -184,13 +345,13 @@ theme you run it under.
 
 | Color | Default | Used for |
 |---|---|---|
-| **Highlighted Text Color** | `#ffc107`, a yellow | The ⓕ, 🖬 and ⸎ marks; a setting that writes without a review or risks losing history, and a paler shade of it for one that decides what those writes touch; a match in another case; a Rescan another tab made stale; the **↶** in the top bar; the [busy cursor](#the-busy-cursor); warnings in every plugin's dialogs; the tagger's duration mismatch past one second |
-| **Good Result Text Color** | `#84d68a`, a green | Scene Variants' lowest drift-score; the added lines in Undo History and in Normalize Parent Tags' log |
+| **Highlighted Text Color** | `#ffc107`, a yellow | The ⓕ, 🖬 and ⸎ marks; the counts on headings; a field's **Not saved**; the names of the [ᝯㄝₓ custom fields](#the-ᝯㄝₓ-custom-fields-stand-out); a setting that writes without a review or risks losing history, and a paler shade of it for one that decides what those writes touch; a match in another case; a Rescan another tab made stale; the **↶** in the top bar; the [busy cursor](#the-busy-cursor); warnings in every plugin's dialogs; the tagger's duration mismatch past one second |
+| **Good Result Text Color** | `#84d68a`, a green | Scene Variants' lowest drift-score; in every dialog, what a change adds or a value becomes, and a log line for something written |
 | **Average Result Text Color** | `#ffb648`, an orange | Scene Variants' medium drift-score |
-| **Bad Result Text Color** | `#ff7b72`, a red | Scene Variants' high drift-score; the tagger's duration mismatch past five seconds; a setting that writes with no dialog at all |
+| **Bad Result Text Color** | `#ff7b72`, a red | Scene Variants' high drift-score; in every dialog, what a change removes or a value was; the tagger's duration mismatch past five seconds; a setting that writes with no dialog at all. An error keeps a red of its own |
 | **Accent Color** | `#7cc4ff`, a light blue | What a plugin sets apart without judging it: Normalize Parent Tags' REMOVE lines, Propagate Tags and Performers' PERF lines and performer arrows, the values and attributes Scene Variants marks as changed or differing, the **Show more** under a description, the [<abbr title="Tag Bundle Clipboard: a set of tags copied from one entity to paste on others.">bundle</abbr>](../GLOSSARY.md#bundle) Tag Bundle Clipboard has active, Scene Filename Manager's `!token` |
-| **Error Message Background Color** | `#7a3b3b`, a dark red | A Custom Fields Bulk Editor value whose copy to the clipboard failed |
-| **Match Background Color** | `#3f6b46`, a dark green | The text a search found, in Entity Name Maintainer's and Find & Replace Entities by Text Content's listings; a Custom Fields Bulk Editor value copied to the clipboard |
+| **Error Message Background Color** | `#7a3b3b`, a dark red | A Custom Fields Bulk Editor value whose copy to the clipboard failed; the player's time, when a click could not copy it |
+| **Match Background Color** | `#3f6b46`, a dark green | The text a search found, in Entity Name Maintainer's and Find & Replace Entities by Text Content's listings; a Custom Fields Bulk Editor value copied to the clipboard; the player's time, copied on a click |
 
 **How much a setting does on its own** is shown the same way in every ᝯㄝₓ plugin, in three shades:
 a paler Highlighted Text Color for a setting that only decides what the automatic writes touch (a
@@ -207,9 +368,9 @@ description, colored in the summary under it.
 Every summary a ᝯㄝₓ row draws shows a setting's own value - a tag's name, a postfix, a custom field -
 in the row's monospace, between double quotes, and the words around it in the page's sans-serif at
 the same size, so what you typed reads apart from what is said about it. A custom field is quoted
-with its **ⓕ** inside the quotes, since the mark is part of its name. ⓕ, 🖬 and ⸎ are drawn the
-same way everywhere - after a field's name, on the cards and in the text - in monospace at one size,
-so the three line up in a card's row of counters; ⓕ sits a small gap after a field's name.
+with its **ⓕ** inside the quotes, since the mark is part of its name. 🖬 and ⸎ are drawn the
+same way everywhere - on the cards and in the text - in monospace at one size, and ⓕ as its two letters
+in a circle; ⓕ sits a small gap after a field's name.
 
 ### The name in any theme
 
@@ -223,12 +384,23 @@ The plugins' own symbols get the same care where the machine lacks them. Their d
 🛈 and 🖫 in custom field and tag names, and they draw ⓕ, 🖬, ⸎ and ⮺: Windows has a font for all of
 them, but a Mac or a Linux desktop may not. Off Windows, Core carries those eight too and names them
 last, after the theme's fonts, so they fill only a gap - a symbol a font already draws keeps that
-font. On Windows nothing changes.
+font.
+
+Windows is the one without **country flags**: Chrome and Edge there draw 🇺🇸 as the letters US. On
+Windows, Core puts a flag font first on Stash's pages, in its own dialogs and in every ᝯㄝₓ plugin's
+monospace list and log (ᝯㄝₓ Normalize Parent Tags' tag tree, ᝯㄝₓ Orphan Cleanup's orphans and the rest):
+Twemoji Country Flags, from the `country-flag-emoji-polyfill` package (the code MIT, the flag artwork
+Twemoji's under CC BY 4.0; `fonts/TwemojiCountryFlags-LICENSE.md` beside the plugin), with a little space
+added on each side of every flag so it never touches the letter before it, and drawn a fifth larger than
+the text. It covers the flag characters alone, so every other character keeps the theme's font, and the
+browser fetches it from your Stash only on a page that shows a flag. A plain tooltip - the one Windows
+draws itself when the pointer rests on a button - and the browser tab's title can take no font from a
+page, so a flag there still reads as its two letters.
 
 ### How many log lines a dialog keeps
 
 Every ᝯㄝₓ dialog shows the last lines of its log - as many as [Lines Drawn at Once](#how-many-lines-a-dialog-draws-at-once) says, 1,000 by default — a node per line is a page that stops
-responding — and keeps the rest so **Copy log** can hand over the whole run, and **Save log** beside it
+responding — and keeps the rest so **Copy Log** can hand over the whole run, and **Save Log** beside it
 download it as a text file named by the plugin and the time. That buffer is what a
 library-wide run grows: ᝯㄝₓ Normalize Parent Tags over 100,000 scenes and 1,000,000 images writes
 9.8 million lines, several gigabytes of them, beside a plan that is already the largest thing in
@@ -268,14 +440,14 @@ __GTTx__.StashPluginCoop.layoutEdit       = true;   // Layout edit mode
 
 ### How many lines a dialog draws at once
 
-**Lines Drawn at Once (100 to 10000)**, in UI Customizations, is how many lines every ᝯㄝₓ dialog
+**Lines Drawn at Once (100 to 10000)**, in UI / UX Customizations, is how many lines every ᝯㄝₓ dialog
 draws at once - a log, a listing of results or changes, a list to pick from: 1000 by default. Every
-line is kept whatever it says: Copy log copies them all, and a listing pages through the rest. A larger
+line is kept whatever it says: Copy Log copies them all, and a listing pages through the rest. A larger
 number shows more at once for more of the browser's time and memory.
 
 ### The busy cursor
 
-**Busy Cursor**, in UI Customizations, is what turns while a ᝯㄝₓ dialog works - under a run's log,
+**Busy Cursor**, in UI / UX Customizations, is what turns while a ᝯㄝₓ dialog works - under a run's log,
 and beside Undo History's progress - always in the Highlighted Text Color. Pick one of six: Ring,
 Blocks ▙▛▜▟ (the default), Quarter Clock ◴◷◶◵, Half Moon ◐◓◑◒, Braille ⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏ or Dense
 Braille ⣾⣷⣯⣟⡿⢿⣻⣽; in Chrome and Edge the dropdown shows each one's frames at the right of its name.
@@ -285,16 +457,164 @@ Text Color box, so a pick shows before Save does - saying *Planning* the way a r
 *Undoing* the way Undo History turns. A real one that stands still means the page has stopped. A
 change shows from the next run.
 
+### The update flash
+
+**Flash Updates**, in UI / UX Customizations and on by default, flashes what a ᝯㄝₓ plugin changes on its
+own - a button's caption, a count, a progress line, a line a write settled, a run new in Undo History,
+the ↶ in the top bar when a change is recorded - in the Highlighted Text Color, as a ring: on for a
+tenth of a second, off for a tenth, on again and fading out over 2.3 s. Each element flashes at most once
+in 2 s, a change in between flashing when they are up; one that keeps changing dims a fifth a flash down
+to a fifth, and brightens back over 8 s once it stops. What you type and the busy cursor never flash.
+The sample beside it changes every 4 s and flashes as the switch in the box says, before Save.
+
+### The text size of hover cards and tooltips
+
+Two sliders in UI / UX Customizations, each from 80% to 200%, 100% by default; each box grows wider with its
+text, from the next one opened:
+
+- **Hover Card Text Size**: every ᝯㄝₓ hover card - the box with a picture, cards or a list: a tag's, a
+  performer's, a scene's, a country's performers, a title's alternates.
+- **Tooltip Text Size**: every plain tooltip on a dialog, a button, a filter, a mark or a ring, and a
+  custom field's and a setting's description.
+
+A filter's count at the head of its tooltip is a quarter larger than the text. A word too long for the box - a URL with no
+hyphen - breaks at its edge rather than running past it.
+
+A long tooltip is laid out rather than run on: the name of the thing, or the one fact you came for, in larger type; short
+paragraphs; names of buttons and settings in bold and field names, paths and numbers to type in monospace; a default,
+a state or a color as a small pill; lists as bullets and numbers in two columns; a risk on an orange band; and the
+fine print - how a button behaves, where a value comes from - in a quieter gray under a rule. A name and its value - a
+tag's Aliases, a card's Date, a review's Reason - is a row, the name in bold and the value in regular type. Every word stays visible.
+
+The browser draws a plain tooltip itself, in a size no page can change, so Core draws every ᝯㄝₓ one in
+its own box instead: after the same short pause, beside the pointer, gone when the pointer leaves, a
+click or a scroll. A tag's tooltip opens in that box whether or not the tag has a picture. Stash's own
+tooltips are left as they are. An annotation's words in a tooltip - an annotation, a reason - are in the Highlighted Text Color; a web
+address drawn anywhere else is shown as its host without its `https://`, then an ellipsis where a path follows, its tooltip and
+a copy taking the ellipsis giving it whole. A tooltip holding a web address, a scene and a time (`scene 77 @0:30`), the [<abbr title="Scene Variants: a variant that is the whole work, not a cut out of it - told by the Full-duration tag.">full-duration</abbr>](../GLOSSARY.md#full-duration)
+variant of the scene the page shows and a time (`fullscene @0:30`, the one Scene Variants opens) or a time on the
+scene the page shows (`@1:02:03`) draws each as a link, and waits a moment as the pointer moves onto it, so the link can be
+clicked; on the box it stays, and it goes when the pointer leaves the box. Core's box never covers the card Stash opens on the same pill: below the pill, or above
+it, wherever the card is not; where neither has room - a pill low in the window, Stash's card above it - beside the card. A box with
+room neither below nor above what it is for opens beside it - right, otherwise left - so it never covers a name the pointer is on; in a
+window too narrow for that, as far aside as the window lets it.
+
+<img src="screenshots/tooltip-link.png" alt="A scene's title hovered: its annotation in Core's tooltip, the time and the web address in it links the pointer can reach and click">
+
+### A task dialog's description folds
+
+The title of a ᝯㄝₓ task dialog folds the description under it away - the paragraphs saying what the
+dialog does and how to read it - for the room it takes. Folded, the title's tooltip holds them. Warnings
+and status lines stay. Each dialog keeps its fold in this browser; Stash-Box Sync's Compare and
+Performer Auto-Tag's audit keep it only while their **Remember Choices** is ticked.
+
+**Verbose Descriptions**, on to start, is the switch for all of them at once. Off, every ᝯㄝₓ dialog opens with its
+description folded - a press on the title shows it for that visit, and nothing is kept of it - and on **Settings →
+Plugins** each ᝯㄝₓ plugin's description and each setting's, and on **Settings → Tasks** each ᝯㄝₓ task's, is hidden and
+stands as the tooltip of its name instead.
+A warning, a status line, a result and the line saying what a row's settings hold now are never hidden.
+
+### An id after a name
+
+The ᝯㄝₓ plugins name an entity with its id in this Stash after it - `"Beach Day" [412]` - in their dialogs,
+lists, tooltips and hover cards. **Show [id] After an Entity's Name**, on to start, is the switch for it. Off, a
+name stands alone on screen: in a link, a heading, a tooltip and a hover card always, and in a dialog's log lines
+wherever the id follows a quoted name. An entity with no name keeps its id, the id being all that says which it is.
+
+Only what is drawn changes. A saved or copied log, [Undo History](#undo-history)'s record and what a plugin keeps
+in a custom field hold the id either way, and a box you type `Name [id]` into still reads it. A title that itself
+holds `" [12]` loses that piece in a drawn log line, never in a file. It applies from the next dialog opened.
+
+### The address names the open dialog
+
+While a ᝯㄝₓ dialog is open, the browser's address ends in `gttx=` and what you pressed to open it - a task as
+`gttx=<plugin>/<task>`, as in `/settings?tab=tasks&gttx=FindDuplicateUrls/Find+Duplicate+URLs`. Reload the window -
+after updating a plugin, say - and the same dialog opens again, with no hunt through the Tasks list; close the
+dialog and the address is as it was. A task's address also works as a bookmark, since a task's button only ever
+opens its dialog.
+
+The same holds for a dialog opened from a button of ours on a scene's, performer's or any other page, with two
+limits. It opens again only in the tab that pressed it, never from an address pasted elsewhere; and only where the
+button is on the page as it loads - one in a menu, or on a tab the page does not open on, is not, and the address
+is then cleaned after twenty seconds. Nothing but that one press is made: what a dialog reads or asks as it opens,
+it does as if you had pressed the button yourself.
+
+### A dialog keeps its keys and its wheel
+
+While a ᝯㄝₓ dialog is open, **Home**, **End**, **Page Up**, **Page Down** and the up and down arrows scroll the
+dialog's list wherever in the dialog you last pressed, and never the Stash page under it. **Space** pressed on nothing
+- after a click on an empty part of the dialog - scrolls it a page down, **Shift+Space** a page up; on a button, a tick
+or a link it presses that, as ever. A text box and a dropdown keep their own keys, and so does any other key held with
+Ctrl, Alt or Shift. The mouse wheel scrolls what is under the pointer
+inside the dialog and stops at its end rather than moving the page behind. With several dialogs open, the top one has
+them. Stash's own dialogs are as Stash made them.
+
+## Asking twice
+
+A button that would be costly to press by accident asks first: its caption becomes **Press again to delete** - or
+**Press again** alone on a line's narrow button - and only a second press within four seconds acts. Ticking or
+unticking a line between the two presses makes the next one a first press again, and so does pressing another button.
+A caption ends in **²** exactly while its button asks; **...** is kept for a button that opens a dialog first.
+
+Which buttons ask is set by six switches in **UI / UX Customizations...**: five, one per kind of button, the same in every ᝯㄝₓ
+plugin, and one for Stash's own red buttons:
+
+| Switch | The buttons | Starts |
+| --- | --- | --- |
+| **Ask Twice: Buttons Beside Ticks** | a line's own button, which writes that line at once and sits beside its tick box | on |
+| **Ask Twice: Destructive Buttons** | one that deletes something Undo History can bring back: Orphan Cleanup's **Delete** | on |
+| **Ask Twice: "All" Buttons** | one named **All**, which writes every line of a kind at once: Stash-Box Sync's **Take Name All (12)...** | on |
+| **Ask Twice: Leaving With Unsaved Changes** | **Cancel**, or Escape, in a settings dialog with something changed | on |
+| **Ask Twice: Other Writes** | every other button that writes: **Apply**, **Undo**, **Save**, **Protect** | off |
+| **Ask Twice: Stash's Red Buttons** | every red button Stash itself draws on its pages: **Delete**, **Remove**, the red **-** beside a line; in a dialog of Stash's own, only where no held red press opened it | on |
+
+**What Undo History cannot bring back always asks**, whatever the switches say: deleting, dropping or clearing the
+history itself, De-Spicer's **Delete Media Files** and **Run Stash's Clean** - and its **Apply**, where part of a run has no Undo -
+and Scene Filename Manager's **Apply**, which renames files on the disk.
+
+With **Other Writes** off, as it starts, **Apply** and **Undo** write on one press: what they write is in Undo History.
+
+A red button of Stash's own keeps its caption: **Press again** lies over it for the four seconds, and a press anywhere
+else takes the first press back. Where a red button's second press opens a dialog of Stash's own, that dialog is the second ask and its red button acts at one press; in a dialog opened any other way - a menu's **Delete...** - the red button asks twice as well.
+Nothing of Stash's page is changed for it, and a ᝯㄝₓ plugin's own buttons follow the five switches above.
+
 ## Links, cards and tooltips
 
 Every link a ᝯㄝₓ plugin draws opens where the [Core setting](#where-every-link-opens) says: a new
 tab by default, or the tab you are in.
 
+Every tooltip and card can be reached: move the pointer onto it and it stays, so its text can be
+selected and a link in it clicked; it closes once the pointer leaves it. A box that offers a list
+of values - a Reason box, a custom field's name - shows a small arrow at its right, and a press on
+the box opens the list again.
+
 An **entity name** - a scene, performer, studio, tag, gallery, image or group named in a dialog, a
 listing or a log - hovers to a **card**: its picture, with the rating as an orange banner and a 📦
-mark where the entity is Organized. A **tag** or a **setting** hovers to a **tooltip**: the tag's
-description, or the setting's own help text. Both are fetched on the first hover and kept for the
-page.
+mark where the entity is Organized. An image with a generated preview - a GIF, which Stash reads as a
+video file - plays it there, as Stash's own image card does. A tag, studio or group with nothing under
+it carries a green **leaf** after the card's first line, as it does in the plugins' own rows. Where
+[ᝯㄝₓ Annotator](../GTTx-Annotator/README.md) shows that type's annotations, the entity's own annotation is the card's second
+line, **Annotation:**.
+
+A **tag** or a **setting** hovers to a **tooltip**: the tag's description, or the setting's own help
+text.
+
+Where two plugins put a tooltip on the same thing - Alternate Titles & Studios' box on a scene's
+title, Stash-Box Sync's mark and Annotator's annotation on it - one box shows them all, each part under a
+heading of its own, rather than one replacing the other.
+
+Text cut short to fit - a value past its length, a file's long name, a match's context - shows whole on
+hover, and **copies whole**: select across the `…` and copy, and the clipboard holds the whole text, not
+the cut one. A word picked out of the line copies as picked.
+
+Both are fetched on the first hover and kept for the page. A name in quotes - `Tag "Blonde" [12]` - is
+a link on the name alone: its quotes, its label and its id stay plain beside it.
+
+With a plugin that draws a tag's [<abbr title="Drawn on the page from what a tag is - its parents, children, stash-ids - rather than stored in its name or description, and shown dimmed.">synthetic</abbr>](../GLOSSARY.md#synthetic) marks installed - more than one parent, more than one child, a personal
+tag - every tag a ᝯㄝₓ dialog, log or tooltip names carries them too, always outside the name's quotes (`"Dom"⚞⚟`):
+dimmed after a name drawn as a link or a row of its own or after a quoted name, written in where a
+sentence or a tooltip names it, and in what Copy Log and Save Log hand over. Without one,
+names are shown as stored.
 
 <img src="screenshots/hover-card.png" alt="A scene named in a listing, hovered: its card, with its cover, the rating as an orange banner and the Organized mark">
 
@@ -303,15 +623,18 @@ it and the tooltip names the field, its description if it has one, and what in t
 it - a count and the first few entities by name and id, a scene, image or gallery with no title by
 its file. The tooltip opens *above* the mark rather
 than under the pointer, so the pointer does not cover its first line. A setting that names
-**several** fields - Custom Fields Bulk Editor's [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locked</abbr>](../GLOSSARY.md#lock) Custom Fields - shows each name with a mark
+**several** fields - Custom Fields Bulk Editor's Locked Custom Fields - shows each name with a mark
 of its own behind it.
 
 A box for a **tag's name** or a **custom field's name** - in a plugin's settings dialog, in Stash's
 own dialog for Custom Fields Bulk Editor's and Scene Filename Manager's names, and Find & Replace's
 Tag box - opens a **list of what your library has** under it:
 
-- **A tag box** lists, as you type, up to 20 tags whose name or an alias holds what you typed -
-  Stash's own tag search, as on its Tags page; a tag found by an alias says which.
+- **A tag box** wears a small arrow and lists, as you type, up to 20 tags whose name or an alias holds what you typed;
+  a press on the box, or the down arrow, opens the list too, the first 20 tags by name while the box is empty -
+  Stash's own tag search, as on its Tags page; a tag found by an alias says which. A box holding
+  several tags separated by `|` lists for the name being typed, and a
+  pick replaces only that name.
 - **A custom field box** lists, as soon as it is focused, every field name an entity holds - the
   most held first, with how many hold it - and the names Custom Fields Bulk Editor describes,
   whatever the box holds already; typing narrows it. The names are read once a minute at most.
@@ -324,7 +647,7 @@ A click, or ↑/↓ and Enter, puts the name in the box; Escape closes the list,
 the dialog. Anything else can still be typed - a name for a tag not made yet, say.
 
 An **uncommon term** - a word Stash or these plugins use in a sense of their own, such as
-[<abbr title="Normalize Parent Tags adding the parents implied by an entity's tags.">Roll-Up</abbr>](../GLOSSARY.md#roll-up), [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) or drift-score - carries a dotted underline, and hovering it, focusing it or
+[<abbr title="Normalize Parent Tags adding the parents implied by an entity's tags.">Roll-Up</abbr>](../GLOSSARY.md#roll-up), stash-id or drift-score - carries a dotted underline, and hovering it, focusing it or
 tapping it opens its meaning from the repo's [glossary](../GLOSSARY.md). Once per place: the first
 time it appears in a plugin's group on Settings → Plugins or Settings → Tasks, and in the head of
 each ᝯㄝₓ dialog. A single word such as *flag* is underlined only where it means what the glossary
@@ -332,12 +655,30 @@ says - Scene Variants' [<abbr title="Scene Variants' flag tag, kept on every sce
 A second tap, or a tap anywhere else, closes it. The READMEs carry the same terms as links to the
 glossary.
 
+### Linked to a stash-box
+
+A performer's hover card has a **Stash-Boxes** line naming the stash-boxes the performer is linked to, by the names
+your Stash settings give them. A plugin's list can show the same after a link to a performer, a scene or a studio as a
+small mark, **SB** over **ID** in a rounded square - **VS** over **ID** for a variant set ID. Its color says what the stash-id stands on, and its tooltip says
+the same in words:
+
+| Color | What it means |
+| --- | --- |
+| Green, the [Good Color](#the-colors) | Linked to a stash-box in Stash. The tooltip lists each box with the link to the entry there; a box your settings no longer list is named by its host. |
+| Orange, the [Highlighted Text Color](#the-colors) | A scene not linked in Stash, whose stash-id is kept in the variant custom field only - where [ᝯㄝₓ Scene Variants](../GTTx-SceneVariants/README.md) keeps the one a [<abbr title="Scene Variants: a variant that is a cut out of the whole work - a trailer, a promo, a clip - told by the Partial-duration tag.">partial-duration</abbr>](../GLOSSARY.md#partial-duration) scene shares with its full scene. |
+| Red, the [Bad Color](#the-colors), reading **VS** over **ID** | A scene whose variant custom field holds only a variant set ID, made in this Stash: it names the scene's variant set, and no stash-box knows it. |
+
+A scene with none of the three has no mark. A plugin's list shows the second and third only where it reads the variant
+custom field - [ᝯㄝₓ Find Duplicate URLs](../GTTx-FindDuplicateUrls/README.md) does. Core reads the boxes' names from
+your Stash, once a page; nothing is asked of a stash-box.
+
 ## Ticking a range
 
 In every ᝯㄝₓ plugin's dialog, click one checkbox, then **Shift-click** another: every box between
-the two takes the state the second one just took, ticked or unticked. A range stays within one kind
-of box - lines with lines, runs with runs - so a switch in the footer never joins it, and a box that
-is grayed out, or in a section that is folded away, is left as it is. Stash's own dialogs are not
+the two takes the state the second one just took, ticked or unticked. Where a click on a line's words ticks its box, a
+Shift-click on the words does the same. A range stays within one kind
+of box - lines with lines, runs with runs, and where a line offers several actions, the action you Shift-clicked alone - so a switch in the footer never joins it, and a box that
+is grayed out, or in a section that is folded away, is left as it is. Among a line's actions it runs from the last box of that action you clicked, whatever you clicked since, or from the last box on those lines if you have clicked none of that action. Stash's own dialogs are not
 touched.
 
 ## The bulk-edit lease
@@ -362,7 +703,7 @@ one. Only the automatic, react-to-save modes stand down.
 __GTTx__.StashPluginCoop.logButtonVisInfo = true;
 ```
 
-Every control a ᝯㄝₓ plugin draws into Stash's pages - its buttons, and Scene Variants' [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">Variants</abbr>](../GLOSSARY.md#variant) tab -
+Every control a ᝯㄝₓ plugin draws into Stash's pages - its buttons, and Scene Variants' Variants tab -
 then says on the `[<prefix> gate]` console channel whether it is shown or hidden, and why: one line
 per control, and again only when its answer changes. It takes effect on the next tick, so no reload
 is needed. It explains the page, not the library: what a plugin wrote is that plugin's own **Log …
@@ -425,22 +766,23 @@ it on something or took it off - the scenes a tag went on, say - and what was me
   *Undo* or a *Replay* — what, how many changes and how much they keep in this browser: a size, and the share of
   the Size Limit once that is 0.01% or more (a picture, a large run). Click a row for its changes, each
   with its own size: the entity, with its hover card,
-  the field, and the value before and after; a custom field is named in blue, with the box its
+  the field, and the value before and after - one longer than 80 characters cut on the line and whole on its
+  hover; a custom field is named in blue, with the box its
   name opens elsewhere. Tags, performers, studios, groups and the other related
-  entities are named with their id — `+Blonde (105)` — each a link with its hover card, and so is
+  entities are named with their id — `+Blonde [105]` — each a link with its hover card, and so is
   the tag a merge went into: `merged into Tag "Blonde" [105]`. The list
   says what the change did; the review and the undo's result say what the undo does, so the same
-  change reads `−Blonde (105)` there. Filter by text, type, who, and a range of days; the text
+  change reads `−Blonde [105]` there. Filter by text, type, who, and a range of days; the text
   is found in a name, a field or a value, the names of the related entities a change added or
   removed included - `Blonde` finds the scenes that tag was put on.
 - **Undo Selected...** — tick runs or single changes, then press it. A run's box ticks every change in
   it; unticking one change leaves the rest ticked, ticking all of them ticks the run, and a run with
   only some ticked shows as partly ticked. Every ticked change is checked
   against what your library holds now, and the list says which can be undone and which are skipped,
-  before anything is written. **Proceed** writes it. **Copy log**, under the review and after the
-  undo, copies what they list as plain text, and **Save log** downloads it as a file. **back to here**, at the end of a run's row,
+  before anything is written. **Apply N Changes** writes it. **Copy Log**, under the review and after the
+  undo, copies what they list as plain text, and **Save Log** downloads it as a file. **back to here**, at the end of a run's row,
   ticks that run and every newer one, to take the library back to before it.
-- **Take it out of the history**, ticked in the review before Proceed, makes the undo a *pop* (it
+- **Take it out of the history**, ticked in the review before Apply N Changes, makes the undo a *pop* (it
   starts as the **Undo Takes It Out of the History** setting says, off by default): what
   it undoes leaves the history instead of an undo run joining it, so the history reads as it did
   before those changes. **It risks history loss:** only **Redo...** can bring those changes back —
@@ -451,7 +793,7 @@ it on something or took it off - the scenes a tag went on, say - and what was me
   be redone, found or exported. A change and the undo of it, both
   ticked, cancel out: nothing is written, and a pop takes both out.
 - **Replay Selected...** writes the ticked changes **again**, for a database put back from a backup:
-  1. **Back Up and Export** takes a Stash backup and saves the history with it.
+  1. **Back Up and Export All** takes a Stash backup and saves the whole history with it.
   2. Work goes on; some of it good, some of it - a plugin being debugged, say - not.
   3. You put Stash's database back from that backup (Stash has no restore button: replace the
      database file while Stash is stopped).
@@ -468,7 +810,7 @@ it on something or took it off - the scenes a tag went on, say - and what was me
     there. A create recorded without it (a plugin's, or one from before the history kept it) is not
     replayed, nor a tag only it made put on anything.
   - **A delete** is deleted again where what carries the entity - once the changes before it in the
-    same replay are written - is what carried it then - else
+    same replay are written - is what carried it then - otherwise
     *changed since*: it would take the entity off something the original delete never touched. An
     image, a gallery or a scene deleted with its files is deleted as a plain delete: the files are
     gone already.
@@ -478,8 +820,8 @@ it on something or took it off - the scenes a tag went on, say - and what was me
   A delete or a merge replayed is recorded as Stash's page would record it, a run of its own named
   *Replay*, so each can be undone as any other. **A database put back hands out again the ids used
   after the backup**, so an entity found under a recorded id counts as the same only where its name is
-  the recorded one - else the change is *changed since*: its id is another entity's now, and so is a
-later change that would put that id on something. A change
+  the recorded one - otherwise the change is *changed since*: its id is another entity's now, and so is a
+  later change that would put that id on something. A change
   replayed already is not replayed again until that replay is undone, and a replay in two goes follows
   the first's new ids. **Not replayed**, each saying why in the review: a
   change undone later, unless its undo is ticked too, when the two cancel out; a file moved to another
@@ -487,14 +829,22 @@ later change that would put that id on something. A change
   marked *(replayed)*, so Undo Selected... takes it back. Tick Since the Last Backup knows the backup taken in this browser, or
   the one an imported history names - the export carries its time.
 - **Delete Selected...** takes the ticked runs and changes out of the history — test runs, say —
-  without touching your library. It asks twice.
-- **Unselect All** and **Select All** close the footer, at its right. **Unselect All** clears every tick, the ones a filter hides included, since those would still be
-  undone or deleted. **Select All** ticks every run the list shows.
+  without touching your library. It asks twice. Before the second press it says so where a ticked run holds the new ids of
+  entities an undo put back: older changes to those entities are undone through that run, and once it is deleted they can no
+  longer be undone.
+- **Unselect All**, **Invert Selection** and **Select All** close the footer, at its right. **Unselect All** clears every tick, the ones a filter hides included, since those would still be
+  undone or deleted. **Invert Selection** flips the tick of every run the list shows; a run partly
+  ticked gets its other changes ticked instead. **Select All** ticks every run the list shows.
+- **The list stays where it was** when Show More, opening a run or a tick draws it again; a new
+  filter starts it at the top.
+- **A change recorded with no name** - a plugin that gave none - is named as your library names the
+  entity now, an untitled scene, image or gallery by its file, as Stash's own lists do.
 - **A change is undone only while its field still holds what was written.** Anything else — a later
   edit by hand, in another browser, by a Stash task — makes it *changed since*, and it is skipped
   rather than overwritten. A later edit to a *different* field of the same entity does not stop it.
-  A custom field locked in ᝯㄝₓ Custom Fields Bulk Editor is never changed or removed by an undo; one
-  an edit removed can be put back.
+  A custom field locked in ᝯㄝₓ Custom Fields Bulk Editor is undone like any other: a lock stops edits
+  by hand, and an undo takes back only what its own change wrote. The review says which locked fields
+  it changes; the log says so once per field at the end, with how many changes, as information.
 - **An undo is recorded too**, so undoing it is redo — all but the undo of a create.
 - **Settings changes are recorded** (Record Settings Changes, on by default): a ᝯㄝₓ plugin's settings
   saved in this browser — on Stash's settings page or in a ᝯㄝₓ plugin's own dialog — each setting
@@ -503,8 +853,15 @@ later change that would put that id on something. A change
   its record of the pseudonyms it wrote, which an undo would only corrupt.
 - **Another tab's change marks an open dialog's Rescan.** When another tab of this Stash records a
   change while a ᝯㄝₓ dialog is open here, that dialog's **Rescan** (in Find & Replace, **Search** or **Refresh**, whichever is showing)
-  turns bold in the GTTx highlight color and breathes, white and green, until you press it; its tooltip says why. Closing the dialog after an undo refreshes the
+  turns bold in the GTTx highlight color and breathes, white and green, until you press it; its tooltip says why. So does a
+  plugin's settings saved in another tab, whether or not Undo History records it, for an open dialog that reads them: its own
+  plugin's, and for Stash-Box Sync's Compare those of Normalize Parent Tags, Scene Variants and Propagate Tags & Performers. Closing the dialog after an undo refreshes the
   page behind it, so the scene or list you are on shows what was put back.
+- **Another tab's write is read again here.** When another tab of this Stash writes a scene, performer, studio, tag, group,
+  gallery or image - a ᝯㄝₓ plugin's write or Stash's own Save - a page showing it here reads it again: its details, its
+  Edit form, and what the plugins draw on it. A page whose Edit form holds unsaved edits is left as you typed it, with a
+  notice and a bold **Save** saying that a Save writes the form's values over the other tab's change; it is read again once
+  the form is saved or left.
 - **Undoing a create deletes what was created** — never its files — and is refused while anything
   carries it: the delete would take it off them, and nothing is kept to bring it back, which is also
   why it cannot be redone.
@@ -513,13 +870,15 @@ later change that would put that id on something. A change
   before and after it, each is taken back in the order it happened. A merge's destination gives back
   only the names the merge gave it, keeping any alias added to it since. Where something that still
   exists refuses it back, a warning line says how many, and the rest of the undo goes ahead.
-- **Export** saves the whole history to a file; **Import...** brings files back, here or in another
-  browser, without doubling what is already there. **Back Up and Export** takes a backup of the
-  Stash database, as Settings → Tasks does, and saves the history with it, says which folder the
+- **Export Selected** saves the ticked runs and changes to a file - a change with its run, which then
+  counts the changes saved with it - and can be pressed only with something ticked. **Import...**
+  brings files back, here or in another browser, without doubling what is already there; a run given
+  changes it lacked counts them. **Back Up and Export All** takes a backup of the
+  Stash database, as Settings → Tasks does, and saves the whole history with it, says which folder the
   backup went to, then offers **Drop What the Backup Holds...**: the runs recorded before the backup
   leave this browser, kept in the file just saved. It and **Clear History...** ask twice - except
-  that Clear History..., where runs were recorded since the history was last exported from this
-  browser (or it never was), opens a warning instead, naming how many and offering **Export, Then
+  that Clear History..., where runs were recorded since the whole history was last exported from this
+  browser (or it never was) - Export Selected does not count - opens a warning instead, naming how many and offering **Export, Then
   Clear**, **Clear Without Exporting** or **Cancel**. Imported runs came from a file and do not
   count. With nothing recorded, only Import... can be pressed.
 
@@ -531,14 +890,14 @@ What is recorded:
   group's containing groups and sub-groups included, a group's sub-groups added, removed or reordered
   on its page, and a gallery's cover chosen or reset — undone by showing the image it showed, chosen
   again only where Stash's own fallback is not that image;
-- the rest of what Stash's pages change: a gallery's chapters added, edited or deleted, and images
-  added to a gallery or removed from it; a scene's O-counter and plays, added, deleted or reset - an
-  added one is undone by deleting that timestamp, a deleted one by adding it back - and its resume
-  point and play time reset; a scene's primary file chosen, and a file moved to another scene,
-  undone by moving it back (the undo of that undo is refused: the file would have to go to a scene
-  the history does not keep); with **Record Pictures** on, a cover generated from the video, read once
-  Stash's job ends - one still unchanged 30 seconds on is shown as not recorded, in case its job runs
-  later;
+- the rest of what Stash's pages change:
+  - a gallery's chapters added, edited or deleted, and images added to a gallery or removed from it;
+  - a scene's O-counter and plays, added, deleted or reset - an added one is undone by deleting that
+    timestamp, a deleted one by adding it back - and its resume point and play time reset;
+  - a scene's primary file chosen, and a file moved to another scene, undone by moving it back (the undo
+    of that undo is refused: the file would have to go to a scene the history does not keep);
+  - with **Record Pictures** on, a cover generated from the video, read once Stash's job ends - one still
+    unchanged 30 seconds on is shown as not recorded, in case its job runs later;
 - deleting a tag, performer, studio, group, scene or scene marker, and merging tags or performers —
   undone by creating it again under a new id and putting it back on what still carries it; a scene
   comes back with its markers, and a performer merge's undo also puts back what it set on the
@@ -561,7 +920,7 @@ browser refuses to store, its storage full, is said in the browser console.
 
 ### What Undo History cannot undo
 
-Undo History is a safety net with holes. **Back up your database** (Back Up and Export does it
+Undo History is a safety net with holes. **Back up your database** (Back Up and Export All does it
 together with the history) before anything you could not redo by hand; the backup is the one thing
 that brings back all of it.
 
@@ -574,13 +933,13 @@ that brings back all of it.
   Merges, Record Pictures, Record Settings Changes, and Record Library-Wide Image Writes for a ᝯㄝₓ
   plugin's pass over the Image entities;
 - in Stash's pages: the resume point and play time the player saves every few seconds while a scene
-  plays (resetting them is recorded); [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">stash-box</abbr>](../GLOSSARY.md#stash-box) submissions; saved and default filters; and Stash's
+  plays (resetting them is recorded); stash-box submissions; saved and default filters; and Stash's
   own settings (a ᝯㄝₓ plugin's settings are recorded; another plugin's never are - they may hold a
   key or a password). Stash's pages cannot rename or move a file; Scene
   Filename Manager's and De-Spicer's renames are recorded;
-- from a ᝯㄝₓ plugin, the stash-ids, pictures and group hierarchy it writes — the covers Scene Variants
-  pushes are the exception, kept with Record Pictures on; De-Spicer says so
-  before Proceed;
+- from a ᝯㄝₓ plugin, the stash-ids, pictures and group hierarchy it writes — but the stash-ids a plugin hands over as it read them from Stash, which are recorded (Scene Variants' Migrate and
+  its two duration buttons), and the covers Scene Variants pushes, kept with Record Pictures on; De-Spicer says so
+  before Apply N Changes;
 - a save whose read failed — the history shows a gap there — and a run too large to keep: over half
   the Size Limit, which the dialog that wrote it says;
 - whatever the history no longer holds: past Keep For or the Size Limit, before the last backup with
@@ -606,9 +965,9 @@ that brings back all of it.
 - a deleted scene comes back without its play history, O-counter history and resume point, and,
   unless Record Pictures was on, without its cover; a deleted tag, studio or performer without its
   picture, and a deleted group without its front and back images, likewise;
-- a change is undone only while its field still holds what was written: anything changed since — by
-  hand, in another browser, by a Stash task — is skipped, never overwritten, and a custom field locked
-  in ᝯㄝₓ Custom Fields Bulk Editor is never changed by an undo.
+- a change is undone only while its field still holds what was written - aliases in any order, as Stash
+  hands them back sorted: anything changed since — by hand, in another browser, by a Stash task — is
+  skipped, never overwritten.
 
 **Its settings** are in a dialog: the second row of this plugin's settings, **Undo History**, says
 what they are now, and its **Undo History Settings...** button opens them.
@@ -621,20 +980,20 @@ what they are now, and its **Undo History Settings...** button opens them.
 | Record Edits Made in Stash's Pages | on | deletes and merges have a switch of their own |
 | Record Library-Wide Image Writes | off | a pass over a million Image entities would crowd everything else out; the pictures entities show are Record Pictures' to keep, not this |
 | Protect Its Storage | on | asks the browser not to clear it when the disk is nearly full |
-| Record Deletes and Merges | on | keeps what a delete or a tag merge made in Stash's pages takes away, so it can be put back; a delete of something large reads a lot first. A ᝯㄝₓ plugin's own deletes - Orphan Cleanup's - are recorded whatever this says |
+| Record Deletes and Merges | on | keeps what a delete, or a merge of tags or performers, made in Stash's pages takes away, so it can be put back; a delete of something large reads a lot first. A ᝯㄝₓ plugin's own deletes - Orphan Cleanup's - are recorded whatever this says |
 | Record Pictures | off | keeps the picture itself — a scene's cover, a tag's, studio's or performer's image, a group's front and back images — when a save in Stash's pages changes it or a delete takes it, so the undo puts it back. Each is kept whole, before and after, usually 20 KB to 1 MB, counted against the Size Limit, and a save that changes one waits while it is read. Of the pictures a ᝯㄝₓ plugin writes, only the covers Scene Variants pushes are recorded |
 | Record Settings Changes | on | every ᝯㄝₓ plugin's settings saved in this browser (another plugin's may hold a key or a password, and are never recorded), each setting a change of its own; not the defaults a plugin seeds, nor a plugin's own state (De-Spicer's pseudonym secret and record) |
-| Undo Takes It Out of the History | off | **in the GTTx highlight color: it risks history loss.** Where the review's **Take it out of the history** box starts; the box, beside Proceed, still decides for each undo |
+| Undo Takes It Out of the History | off | **in the GTTx highlight color: it risks history loss.** Where the review's **Take it out of the history** box starts; the box, beside Apply N Changes, still decides for each undo |
 
 The history lives in this browser's own storage, per browser and per device, and goes if you clear
 this site's data. The dialog says how much it holds, how old the oldest run is, whether the browser
-protects it, and warns — offering Back Up and Export — when it nears its size or age limit or the
+protects it, and warns — offering Back Up and Export All — when it nears its size or age limit or the
 browser runs short of space.
 
-## Export and Import Settings
+## Export / Import / Reset to Default Settings
 
-The last row of this plugin's settings, **Export and Import Settings**, opens a dialog that moves
-every ᝯㄝₓ plugin's settings to another Stash, or keeps a copy before you try something.
+The last row of this plugin's settings has two buttons. **Export and Import Settings...** opens a
+dialog that moves every ᝯㄝₓ plugin's settings to another Stash, or keeps a copy before you try something.
 
 - **Export Settings** saves them all to one JSON file in your downloads. De-Spicer's secret - what
   every pseudonym it writes is made from - and its records of the pseudonyms written and of your
@@ -642,18 +1001,35 @@ every ᝯㄝₓ plugin's settings to another Stash, or keeps a copy before you t
   records**: anyone holding the secret and a de-spiced database can test guessed names against its
   pseudonyms, so keep a file with it apart from any database you share.
 - **Import Settings...** reads such a file and lists every setting it would change, the value now
-  and the file's. Nothing is written until you press **Proceed**. A setting the file does not name
+  and the file's. Nothing is written until you press **Apply N Changes**. A setting the file does not name
   is left as it is; a plugin in it that is not a ᝯㄝₓ one, or a key not named as a ᝯㄝₓ setting is,
   is skipped and named. With **Record
   Settings Changes** on, Undo History records what the import changed - all but De-Spicer's secret
   and records, which it never records ([not everything can be undone](#what-undo-history-cannot-undo)).
 
+**Reset to Default Settings...**, under it, lists every ᝯㄝₓ setting stored with something other than its
+default - the plugin, the setting, its value now and its default - each with a box, none ticked. **Select All**
+and **Unselect All** tick them all or none; **Apply N Changes** writes the ticked ones back to their defaults, and
+**Undo** writes back what they held. A row of a list - a gender, a height bracket - is one line, taken whole. Undo History records both as settings changes, with **Record Settings
+Changes** on. De-Spicer's secret and its records are never listed, nor a plugin's own state; a plugin too old
+to say its defaults is named and left out. An older key a setting is still read from while it is empty - one a
+plugin kept from before a rename - is taken out with its reset and comes back with Undo.
+
+## Pages show what a plugin wrote
+
+Stash keeps what a page has shown and does not ask for it again while you stay in the app, so after a ᝯㄝₓ plugin writes
+a scene, performer, studio, tag, group, gallery or image, a page you had visited before would show the old values - and its Edit
+form would start from them, so a Save would put them back. Core tells Stash's page what each plugin write changed: a page showing it
+asks again, and a later visit reads it fresh. A page whose Edit form holds unsaved edits is left as it is - what you typed
+stays - so save or cancel before a plugin writes the same entity; a plugin's button that writes this page's entity at once
+is grayed out until you do.
+
 ## Nothing else touches your library
 
 Apart from an undo you proceed with in Undo History, nothing here writes to your library — the
 only other thing this plugin stores is its own settings, and an import you proceed with writes only
-settings ([not everything can be undone](#what-undo-history-cannot-undo)). Every other ᝯㄝₓ plugin still asks before
-it writes, exactly as it did.
+settings ([not everything can be undone](#what-undo-history-cannot-undo)). Every other ᝯㄝₓ plugin asks before
+it writes.
 
 ## License
 

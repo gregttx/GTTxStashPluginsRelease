@@ -1,0 +1,17 @@
+name: ᝯㄝₓ Tag Harmonizer
+description: "Which tags break your naming conventions? This plugin checks every tag against the marks its name carries for its parents and children, the important and personal marks, namespaces, the hierarchy, clashing names and mutually exclusive tags carried together - and lists each finding under its rule.\n\nRun it from Settings - Tasks - Plugin Tasks. Every mark and rule is set below, prefilled. A clear-cut fix - a mark added, dropped or moved - starts ticked; Rename asks for a second press, reads each tag again first, and records every rename in ᝯㄝₓ Core's Undo History. The button on each line - Keep This Name, Allow Clash and the like - keeps a tag out of a rule for good.\n\nBACKING UP YOUR DATABASE BEFORE THE FIRST RENAME IS STRONGLY RECOMMENDED.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-TagHarmonizer/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: Stash topologically sorts on this, so
+  # ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - TagHarmonizer.js
+  # The country flags, one stored zip in this folder's flags/, served at /plugin/TagHarmonizer/assets/flags/flags.zip.
+  assets:
+    /flags: flags
+tasks:
+  - name: Harmonize Tags...
+    description: List every tag that breaks a naming rule, under the rule - marks for parents and children, the important and personal marks, namespaces, the hierarchy, clashing names, mutually exclusive tags carried together. Tick the clear-cut fixes and press Rename twice. Each tag is read again first and every rename is recorded in Undo History.

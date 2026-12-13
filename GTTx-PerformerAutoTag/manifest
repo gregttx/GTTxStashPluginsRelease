@@ -1,0 +1,21 @@
+id: GTTx-PerformerAutoTag
+name: ᝯㄝₓ Performer Auto-Tag
+metadata:
+  description: "Which performers lack the tags their gender, ethnicity, country, height, eye color, circumcised value or surgery custom field imply - and which carry tags those fields contradict? This plugin lists both, performer by performer, and adds and removes the ones you tick.\n\nRun it from Settings - Tasks - Plugin Tasks. Every tag a rule writes or checks is set below, prefilled; a tag renamed since, or named by an alias, follows into its box by itself. A field left empty adds nothing and checks nothing. The height, eye color, circumcised and surgery rules, and the tags only checked, are sections of Body Tags, each behind a switch that starts off.\n\nMissing tags start ticked; erroneous ones start unticked, since the field may be what is wrong. A tag added is annotated with the field and value it came from. Apply asks for a second press, reads each performer again first, and records every change in ᝯㄝₓ Core's Undo History; the dialog's own Undo puts the tags back while it stays open.\n\nBACKING UP YOUR DATABASE BEFORE THE FIRST APPLY IS STRONGLY RECOMMENDED.\n\nRequires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:28"
+requires:
+- GTTx-Core
+files:
+- PerformerAutoTag.js
+- PerformerAutoTag.yml
+- README.md
+- map/world.svg
+- screenshots/audit.png
+- screenshots/country-map.png
+- screenshots/country-count.png
+- screenshots/country-list.png
+- screenshots/origin-tags.png
+- screenshots/gender-tags.png
+- screenshots/ethnicity-tags.png
+- screenshots/body-tags.png

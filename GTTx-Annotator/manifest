@@ -1,0 +1,14 @@
+id: GTTx-Annotator
+name: ᝯㄝₓ Annotator
+metadata:
+  description: "An annotation of your own on any field or value of an entity - why a tag is on a scene, where a date comes from - in an Annotations section under Stash's own Custom Fields on the Edit page of scenes, performers, studios, tags, groups, galleries and images.\n\nPick a field or a value with \"Add an annotation to...\", type the annotation, and Stash's own Save writes it with the rest of the form. A web address in an annotation is a link; @12:34 on a scene opens it there.\n\nThe annotations are kept in one custom field per entity, ᱜ╦╦🞮_Annotations, which ᝯㄝₓ Custom Fields Bulk Editor locks by default. Nothing is written but by Save. Requires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:27"
+requires:
+- GTTx-Core
+files:
+- screenshots/section.png
+- screenshots/find.png
+- Annotator.js
+- Annotator.yml
+- README.md

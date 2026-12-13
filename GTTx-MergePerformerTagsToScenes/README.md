@@ -3,9 +3,9 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console. Tag custom fields (the custom-field exclusion filter)
-and UI plugin component patching ([<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply or Proceed.">staging</abbr>](../GLOSSARY.md#staging) tags in the scene edit form) both depend on that Stash.
+and UI plugin component patching ([<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply N Changes.">staging</abbr>](../GLOSSARY.md#staging) tags in the scene edit form) both depend on that Stash.
 
 > ## ⚠ Backing up your database before the first library-wide run is strongly recommended
 >
@@ -30,9 +30,9 @@ A front-end-only Stash plugin that adds two tag-merging buttons:
 - **"Add Tags to all Scenes..."** on each performer's detail view — adds that performer's tags to every scene featuring them, regardless of any filter or selection in the scene list below.
 - **"Add all Tags from all Performers"** on each scene's Edit tab — puts all tags from all of that scene's performers into the scene's tag box for you to review and save.
 
-And two items in a list's **"..."** menu while cards are ticked, in the Highlighted Text Color: **Merge Their Tags into Their Scenes...** on performers, and **Merge Their Performers' Tags...** on scenes. Each opens the same review over the ticked performers' scenes, or the ticked scenes; nothing is written until Proceed. Show Manual Buttons does not hide them. Stash keeps a card ticked on another page or hidden by a filter; while its count of the selection is higher than the cards ticked on the page, the item is grayed out and does nothing, its tooltip saying why - tick them on one page.
+And two items in a list's **"..."** menu while cards are ticked, in the Highlighted Text Color: **Merge Their Tags into Their Scenes...** on performers, and **Merge Their Performers' Tags...** on scenes. Each opens the same review over the ticked performers' scenes, or the ticked scenes; nothing is written until Apply N Changes. Show Manual Buttons does not hide them. Stash keeps a card ticked on another page or hidden by a filter; while its count of the selection is higher than the cards ticked on the page, the item is grayed out and does nothing, its tooltip saying why - tick them on one page.
 
-**A button whose caption ends in "..." opens a dialog first** — the same review the library-wide task uses, listing every change before any of it is written, with Proceed, Stop, Copy log, Rescan and Undo. The performer button always does; the scene button does when **Save Immediately** is on, or on a Stash where staging into the form is unavailable. No button here writes anything without either staging it in the form or showing you the plan. The dialog's heading names what it is scoped to — *Add Tags to all Scenes - from Performer "Ann" (7)* — so a dialog opened from a button says which [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entity</abbr>](../GLOSSARY.md#entity) it is about, by the name you know it by.
+**A button whose caption ends in "..." opens a dialog first** — the same review the library-wide task uses, listing every change before any of it is written, with Apply N Changes, Stop, Copy Log, Rescan and Undo. The performer button always does; the scene button does when **Save Immediately** is on, or on a Stash where staging into the form is unavailable - and is then grayed out while the Edit tab holds unsaved edits, since a Save after its write would put them back: save or cancel them first. No button here writes anything without either staging it in the form or showing you the plan. The dialog's heading names what it is scoped to — *Add Tags to all Scenes - from Performer "Ann" [7]* — so a dialog opened from a button says which [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entity</abbr>](../GLOSSARY.md#entity) it is about, by the name you know it by.
 
 Buttons are hidden by default and can be enabled in **Settings → Plugins → ᝯㄝₓ Merge Performer Tags To Scenes** via the **Show Manual Buttons** toggle. When enabled, each button only appears when there is something to act on: the performer button needs the performer to have both tags and scenes, and the scene button needs the scene to be actually missing at least one of its performers' tags, rather than merely having a performer. Both re-check themselves when you save that scene or performer, so a button appears or disappears without a page reload — immediately, rather than up to a second later. A press on the performer button reads the performer before the dialog can open, so the button says **Working...** for that moment rather than looking as though nothing happened. Tags are **added** (not replaced) — existing tags are always kept.
 
@@ -43,20 +43,25 @@ There is also a **library-wide task**, in **Settings → Tasks → Plugin Tasks*
 
   **Review.** Clicking the task opens a dialog and scans the library without writing anything. It
   lists every tag it would add to every scene, names the performer each one comes from, and shows
-  which exclusion filters are active. **Proceed** stays disabled until the scan finishes, and stays
-  disabled if there is nothing to do. **Cancel** walks away with your library untouched — and where the review found nothing to merge, the button says **Close** instead, in green, since there is nothing to cancel and nothing left to write.
+  which exclusion filters are active. Once the scan finishes the plan is a line per tag a scene would gain, naming the
+  performer it comes from, each with a box, ticked: untick what you do not want, and Apply N Changes writes the ticked lines alone.
+  A click on a line's words ticks or unticks it too, and a Shift-click, on a box or on the words, every line between it and the last one clicked ([Ticking a range](../GTTx-Core/README.md#ticking-a-range)). **Unselect All** and **Select All**, at the right end of the footer, set every line.
+  A long plan is drawn a page at a time - as many lines as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1000 by default - under a bar pinned above the lines with **Previous**, **Next**, **⤒ Top** and **⤓ Bottom**; the ticks, **Select All** and **Unselect All** reach every line, not only the page. **Apply N Changes** stays disabled until the scan finishes, while nothing is ticked, and if there is nothing
+  to do. **Cancel** walks away with your library untouched — and where the review found nothing to merge, the button says **Close** instead, in green, since there is nothing to cancel and nothing left to write.
 
-  **Apply.** **Proceed** performs the merge and continues the log with what was actually written.
-  **Stop** halts after the current scene — what has already been written stays written. **Copy log**
+  **Apply.** **Apply N Changes** performs the merge and continues the log with what was actually written.
+  **Stop** halts after the current scene — what has already been written stays written. **Copy Log**
   hands you the whole run, **Rescan** starts a fresh review without closing the dialog, and
   **Undo** takes the merge back — see [Undoing a run](#undoing-a-run).
 
   **The log stays until you close the dialog.** A **Rescan** writes a `--- Rescan ---` line and
   carries on below it, so a run you applied, rescanned and applied again reads top to bottom on
-  screen and not only through **Copy log**.
+  screen and not only through **Copy Log**.
 
   **A cursor cycles under the last line while the dialog is working** — reviewing, merging or
   undoing. The counters say how far it has got; the cursor says it is still going.
+
+  **Press Escape** to close the dialog, exactly as Cancel or Close would. While a write is actually in flight it does nothing - there is no Cancel to reach at that moment, and Stop is not something a stray keypress should do.
 
   A scene featuring several performers is written **once**, with the tags all of them contribute.
 
@@ -64,7 +69,7 @@ There is also a **library-wide task**, in **Settings → Tasks → Plugin Tasks*
   lands on — what the plan would add, and then what was actually added:
 
   ```
-  [INFO] 3 tags to add: "Blonde" (12) x250, "Tattoo" (17) x18
+  [INFO] 2 tags to add: "Blonde" [12] x250, "Tattoo" [17] x18
   ```
 
   The tags are listed in the same order Stash sorts them — by **Sort Name** where a tag has one,
@@ -74,7 +79,7 @@ There is also a **library-wide task**, in **Settings → Tasks → Plugin Tasks*
 
   ```
   Blonde
-  tag id 12
+  Tag id: 12
   Aliases: Blond, Blonde Hair, and 2 more
   Description: Natural or dyed light hair…
   ```
@@ -90,15 +95,14 @@ There is also a **library-wide task**, in **Settings → Tasks → Plugin Tasks*
 
   **Every scene, performer and tag the log names is a link to it** — the recap's tags
   included, with the `x18` beside each one left outside the link, since that count is this
-  run's arithmetic rather than part of the tag's name. They open in a new tab — or in this one, if
-  ᝯㄝₓ Core's **Open Links in the Same Tab** is on — and
+  run's arithmetic rather than part of the tag's name. They open in a new tab, and
   hovering one opens a card: the entity's picture and the fields it is recognized by — a scene's
   studio, performers and tags, a performer's gender, country and scene count. That one is read
-  when you point at it, so a plan nobody hovers costs nothing. **Copy log** hands over the plain
+  when you point at it, so a plan nobody hovers costs nothing. **Copy Log** hands over the plain
   text either way — a link and a card are not text.
 
   **The number in brackets after a name is that scene's, performer's or tag's id**, never a
-  count and never part of the name — `"Blonde" (12)` is the tag with id 12, the one at `/tags/12`,
+  count and never part of the name — `"Blonde" [12]` is the tag with id 12, the one at `/tags/12`,
   which is also how two tags with the same name are told apart. The id sits *outside* the quotes so
   that a scene genuinely titled `My Scene (2)` cannot be misread as an id. Counts are written
   differently: `x250` above means 250 scenes. The dialog repeats this in a line under its warning.
@@ -116,9 +120,10 @@ Two optional auto-merge modes can also be enabled in the same settings panel:
 - **Auto-Merge when the Scene is Saved** — whenever a scene is saved, its performer tags are merged in automatically.
 - **Auto-Merge when the Performer is Saved** — whenever a performer is saved, their tags are merged into all of their scenes automatically.
 
-While this plugin is itself merging - the task, a button, an auto-merge or an Undo - saves made in
-the same tab are not auto-merged: it cannot tell them from its own writes, which it must not [<abbr title="A plugin's automatic response to a save you just made in Stash - auto-propagation, auto-prune.">react</abbr>](../GLOSSARY.md#reaction) to.
-Save again once it has finished, or press the scene's button.
+While the task or its Undo writes, saves made in the same tab are not auto-merged: the task holds the
+write [<abbr title="The flag a plugin holds while it writes, so the others do not react to its writes.">lease</abbr>](../GLOSSARY.md#lease) every ᝯㄝₓ plugin stands down for. Save again once it has finished, or press the scene's button.
+A button or an auto-merge holds none: its own writes are told from yours by their name, so a save made
+meanwhile is merged as usual.
 
 Whichever way tags get merged, every merge can optionally be logged to your browser's JavaScript console (F12 → Console) — see [Logging merges to the browser console](#logging-merges-to-the-browser-console). Being a UI plugin, it cannot write to the Stash server log or the **Settings → Logs** page.
 
@@ -133,7 +138,7 @@ color for "a plugin put this here, and pressing it writes to entities other than
 of you" — the same color `PropagateTagsAndPerformers` uses, so a row holding buttons from both
 reads as one kind of thing rather than two. It is deliberately not the blue of a primary action:
 Save is still the primary action on those pages. The plugin's task button in
-**Settings → Tasks → Plugin Tasks** is orange too, and so are **Proceed** and **Undo** in the review
+**Settings → Tasks → Plugin Tasks** is orange too, and so are **Apply N Changes** and **Undo** in the review
 dialog — the two buttons in that footer that change anything.
 
 The settings are color-coded on the same principle: in the **Buttons and Auto-Merge**
@@ -143,7 +148,7 @@ shade of it, since they decide what those writes leave alone. The buttons on the
 two dialogs look like Stash's own Edit buttons, but orange, and each row's heading takes the shade
 of the settings inside it.
 
-**Performer page** — enable **Show Manual Buttons** in settings, then open any performer's page. If they have at least one tag and at least one scene, a **"Add Tags to all Scenes..."** button appears in the button bar on the detail view, just before the Delete button. Clicking it opens the review dialog scoped to that performer: it lists every tag it would add to every one of their scenes, and writes nothing until you press **Proceed**. Scenes already having all the tags are skipped, and **Undo** takes the merge back while the dialog stays open.
+**Performer page** — enable **Show Manual Buttons** in settings, then open any performer's page. If they have at least one tag and at least one scene, a **"Add Tags to all Scenes..."** button appears in the button bar on the detail view, just before the Delete button. Clicking it opens the review dialog scoped to that performer: it lists every tag it would add to every one of their scenes, and writes nothing until you press **Apply N Changes**. Scenes already having all the tags are skipped, and **Undo** takes the merge back while the dialog stays open.
 
 <img src="screenshots/performer-button.png" alt="A performer's page with Add Tags to all Scenes... in its button bar, in orange">
 
@@ -178,8 +183,6 @@ database before the first library-wide run is strongly recommended.
 
 ### Review before saving in Scene Edit tab manual merge
 
-**Press Escape** to close the dialog, exactly as Cancel or Close would. While a write is actually in flight it does nothing - there is no Cancel to reach at that moment, and Stop is not something a stray keypress should do.
-
 **"Add all Tags from all Performers"** stops short of saving by default. The performer tags are dropped into the scene's own tag box, Stash's **Save** button lights up, and nothing is written until you press it. You can remove any tag you don't want first, and Cancel discards the lot.
 
 Because nothing is saved, there is also no refresh and no jump back to the Edit tab — the tags simply appear in the box you're already looking at. The button reports what it did without changing width: *"Added 2"* then *"Save pending"*, or *"No changes"*, or *"Scene excluded"*.
@@ -199,18 +202,18 @@ of them do something now; each has its whole description when you hover it there
 - **Exclude Scenes Carrying This Tag** — enter a tag name; any scene carrying that tag is skipped. The tag is looked up by exact name, and a tag one of whose aliases is that exact string counts too, with the name winning where both match; the result is re-checked periodically, so creating, deleting or recreating the tag is picked up without a page reload. Once it resolves, a **🔗** appears beside its box in the dialog, linking to the tag it found — so a typo shows up as a missing link rather than as a merge that refuses to run. Hover it for what that tag is: its picture, its aliases, its [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">parents</abbr>](../GLOSSARY.md#parent), its children and its description. **If no tag by that name exists, nothing is merged at all** — a typo would otherwise leave every scene you meant to protect unprotected, and a merge that was not meant is taken back only through Undo History ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). Create the tag, or clear the setting; the browser console says which. The exclusion tag itself is never merged into a scene, even if one of the performers carries it.
 - **Exclude Scenes Marked as Organized** — scenes with the "organized" flag set are skipped entirely.
 - **Never Merge Tags Set to Ignore Auto Tag** — performer tags that have "Ignore Auto Tag" enabled in their tag settings are not merged into scenes.
-- **Never Merge Tags Marked via This Custom Field** — enter a custom field name; performer tags carrying that custom field are not merged into scenes. **Only the presence of the field matters** — the value is never looked at, so any value at all (including a blank one) excludes the tag. To have a tag merged again, remove the field from it rather than trying to set it to something falsy. Where `ᝯㄝₓ Custom Fields Bulk Editor` describes the field, a **ⓕ** appears beside its box: hover it for what the field is — that description, how many entities carry it, and the first ten of them by name and type. The carriers are not read until you hover, because finding them means seven filtered queries ([the custom-field mark](../GTTx-Core/README.md#links-cards-and-tooltips)).
+- **Never Merge Tags Marked via This Custom Field** — enter a custom field name; performer tags carrying that custom field are not merged into scenes. `ᱜ╦╦🞮_Do_Not_Propagate_Tag` by default, the field `ᝯㄝₓ Propagate Tags and Performers` reads for the same mark, so one field on a tag keeps it out of both plugins; empty the box and no tag is left out by a field. **Only the presence of the field matters** — the value is never looked at, so any value at all (including a blank one) excludes the tag. To have a tag merged again, remove the field from it rather than trying to set it to something falsy. Where `ᝯㄝₓ Custom Fields Bulk Editor` describes the field, a **ⓕ** appears beside its box: hover it for what the field is — that description, how many entities carry it, and the first ten of them by name and type. The carriers are not read until you hover, because finding them means seven filtered queries ([the custom-field mark](../GTTx-Core/README.md#links-cards-and-tooltips)).
 
 ### Logging merges to the browser console
 
 Turn on **Log Merge Performer Tags to the Browser Console** in ᝯㄝₓ Core's **Dev Mods** to have every tag the plugin adds reported, one line per tag and scene, at `info` level:
 
 ```
-[MergePerformerTagsToScenes] Tag "Blonde" (12) saved to Scene "My Scene" (345)
-[MergePerformerTagsToScenes] Tag "Tattoo" (17) staged to Scene "My Scene" (345)
+[MergePerformerTagsToScenes] Tag "Blonde" [12] saved to Scene "My Scene" [345]
+[MergePerformerTagsToScenes] Tag "Tattoo" [17] staged to Scene "My Scene" [345]
 ```
 
-**The number in brackets after each name is that tag's or scene's id** — `"Blonde" (12)` is the tag at `/tags/12` and `"My Scene" (345)` the scene at `/scenes/345`. It is not a count, and it is not part of the name: the id is deliberately outside the quotes, so a scene actually titled `My Scene (2)` reads as `"My Scene (2)" (345)` rather than ambiguously. Use it to open exactly the scene or tag a line is about, and to tell two same-named tags apart.
+**The number in brackets after each name is that tag's or scene's id** — `"Blonde" [12]` is the tag at `/tags/12` and `"My Scene" [345]` the scene at `/scenes/345`. It is not a count, and it is not part of the name: the id is deliberately outside the quotes, so a scene actually titled `My Scene (2)` reads as `"My Scene (2)" [345]` rather than ambiguously. Use it to open exactly the scene or tag a line is about, and to tell two same-named tags apart.
 
 **These lines go to your browser's own JavaScript console — not to Stash.** Open it with **F12** (or Ctrl+Shift+J / Cmd+Option+J) and pick the **Console** tab. This plugin runs entirely in the browser, so it has no way to write to the Stash server console or the **Settings → Logs** page; nothing will ever appear in either of those.
 
@@ -224,7 +227,7 @@ If you turn the switch on and that line never appears, check in this order: you 
 
 The action tells you where the tag went:
 
-- **saved** — the tag was written to the scene. This covers both auto-merge modes, and either button once you press **Proceed** in its dialog.
+- **saved** — the tag was written to the scene. This covers both auto-merge modes, and either button once you press **Apply N Changes** in its dialog.
 - **staged** — the tag was only put into the open edit form's tag box, and is not saved until you press Stash's **Save** button. The line is written the moment the tag lands in the box, so if you then remove it or press Cancel it has already been logged — "staged" means exactly that, and nothing more.
 
 Only tags that actually changed something are logged: a tag the scene already carried, a scene skipped by an exclusion filter, and a scene whose update failed all produce no line (failures are reported separately as errors). A merge that had nothing to do is therefore silent — which is why the banner above exists. Scenes without a title are named by their file name.
@@ -251,7 +254,7 @@ still edits them, and the sibling plugin still reads the filters from there.
 | **Exclude Scenes Carrying This Tag** | empty | A scene carrying this tag is skipped. |
 | **Exclude Scenes Marked as Organized** | off | A scene with Stash's [<abbr title="Stash's per-scene, image and gallery flag saying you have finished organizing it.">Organized</abbr>](../GLOSSARY.md#organized) flag set is skipped. |
 | **Never Merge Tags Set to Ignore Auto Tag** | off | A performer tag with "Ignore Auto Tag" set is not merged. |
-| **Never Merge Tags Marked via This Custom Field** | empty | A performer tag carrying this custom field is not merged. |
+| **Never Merge Tags Marked via This Custom Field** | `ᱜ╦╦🞮_Do_Not_Propagate_Tag` | A performer tag carrying this custom field is not merged. |
 
 Console logging is in ᝯㄝₓ Core's **Dev Mods** — see [Logging merges to the browser console](#logging-merges-to-the-browser-console).
 
@@ -260,7 +263,7 @@ Console logging is in ᝯㄝₓ Core's **Dev Mods** — see [Logging merges to t
 ### If you also use the Normalize Parent Tags plugin
 
 That plugin's writes look like any other edit from in here, and this plugin's two auto-merge
-settings react to *any* scene or performer save they see:
+settings [<abbr title="A plugin's automatic response to a save you just made in Stash - auto-propagation, auto-prune.">react</abbr>](../GLOSSARY.md#reaction) to *any* scene or performer save they see:
 
 - **Auto-Merge when the Scene is Saved** — every scene that plugin touches gets its performers' tags
   merged back in, parents included.
@@ -282,7 +285,7 @@ if it fails or is stopped. One line is written to the browser console when it ha
 
 Nothing is changed in your settings, other browser tabs are unaffected, and **manual button
 clicks are never suppressed** — you asked for those directly. If the other plugin's tab crashes
-mid-run, the [<abbr title="The flag a plugin holds while it writes, so the others do not react to its writes.">lease</abbr>](../GLOSSARY.md#lease) expires on its own rather than leaving auto-merge disabled until a reload.
+mid-run, the lease expires on its own rather than leaving auto-merge disabled until a reload.
 
 It works the other way round too. The library-wide task above rewrites scenes across your whole
 library, so while it is applying changes **it takes a lease of its own**, Undo included, for any
@@ -319,7 +322,7 @@ other edit. If you have one that touches tags, disable it for the run.
 
 ### If you also use Propagate Tags and Performers to Related Entities
 
-That plugin implements this same merge as one of its thirteen relationship paths, so both plugins
+That plugin implements this same merge as one of its fourteen relationship paths, so both plugins
 can end up doing the same work. The library-wide task's dialog notices — if that
 plugin has its equivalent path enabled, a line in the log says so. This is purely informational:
 both plugins only ever add tags, so running both is redundant work and doubled log lines, never
@@ -357,16 +360,17 @@ actually honors, which is not the same one for both kinds of row Stash uses here
 - **Exclusion filters**
   - They apply to both manual button clicks and auto-merge.
   - The "Exclude Scenes Carrying This Tag" value must match a tag's name, or one of its aliases, exactly (case-sensitive); every name is tried before any alias. Stash's own name search is case-insensitive and treats `_` and `%` as wildcards, so the plugin fetches all candidates and re-checks on the client to be sure it excludes the tag you meant.
-  - The "Never merge tags marked via a Custom Field" value must match the custom field name exactly (case-sensitive). The plugin only queries tag custom fields when this setting is non-empty, so leaving it blank keeps them out of every merge query.
-  - If the exclusion-tag lookup fails (server restart, network blip), the merge aborts rather than running unfiltered — merging into a scene you meant to protect is not something a button click can take back, since merging only ever adds tags. A manual click says so in its dialog's log, or in an alert when the button only stages tags for review; an auto-merge reports it only to the browser console, so nothing visibly happens in the UI.
+  - The "Never Merge Tags Marked via This Custom Field" value must match the custom field name exactly (case-sensitive). The plugin only queries tag custom fields when this setting is non-empty, so emptying the box keeps them out of every merge query.
+  - If the exclusion-tag lookup fails (server restart, network blip), the merge aborts rather than running unfiltered — merging into a scene you meant to protect is not something a button click can take back, since merging only ever adds tags. A manual click says so in its dialog's log, or in a notice at the bottom right of the page when the button only stages tags for review; an auto-merge reports it only to the browser console, so nothing visibly happens in the UI.
   - That lookup is cached — 60 seconds for a hit, 10 for a miss — so creating, renaming or deleting the tag takes up to a minute to be noticed, and a merge in the meantime can run unfiltered. Waiting the window out is enough; reload the page to apply it at once, since navigating within Stash does not clear the cache. Pointing the setting at a different name takes effect immediately.
 - **Auto-merge and staging**
   - Auto-merge only runs when the edit that triggered it actually succeeded; a save that Stash rejects does not cause a merge.
-  - While a merge is running, auto-merge ignores other edits saved in the meantime; this is what stops the plugin from reacting to its own updates.
+  - Its own writes are told apart by their name, so it never reacts to them; while the task or its Undo writes, auto-merge stands down for every save in the tab.
   - Staging diffs against the tag box as it stands, not against the saved scene, so tags you added or removed by hand before clicking are preserved — and clicking again without saving reports "No changes". The exclusion filters still apply, so an excluded scene stages nothing.
 - **Settings and concurrent edits**
   - All settings (including exclusion filters) are re-read every 10 seconds, and also shortly after you navigate, so a change takes effect without a page reload. The navigation refresh is rate limited to once every 2 seconds, so browsing quickly does not turn every click into a settings query.
   - A merge submits the scene's tags as a complete list, so a tag edit made in another tab at the same time can be overwritten — exactly as it would be if you saved the same scene from two Stash tabs at once. For the same reason nothing is kept fresh across tabs: reload the page if you have been editing the same scene or performer elsewhere.
+  - **A merge writes the tags it reviewed.** The window for another edit to be lost runs from the review to **Apply N Changes**: a tag added to a listed scene in between is overwritten by the list the review read.
 
 ### How it works
 
@@ -387,20 +391,17 @@ Three details that explain behavior you might otherwise read as a bug:
   Stash release changes that markup the performer button will simply not appear, rather than
   showing up in the wrong place.
 
-- **A merge writes the tags it reviewed.** The window for another edit to be lost runs from the review
-  to **Proceed**: a tag added to a listed scene in between is overwritten by the list the review read.
-
 ## What a run costs in memory
 
 Against a library of 100,000 scenes and 1,000,000 images, with each task set to cover everything it can — the worst case, not a typical run:
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Merge Performer Tags into All Their Scenes | 270 MB | 295 MB | 283 MB |
+| Merge Performer Tags into All Their Scenes | 296 MB | 318 MB | 309 MB |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole.
@@ -436,13 +437,13 @@ It says which script is running in the browser console too (**F12** → Console)
 
 If that is not the version you just installed, the page is running an old copy: reload the page, and check the new `.js` really is in `<stash-config-dir>/plugins/`, since a file that was never copied cannot be refreshed into existence.
 
-**The task also refuses to write.** Opening the library-wide task asks Stash which version is installed and compares it with the running script; on a mismatch **Proceed stays disabled** until you reload the page. The warning goes into the log as well as the head, so **Copy log** carries it. An unknown answer — an older Stash, a failed request — blocks nothing; only a definite mismatch does. It cannot catch an edit made without changing the version, since both numbers stay equal.
+**The task also refuses to write.** Opening the library-wide task asks Stash which version is installed and compares it with the running script; on a mismatch **Apply N Changes stays disabled** until you reload the page. The warning goes into the log as well as the head, so **Copy Log** carries it. An unknown answer — an older Stash, a failed request — blocks nothing; only a definite mismatch does. It cannot catch an edit made without changing the version, since both numbers stay equal.
 
 ## Installing
 
 0. Check your Stash version is **0.31.0 or newer** (**Settings → System**, or the version in the footer). Older versions are not supported.
 1. Find your Stash plugins directory. This is the `plugins` folder inside the directory that holds your `config.yml` (the same place as your Stash database, typically shown at the top of **Settings → System**). If no `plugins` folder exists yet, create one.
-2. Copy the whole `MergePerformerTagsToScenes` folder into that `plugins` folder:
+2. Copy the whole `GTTx-MergePerformerTagsToScenes` folder - and `GTTx-Core` beside it - into that `plugins` folder:
    ```
    <stash-config-dir>/plugins/GTTx-MergePerformerTagsToScenes/MergePerformerTagsToScenes.yml
    <stash-config-dir>/plugins/GTTx-MergePerformerTagsToScenes/MergePerformerTagsToScenes.js

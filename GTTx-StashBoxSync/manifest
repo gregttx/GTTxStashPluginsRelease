@@ -1,0 +1,13 @@
+id: GTTx-StashBoxSync
+name: ᝯㄝₓ Stash-Box Sync
+metadata:
+  description: "Which of your performers, tags and studios linked to StashDB - or another stash-box - no longer match their entry there? Stash's own batch update rewrites them without showing anything first; this plugin first shows, field by field, what is missing here, what differs and what only your library holds, and which links the stash-box has merged, deleted or never had.\n\nRun it from Settings - Tasks - Plugin Tasks. Nothing is written until you press for it: an official name recorded, an alias added, a missing field taken - each read again first and recorded in ᝯㄝₓ Core's Undo History. Nothing is ever sent to the stash-box. Each field is read as Stash's own tagger reads it, so a difference listed is one the tagger would change. Tag parents are not compared.\n\nThe stash-box is asked directly from the page, with the API key set for it in Stash's settings and no faster than the rate set there. StashDB and the other public stash-boxes work as installed; another stash-box needs its address added to this plugin's files first, as the README says.\n\nRequires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:27"
+requires:
+- GTTx-Core
+files:
+- StashBoxSync.js
+- StashBoxSync.yml
+- README.md
+- screenshots/compare.png

@@ -1,0 +1,15 @@
+id: GTTx-TagHarmonizer
+name: ᝯㄝₓ Tag Harmonizer
+metadata:
+  description: "Which tags break your naming conventions? This plugin checks every tag against the marks its name carries for its parents and children, the important and personal marks, namespaces, the hierarchy, clashing names and mutually exclusive tags carried together - and lists each finding under its rule.\n\nRun it from Settings - Tasks - Plugin Tasks. Every mark and rule is set below, prefilled. A clear-cut fix - a mark added, dropped or moved - starts ticked; Rename asks for a second press, reads each tag again first, and records every rename in ᝯㄝₓ Core's Undo History. The button on each line - Keep This Name, Allow Clash and the like - keeps a tag out of a rule for good.\n\nBACKING UP YOUR DATABASE BEFORE THE FIRST RENAME IS STRONGLY RECOMMENDED.\n\nRequires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:27"
+requires:
+- GTTx-Core
+files:
+- TagHarmonizer.js
+- TagHarmonizer.yml
+- README.md
+- flags/flags.zip
+- flags/LICENSES.md
+- screenshots/harmonize.png

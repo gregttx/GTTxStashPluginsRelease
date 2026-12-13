@@ -30,10 +30,10 @@
   // `ui: requires:` in the .yml is topologically sorted by Stash and `useScript` sets
   // `async = false`, so Core has finished running before this line - when it is present.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.26.0 or newer, told by the newest export it binds (`styleOnce`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.styleOnce !== 'function') {
-    var NAME = 'ᝯㄝₓ Scene Filename Manager', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.26.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Scene Filename Manager', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[sfm] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -58,6 +58,8 @@
     mark();
     return;
   }
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idCut = C.idCut || function (t) { return t; }, idMarks = C.idMarks || function (n) { return n; };
   // Every plugin's settings through Core's one shared read.
   // Shared with every ᝯㄝₓ plugin, from Core.
   var trim = C.trim, button = C.button;
@@ -65,20 +67,24 @@
   var showDefaults = C.showDefaults, coop = C.coop, plural = C.plural, el = C.el,
     hasOwn = C.hasOwn, gqlRequest = C.gqlRequest, coreSettingRow = C.settingRow, linkTarget = C.linkTarget,
     entityTip = C.entityTip, copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, keepLog = C.keepLog, droppedLine = C.droppedLine,
-    holdWidth = C.holdWidth, cfTipTick = C.cfTipTick, fieldLocks = C.fieldLocks, settle = C.settle,
+    holdWidth = C.holdWidth, fieldLocks = C.fieldLocks, settle = C.settle,
     staleReloadButton = C.staleReloadButton, paintButton = C.paintButton, foreignLease = C.foreignLease,
     wireEscape = C.wireEscape, unwireEscape = C.unwireEscape;
 
   // How many lines a dialog draws at once: Core's Lines Drawn at Once, read where it is used.
   var linesDrawn = C.linesDrawn;
   var PLUGIN_ID = 'SceneFilenameManager';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return key === 'b1RenameTemplate'; },
+    follow: function (key, value, renamed) { return templateTagsRenamed(value, renamed); } });
   // Byte-identical to the `.yml`: Core's `settingsPage` and `ownTaskName` find this
   // plugin's settings group and task buttons by it.
   var PLUGIN_NAME = 'ᝯㄝₓ Scene Filename Manager';
   var PLUGIN_SHORT_NAME = PLUGIN_NAME;
   // The one version that proves which code is running; the settings page reads the
   // manifest, which can be newer than the script this browser cached.
-  var PLUGIN_VERSION = '3.0.0';
+  var PLUGIN_VERSION = '4.0.0';
 
   function sfm(message) {
     if (typeof console !== 'undefined' && (console.info || console.log)) {
@@ -123,16 +129,39 @@
 
   // ── Filenames ─────────────────────────────────────────────────────────────
   //
-  // The extension is whatever follows the last dot. A leading dot is part of the name
-  // (`.hidden` has no extension), and a name with no dot has none.
-  function stemOf(basename) {
-    var b = String(basename || ''), i = b.lastIndexOf('.');
-    return i > 0 ? b.slice(0, i) : b;
+  // The extension is the part after the last dot, where it is one. Stash scans a file by that
+  // part, so one in Stash's video extensions is the extension whatever its characters (".264"),
+  // as Stash reads it. Any other is one when it is one to five letters and digits, a letter among
+  // them, after a name that does not start with the dot: `.hidden` has no extension, and a name
+  // with no extension takes none from "v1.5" or "Vol. 2" (review 2026-11-02).
+  // shortcut: "take.final" still reads ".final" as one; read the file's format instead if that ever shows.
+  var EXT_RE = /^(.+)(\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5})$/;
+  // Stash's video extensions, lower-case, as each run read them at its start (`readExtensions`).
+  var videoExts = {};
+  function extOf(basename) {
+    var b = String(basename || ''), dot = b.lastIndexOf('.');
+    if (dot !== -1 && hasOwn(videoExts, b.slice(dot + 1).toLowerCase())) return b.slice(dot);
+    var m = EXT_RE.exec(b);
+    return m ? m[2] : '';
   }
 
-  function extOf(basename) {
-    var b = String(basename || ''), i = b.lastIndexOf('.');
-    return i > 0 ? b.slice(i) : '';
+  function stemOf(basename) {
+    var b = String(basename || '');
+    return b.slice(0, b.length - extOf(b).length);
+  }
+
+  // A run that cannot read them stops: without them a rename could drop an extension Stash scans by.
+  function readExtensions() {
+    return gqlRequest('query SFMVideoExtensions { configuration { general { videoExtensions } } }', null)
+      .then(function (d) {
+        var list = d && d.configuration && d.configuration.general && d.configuration.general.videoExtensions;
+        if (!Array.isArray(list)) throw new Error('Stash gave no list');
+        videoExts = {};
+        list.forEach(function (e) { videoExts[String(e).toLowerCase()] = true; });
+      }).then(null, function (e) {
+        throw new Error('Stash\'s video extensions could not be read (' + (e && e.message ? e.message : e) +
+          '), and without them a new name could leave out a file\'s extension.');
+      });
   }
 
   // What an archived value may not be renamed to: nothing at all, a path, or the two
@@ -164,6 +193,8 @@
     b4MaxNameBytes: '',
     b5MaxPathLength: '',
   };
+  // Every setting's default, for Core's Reset to Default Settings.
+  C.settingDefaults(PLUGIN_ID, function () { return DEFAULTS; });
 
   var SEED_DEFAULTS = {
     a1FilenameField: FIELD_DEFAULT,
@@ -180,8 +211,9 @@
 
   // **Absent is seeded, present is answered** - even an empty box, which means the
   // default anyway. A saved template naming `base` or `postfix` is promoted to their new
-  // names in the same write. **The whole stored map goes back**, because
-  // `configurePlugin` replaces `plugins.<id>` rather than merging into it.
+  // names in the same write. **The whole stored map goes back**, read again as it is written (Core's
+  // `writePluginSettings`): `configurePlugin` replaces `plugins.<id>` rather than merging into it, and the map
+  // the shared read gave may be seconds old.
   var _seeded = false;
 
   function seedDefaults(raw, s) {
@@ -195,16 +227,14 @@
     var promoted = raw.b1RenameTemplate == null ? null : promoteTemplate(raw.b1RenameTemplate);
     if (!missing.length && promoted == null) return;
     _seeded = true;
-    var input = {};
-    for (k in raw) if (hasOwn(raw, k)) input[k] = raw[k];
-    missing.forEach(function (key) { input[key] = SEED_DEFAULTS[key]; });
+    var patch = {};
+    missing.forEach(function (key) { patch[key] = SEED_DEFAULTS[key]; });
     if (promoted != null) {
-      s.b1RenameTemplate = input.b1RenameTemplate = promoted;
+      s.b1RenameTemplate = patch.b1RenameTemplate = promoted;
       sfm('[sfm] the rename template\'s base and postfix tokens are now basetitle and ' +
         'variantpostfix: "' + raw.b1RenameTemplate + '" is saved as "' + promoted + '".');
     }
-    gqlRequest('mutation SFMSeedSettings($id: ID!, $input: Map!) ' +
-      '{ configurePlugin(plugin_id: $id, input: $input) }', { id: PLUGIN_ID, input: input })
+    C.writePluginSettings(PLUGIN_ID, patch, 'SFMSeedSettings')
       .then(refreshConfiguration, function () {
         _seeded = false;
         sfm('[sfm] the default field name could not be written into the settings; ' +
@@ -323,64 +353,64 @@
     '.sfm-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.sfm-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.sfm-title{font-size:1.1rem;font-weight:600;}' +
+    '.sfm-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.sfm-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.sfm-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.sfm-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.sfm-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.sfm-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
-    '.sfm-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:.8rem;' +
+    '.sfm-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:var(--gttx-fs-body,.8rem);' +
     'line-height:1.35;min-height:14rem;}' +
     '.sfm-line{white-space:pre-wrap;word-break:break-word;}' +
     '.sfm-elink{text-decoration:none;}' +
     '.sfm-elink:hover{text-decoration:underline;}' +
-    '.sfm-filter{padding:.35rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);display:flex;gap:.75rem;' +
-    'flex-wrap:wrap;align-items:center;font-size:.8rem;}' +
+    '.sfm-filter{padding:.25rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);display:flex;gap:.35rem 1rem;' +
+    'flex-wrap:wrap;align-items:center;font-size:var(--gttx-fs-body,.8rem);}' +
     '.sfm-filter-label{color:var(--gttx-muted,#a7b6c2);}' +
     '.sfm-filter-kind{display:inline-flex;gap:.25rem;align-items:center;margin:0;cursor:pointer;}' +
     '.sfm-filter-cut{color:var(--gttx-muted,#a7b6c2);}' +
-    '.sfm-filter-find{flex:1 1 12rem;min-width:8rem;background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);' +
-    'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.15rem .4rem;}' +
-    '.sfm-ERROR{color:#ff7373;} .sfm-WARN{color:var(--gttx-highlight,#ffc107);} .sfm-INFO{color:var(--gttx-muted,#a7b6c2);}' +
-    '.sfm-EDIT,.sfm-RENAME{color:#84d68a;} .sfm-SAME{color:var(--gttx-dim,#7d8f9c);}' +
+    '.sfm-filter-find{flex:1 1 12rem;min-width:8rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);' +
+    'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.1rem .35rem;}' +
+    '.sfm-ERROR{color:var(--gttx-error,#ff7373);} .sfm-WARN{color:var(--gttx-highlight,#ffc107);} .sfm-INFO{color:var(--gttx-muted,#a7b6c2);}' +
+    '.sfm-EDIT,.sfm-RENAME{color:var(--gttx-good,#84d68a);} .sfm-SAME{color:var(--gttx-dim,#a0b0bc);}' +
     '.sfm-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
-    '.sfm-foot button{margin-right:.5rem;}' +
+    '.sfm-foot button{margin-right:.5rem;}.sfm-foot .sfm-unselall{margin-left:auto;}' +
     '.sfm-hidden{display:none !important;}' +
     // The template editor: the box is transparent over a colored copy of its text, so
     // the two share every metric - and no bold, which some fonts draw wider.
     '.sfm-edit-body{flex:1 1 auto;overflow:auto;padding:.75rem 1rem;}' +
     '.sfm-tpl-wrap{position:relative;}' +
-    '.sfm-tpl-mirror,.sfm-tpl-input{font-family:monospace;font-size:.95rem;line-height:1.45;' +
+    '.sfm-tpl-mirror,.sfm-tpl-input{font-family:monospace;font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'padding:.5rem .65rem;border:1px solid var(--gttx-border,#394b59);border-radius:3px;white-space:pre-wrap;' +
     'word-break:break-all;margin:0;box-sizing:border-box;}' +
-    '.sfm-tpl-mirror{min-height:4.5rem;background:var(--gttx-sunken,#10161a);color:var(--gttx-fg,#f5f8fa);}' +
+    '.sfm-tpl-mirror{min-height:4.5rem;background:var(--gttx-sunken,#111a20);color:var(--gttx-fg,#f5f8fa);}' +
     '.sfm-tpl-input{position:absolute;top:0;left:0;width:100%;height:100%;resize:none;' +
     'overflow:hidden;background:transparent;color:transparent;caret-color:var(--gttx-fg,#f5f8fa);outline:none;}' +
-    '.sfm-hl-tok{color:#84d68a;} .sfm-hl-not{color:var(--gttx-accent,#7cc4ff);} .sfm-hl-bad{color:#ff7373;}' +
+    '.sfm-hl-tok{color:var(--gttx-good,#84d68a);} .sfm-hl-not{color:var(--gttx-accent,#7cc4ff);} .sfm-hl-bad{color:var(--gttx-error,#ff7373);}' +
     '.sfm-hl-pair{color:#48aff0;} .sfm-hl-open{color:var(--gttx-highlight,#ffc107);}' +
     '.sfm-hl-err{background:rgba(255,115,115,.4);}' +
-    '.sfm-tpl-error{color:#ff7373;margin-top:.35rem;}' +
-    '.sfm-palette{display:flex;flex-wrap:wrap;gap:.3rem;margin:.6rem 0;}' +
+    '.sfm-tpl-error{color:var(--gttx-error,#ff7373);margin-top:.35rem;}' +
+    '.sfm-palette{display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0;}' +
     '.sfm-vhead{color:var(--gttx-muted,#a7b6c2);margin:.6rem 0 .3rem;font-weight:600;}' +
-    '.sfm-values{display:grid;grid-template-columns:max-content 1fr max-content;gap:.3rem .6rem;' +
+    '.sfm-values{display:grid;grid-template-columns:max-content 1fr max-content;gap:.35rem .5rem;' +
     'align-items:center;}' +
-    '.sfm-val{background:var(--gttx-card,#30404d);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
-    'padding:.15rem .4rem;}' +
+    '.sfm-val{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    'padding:.1rem .35rem;}' +
     '.sfm-val-name{font-weight:700;}' +
-    '.sfm-val-on{color:#84d68a;} .sfm-val-off{color:#ff7373;}' +
+    '.sfm-val-on{color:var(--gttx-good,#84d68a);} .sfm-val-off{color:var(--gttx-bad,#ff7b72);}' +
     '.sfm-val-missing{margin:0;white-space:nowrap;}' +
     '.sfm-vhead-row{display:flex;align-items:center;justify-content:space-between;}' +
     '.sfm-kept{display:flex;align-items:center;gap:.35rem;margin:0;font-weight:400;' +
-    'font-size:.85rem;white-space:nowrap;}' +
+    'font-size:var(--gttx-fs-strong,.85rem);white-space:nowrap;}' +
     '.sfm-limits{display:flex;flex-wrap:wrap;gap:.35rem 1.25rem;margin-bottom:.25rem;}' +
-    '.sfm-limit{display:inline-flex;align-items:center;gap:.4rem;margin:0;font-weight:400;cursor:help;}' +
-    '.sfm-limit-box{width:5.5rem;background:var(--gttx-card,#30404d);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    '.sfm-limit{display:inline-flex;align-items:center;gap:.35rem;margin:0;font-weight:400;cursor:help;}' +
+    '.sfm-limit-box{width:5.5rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
     'padding:.1rem .35rem;}' +
-    '.sfm-limits-line{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));color:var(--gttx-muted,#a7b6c2);font-size:.85rem;margin-top:.15rem;}' +
-    '.sfm-num{background:var(--gttx-card,#30404d);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    '.sfm-limits-line{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);margin-top:.15rem;}' +
+    '.sfm-num{direction:rtl;text-align:right;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
     'padding:.25rem .35rem;width:4rem;}' +
-    '.sfm-out{font-family:monospace;padding:.4rem .65rem;background:var(--gttx-sunken,#10161a);border-radius:3px;' +
+    '.sfm-out{font-family:monospace;padding:.4rem .65rem;background:var(--gttx-sunken,#111a20);border-radius:3px;' +
     'word-break:break-all;}' +
     // The settings page: the description in paragraphs, all but the first behind
     // Show more, and each setting's detail in a hover box. Scoped to our own group.
@@ -394,15 +424,15 @@
     '.sfm-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.sfm-tipped.sfm-tip-open .sfm-tipbox{display:block;}' +
     '.sfm-desc-collapsed .sfm-p:not(:first-child){display:none;}' +
     '.sfm-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
-    '.sfm-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.sfm-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}';
 
   function injectStyle() { C.styleOnce(STYLE_ID, CSS); }
@@ -426,14 +456,13 @@
     title: 'Archive Original Filenames',
     legend: 'One line per scene with a file whose name is not archived yet: the scene with ' +
       'its id in brackets, then the names its files have now, without the extension, each ' +
-      'with its file id, and the custom field Proceed writes them into, by file id. A name ' +
+      'with its file id, and the custom field Apply N Changes writes them into, by file id. A name ' +
       'already archived is never ' +
       'overwritten - delete the field on a scene to archive it again under its current names. ' +
-      'A scene holding the older bare name gets a line too: Proceed rewrites it by file id, ' +
+      'A scene holding the older bare name gets a line too: Apply N Changes rewrites it by file id, ' +
       'the name unchanged. A line adding to a value already there ends on what the field ' +
       'then holds.',
     verb: 'to archive',
-    prepare: function (run) { return lockedFor(run); },
     plan: function (scene, field, run) {
       var files = filesOf(scene);
       if (!files.length) {
@@ -452,14 +481,7 @@
         return { id: k, name: names.map[k] };
       })[0] : null;
       if (!added.length && !bare) return null;
-      // A missing field may be added whatever the lock, and a present one added to.
-      if (names.raw != null && run.locked && !keepsAll(names, map)) {
-        run.msg('WARN', sceneName(scene) + ' [' + scene.id + '] ' + (added.length ? 'has ' +
-          plural(added.length, 'file') + ' not archived yet' : 'holds the older bare name') +
-          ', and is skipped: "' + field + '" is locked in ᝯㄝₓ Custom Fields Bulk Editor, so it ' +
-          (added.length ? 'cannot be added to.' : 'cannot be rewritten by file id.'));
-        return null;
-      }
+      // Every name the field holds kept under its own file (`withEveryFile`), so a locked field is written too: only added to.
       return { scene: scene, value: archiveValue(map), prev: names.raw, added: added, bare: bare };
     },
     tail: function (job, field, undone) {
@@ -477,7 +499,7 @@
         Object.keys(now).map(function (id) { return named({ id: id, name: now[id] }); }).join(', ');
     },
     op: 'SFMArchive',
-    // Undo takes the field off again, which a lock in Custom Fields Bulk Editor forbids.
+    // Undo takes the field off again, through a lock in Custom Fields Bulk Editor - said once, as INFO.
     undoRemovesField: true,
     write: function (job, field) {
       var partial = {};
@@ -498,8 +520,8 @@
     name: 'Restore Original Filenames...',
     title: 'Restore Original Filenames',
     legend: 'One line per file named differently from what the field archived for it: ' +
-      'its scene with the id in brackets, then the file’s name now and the name Proceed ' +
-      'renames it to - the archived name with the file’s current extension, in the same ' +
+      'its scene with the id in brackets, then the file\'s name now and the name Apply N Changes ' +
+      'renames it to - the archived name with the file\'s current extension, in the same ' +
       'folder.',
     verb: 'to rename',
     unit: 'file',
@@ -544,28 +566,28 @@
   // What each token gives, for the template editor's palette. The three that take an
   // argument are listed in the form the palette inserts.
   var TOKEN_HELP = {
-    title: 'The scene’s title.',
-    basetitle: 'The variant set’s base title from ᝯㄝₓ Scene Variants, else the title.',
+    title: 'The scene\'s title.',
+    basetitle: 'The variant set\'s base title from ᝯㄝₓ Scene Variants, otherwise the title.',
     variantpostfix: 'The partial-duration postfix and index from ᝯㄝₓ Scene Variants, ' +
-      'else nothing.',
-    year: 'The year of the scene’s date.',
-    date: 'The scene’s date, 2021-05-01.',
-    studio: 'The studio’s name.',
+      'otherwise nothing.',
+    year: 'The year of the scene\'s date.',
+    date: 'The scene\'s date, 2021-05-01.',
+    studio: 'The studio\'s name.',
     code: 'The studio code.',
     director: 'The director.',
     performers: 'The performers with the most scenes, then +N for the rest. Nothing at all ' +
       'where Max Performers In Filename is 0.',
     performercount: 'How many performers the scene has, whatever the filename names.',
-    filename: 'The file’s name now, without its extension.',
-    origfilename: 'The file’s archived original name, else its name now.',
+    filename: 'The file\'s name now, without its extension.',
+    origfilename: 'The file\'s archived original name, otherwise its name now.',
     ocount: 'The O-count, when it is not 0.',
-    stashid: 'The scene’s stash-id, else its Variant Stash ID from ᝯㄝₓ Scene ' +
+    stashid: 'The scene\'s stash-id, otherwise its Variant Stash ID from ᝯㄝₓ Scene ' +
       'Variants: stashdb.org:9f3c1e2a-…',
     organized: 'Present when the scene is organized: the prefix and postfix alone, or 1.',
-    fileresolution: 'The file’s width x height, 1920x1080.',
-    filereslabel: 'The file’s resolution as Stash shows it: 144p-, 144p … 8K, ' +
+    fileresolution: 'The file\'s width x height, 1920x1080.',
+    filereslabel: 'The file\'s resolution as Stash shows it: 144p-, 144p … 8K, ' +
       'Huge, Huge+.',
-    fileduration: 'The file’s duration, 01h02m03s.',
+    fileduration: 'The file\'s duration, 01h02m03s.',
     'tag=': 'Present when the scene has the tag named after = (a name or an alias), or ' +
       'one of its children: the prefix and postfix alone, or 1.',
     rating5: 'The rating on a scale of 5 (any scale from 5 to 100), rounded up.',
@@ -588,7 +610,7 @@
     if ((m = /^rating(\d*)$/.exec(tok))) {
       var max = m[1] ? parseInt(m[1], 10) : 5;
       return max >= 5 && max <= 100 ? { kind: 'rating', arg: max }
-        : { error: 'a rating’s scale is 5 to 100' };
+        : { error: 'a rating\'s scale is 5 to 100' };
     }
     if ((m = /^autoindex(\d*)$/.exec(tok))) {
       return { kind: 'autoindex', arg: m[1] ? parseInt(m[1], 10) : 2 };
@@ -602,6 +624,25 @@
 
   // Parsed into text strings and {not, tok, pre, post, from, to} groups, pre and post
   // parsed alike; `from`/`to` are where the token's text sits in the template.
+  // The template with each renamed tag's `tag=` token naming the new one: read by the template's own parser, so nothing
+  // else in it - text, another token - is taken for a tag's name (review 2026-11-02 #57). `renamed`: old name lower-cased
+  // → new. A template that does not parse is left as it is.
+  function templateTagsRenamed(value, renamed) {
+    var v = String(value), nodes, cuts = [];
+    try { nodes = parseTemplate(v); } catch (e) { return value; }
+    (function walk(list) {
+      list.forEach(function (n) {
+        if (typeof n === 'string') return;
+        walk(n.pre);
+        walk(n.post);
+        var m = /^(\s*tag=\s*)(.*?)(\s*)$/i.exec(v.slice(n.from, n.to)), k = m ? m[2].toLowerCase() : '';
+        // A new name holding | { or } would break the template's own syntax: that token keeps the old name (review 2026-11-03).
+        if (m && hasOwn(renamed, k) && !/[{}|]/.test(renamed[k])) cuts.push({ at: n.from + m[1].length, len: m[2].length, to: renamed[k] });
+      });
+    })(nodes);
+    cuts.sort(function (a, b) { return b.at - a.at; }).forEach(function (c) { v = v.slice(0, c.at) + c.to + v.slice(c.at + c.len); });
+    return cuts.length ? v : value;
+  }
   function parseTemplate(tpl) {
     var s = String(tpl), i = 0;
     var fail = function (what, at) {
@@ -1009,30 +1050,15 @@
     return out;
   }
 
-  // Whether `map` keeps every name the field holds now, each under its own file - a write
-  // that only adds, or rewrites the older bare name by file id with its name kept. A lock in
-  // Custom Fields Bulk Editor does not stop that: the lock is there so a value is not lost,
-  // and nothing is. Anything that would change or drop a name the field holds still waits
-  // for the lock to come off.
-  function keepsAll(names, map) {
-    return Object.keys(names.map).every(function (k) { return hasOwn(map, k) && map[k] === names.map[k]; });
-  }
-
   // Always by file id, so a name follows its file and never the scene's primary of the day.
   // `archivedNames` still reads the older bare stem as the primary file's.
   function archiveValue(map) { return JSON.stringify(map); }
-
-  function lockedFor(run) {
-    return fieldLocks().then(function (locks) {
-      run.locked = locks === false || !!(locks && locks.isLocked(run.field));
-    });
-  }
 
   var RENAME_TASK = {
     name: 'Rename Files From Metadata...',
     title: 'Rename Files From Metadata',
     legend: 'One line per file that would be named differently under the rename template: ' +
-      'its scene with the id in brackets, then the file’s name now and the name Proceed ' +
+      'its scene with the id in brackets, then the file\'s name now and the name Apply N Changes ' +
       'gives it, keeping its extension and folder. Only the primary file is renamed, unless ' +
       'the template has an index. A file whose name is not archived yet has it archived ' +
       'first, so Restore Original Filenames can always put it back. Undo renames the files ' +
@@ -1067,7 +1093,7 @@
       run.used.forEach(function (tok) {
         var spec = tokenSpec(tok);
         if (!spec) bad.push(tok);
-        else if (spec.error) throw new Error('the rename template’s "' + tok + '" is not a token: ' + spec.error + '.');
+        else if (spec.error) throw new Error('the rename template\'s "' + tok + '" is not a token: ' + spec.error + '.');
         else run.specs[tok] = spec;
       });
       if (bad.length) {
@@ -1084,7 +1110,6 @@
       var api = coop().api && coop().api.SceneVariants;
       return Promise.all([
         pathDone,
-        lockedFor(run),
         tagSetsFor(run),
         uses('basetitle') || uses('variantpostfix') ? titlePartsFor(run, api) : null,
         uses('stashid') ? stashIdsFor(run, api) : null,
@@ -1094,7 +1119,7 @@
     // given - and only the name: holding every full scene until the plan was the whole
     // library's metadata in memory at once.
     index: {
-      label: 'Reading every file\u2019s name, then planning scene by scene.',
+      label: 'Reading every file\'s name, then planning scene by scene.',
       query: FILES_QUERY,
       each: function (scene, run) {
         var who = { id: scene.id };
@@ -1126,12 +1151,7 @@
             'leaves no more under the ' + run.maxPath + '-character path limit.');
         }
         if (got.to !== f.basename && !hasOwn(names.map, f.id)) {
-          // A missing field may be added whatever the lock, and a present one added to.
-          if (names.raw != null && run.locked && !keepsAll(names, withEveryFile(scene, names.map))) {
-            run.msg('WARN', who + ' is skipped: its name is not archived, and "' + field +
-              '" is locked in ᝯㄝₓ Custom Fields Bulk Editor, so it cannot be added.');
-            return;
-          }
+          // Only added to, every name it holds kept (`withEveryFile`), so written whatever the lock.
           archive = archive || { scene: slim, value: archiveValue(withEveryFile(scene, names.map)),
             prev: names.raw };
           job.archive = archive;
@@ -1159,7 +1179,7 @@
   function titlePartsFor(run, api) {
     if (!api || typeof api.titleParts !== 'function') {
       run.msg('INFO', 'ᝯㄝₓ Scene Variants is not installed, so a base title is the ' +
-        'scene’s title and a variant postfix is empty.');
+        'scene\'s title and a variant postfix is empty.');
       return null;
     }
     run.progressEl.textContent = 'Asking ᝯㄝₓ Scene Variants for the variant sets…';
@@ -1167,7 +1187,7 @@
       run.titleParts = parts || {};
     }, function (e) {
       run.msg('WARN', 'ᝯㄝₓ Scene Variants could not read the variant sets (' +
-        (e && e.message ? e.message : e) + '), so a base title is the scene’s title and ' +
+        (e && e.message ? e.message : e) + '), so a base title is the scene\'s title and ' +
         'a variant postfix is empty.');
     });
   }
@@ -1298,6 +1318,9 @@
   // Merge's own dialog may have copied a source's value into the destination, where a
   // plain stem would read as the destination's primary file: the value is rebuilt from
   // what the destination held before.
+  // A lookup by ids through Core's `readByIds`: one gone since is only missing from the answer, never the whole lookup refused
+  // (the user, 2026-11-09). `q` takes them as `$ids`; null when none is left.
+  function readIds(q, ids) { return C.readByIds(ids, function (some) { return gqlRequest(q, { ids: some }); }); }
   var MOVE_SCENES_QUERY = 'query SFMMoveScenes($ids: [ID!]) { findScenes(ids: $ids, ' +
     'filter: { per_page: -1 }) { scenes { id title custom_fields files { id basename ' +
     'parent_folder { id } } } } }';
@@ -1354,13 +1377,12 @@
       title: 'Carry Archived Filenames',
       legend: 'A file moved to this scene had its name archived on the scene it came from. ' +
         'The line names the scene the file is in now, with its id in brackets, then the ' +
-        'archived names Proceed adds to its field, so Restore Original Filenames can still ' +
+        'archived names Apply N Changes adds to its field, so Restore Original Filenames can still ' +
         'put them back, and what the field then holds; a reassign also takes the name off the ' +
         'scene the file left.',
       verb: 'to carry over',
       op: 'SFMCarry',
       undoRemovesField: true,
-      prepare: function (run) { return lockedFor(run); },
       read: function (run) {
         run.scanned = run.total = 1 + (move.sourcesAfter || []).length;
         run.planScene(move.destAfter);
@@ -1382,13 +1404,6 @@
         if (!c.added.length) { holds(now.map); return null; }
         var value = archiveValue(c.map);
         if (value === now.raw) { holds(now.map); return null; }
-        if (now.raw != null && run.locked && !keepsAll(now, c.map)) {
-          run.msg('WARN', sceneName(scene) + ' [' + scene.id + '] is not given the archived ' +
-            plural(c.added.length, 'name') + ' of the files moved to it: "' + field + '" is ' +
-            'locked in ᝯㄝₓ Custom Fields Bulk Editor, so it cannot be changed.');
-          holds(now.map);
-          return null;
-        }
         holds(c.map);
         return (run.carry.job = { scene: scene, value: value, prev: now.raw, added: c.added });
       },
@@ -1416,8 +1431,8 @@
   }
 
   // The scene a reassigned file left: its archived name goes with the file rather than stay
-  // behind as a name for a file the scene no longer has. The field goes where nothing is left;
-  // a locked one is left as it is - a lock is there so a value is not taken from it.
+  // behind as a name for a file the scene no longer has. The field goes where nothing is left,
+  // locked or not: a lock stops edits by hand, never this plugin's own (the user, 2026-11-22).
   function leftBehind(move, scene, field, run) {
     var now = namesOf(run, scene, field);
     if (!now || now.raw == null) return null;
@@ -1427,11 +1442,6 @@
         hasOwn(carry.held, id);
     });
     if (!gone.length) return null;
-    if (run.locked) {
-      run.msg('INFO', sceneName(scene) + ' [' + scene.id + '] keeps the archived name of the file it no longer ' +
-        'has: "' + field + '" is locked in ᝯㄝₓ Custom Fields Bulk Editor, so nothing is taken from it.');
-      return null;
-    }
     var map = {};
     Object.keys(now.map).forEach(function (k) { if (gone.indexOf(k) === -1) map[k] = now.map[k]; });
     var left = gone.map(function (id) { return { id: id, name: now.map[id] }; });
@@ -1453,16 +1463,16 @@
             var path = (d.findFile || {}).path;
             return path ? gqlRequest(FILE_SCENES_QUERY, { path: path }) : {};
           }),
-          gqlRequest(MOVE_SCENES_QUERY, { ids: [move.dest] }),
+          readIds(MOVE_SCENES_QUERY, [move.dest]),
         ]).then(function (r) {
           move.sources = ((r[0].findScenes || {}).scenes || []).filter(function (sc) {
             return String(sc.id) !== move.dest;
           });
-          move.destBefore = ((r[1].findScenes || {}).scenes || [])[0] || null;
+          move.destBefore = (((r[1] || {}).findScenes || {}).scenes || [])[0] || null;
         });
       }
-      return gqlRequest(MOVE_SCENES_QUERY, { ids: move.sources.concat([move.dest]) }).then(function (d) {
-        var scenes = (d.findScenes || {}).scenes || [];
+      return readIds(MOVE_SCENES_QUERY, move.sources.concat([move.dest])).then(function (d) {
+        var scenes = ((d || {}).findScenes || {}).scenes || [];
         move.destBefore = scenes.filter(function (sc) { return String(sc.id) === move.dest; })[0] || null;
         move.sources = scenes.filter(function (sc) { return String(sc.id) !== move.dest; });
       });
@@ -1471,13 +1481,13 @@
       var resp = orig.apply(self, args);
       Promise.resolve(resp).then(function () {
         // What the save did is read back from the server, not out of its answer.
-        return gqlRequest(MOVE_SCENES_QUERY, { ids: [move.dest].concat(move.fileId
-          ? (move.sources || []).map(function (sc) { return String(sc.id); }) : []) });
+        return readIds(MOVE_SCENES_QUERY, [move.dest].concat(move.fileId
+          ? (move.sources || []).map(function (sc) { return String(sc.id); }) : []));
         // A reassign's source scene too, as it is after the move: the name it keeps for a file
         // it no longer has is taken off it.
       }).then(function (d) {
-        move.destAfter = ((d.findScenes || {}).scenes || []).filter(function (sc) { return String(sc.id) === move.dest; })[0];
-        move.sourcesAfter = move.fileId ? ((d.findScenes || {}).scenes || []).filter(function (sc) {
+        move.destAfter = (((d || {}).findScenes || {}).scenes || []).filter(function (sc) { return String(sc.id) === move.dest; })[0];
+        move.sourcesAfter = move.fileId ? (((d || {}).findScenes || {}).scenes || []).filter(function (sc) {
           return String(sc.id) !== move.dest;
         }) : [];
         // Nothing to carry - the destination holds the name already - may still leave one behind.
@@ -1537,7 +1547,7 @@
     this.matched = 0;     // kept lines the filter lets through
     this.filter = { off: {}, cut: false, find: '' };
     this.jobs = [];       // what the scan found to do
-    this.changes = [];    // what Proceed wrote, newest last, for Undo
+    this.changes = [];    // what Apply N Changes wrote, newest last, for Undo
     this.scanned = 0;
     this.total = 0;
     this.noFile = 0;
@@ -1559,7 +1569,7 @@
     this.backdrop.appendChild(this.modal);
 
     var head = el('div', 'sfm-head');
-    head.appendChild(el('div', 'sfm-title', PLUGIN_SHORT_NAME + ' - ' + this.task.title));
+    var foldTitle = head.appendChild(el('div', 'sfm-title', PLUGIN_SHORT_NAME + ' - ' + this.task.title));
     this.staleEl = el('div', 'sfm-stale sfm-hidden', '');
     head.appendChild(this.staleEl);
     head.appendChild(el('div', 'sfm-warn',
@@ -1568,7 +1578,9 @@
       'meantime.'));
     this.noteEl = el('div', 'sfm-note sfm-hidden', '');
     head.appendChild(this.noteEl);
-    head.appendChild(el('div', 'sfm-legend', this.task.legend));
+    var foldPart1 = head.appendChild(el('div', 'sfm-legend', this.task.legend));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(foldTitle, [foldPart1], 'sfm ' + this.task.title);
     this.modal.appendChild(head);
 
     this.progressEl = el('div', 'sfm-progress', 'Starting…');
@@ -1578,7 +1590,7 @@
     this.modal.appendChild(this.logEl);
 
     var foot = el('div', 'sfm-foot');
-    this.goBtn = button('Proceed', 'sfm-go');
+    this.goBtn = button('Apply', 'sfm-go');
     paintButton(this.goBtn, PLUGIN_BTN_VARIANT);
     this.undoBtn = button('Undo', 'sfm-undo sfm-hidden');
     paintButton(this.undoBtn, PLUGIN_BTN_VARIANT);
@@ -1586,22 +1598,30 @@
     // Rename only: a template or a limit changed in the settings, or a pass written and
     // undone, is a plan worth reading again without closing the dialog and its Undo.
     this.rescanBtn = button('Rescan', 'sfm-rescan sfm-hidden');
-    this.rescanBtn.title = 'Read your settings and the library again and plan afresh, on a ' +
-      'cleared log. Undo for what this dialog has already written is kept.';
+    this.rescanBtn.title = '# Read your settings and the library again and plan afresh, on a ' +
+      'cleared log\n**Undo** for what this dialog has already written is kept.';
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
-    this.copyBtn = button('Copy log', 'sfm-copy');
+    this.copyBtn = button('Copy Log', 'sfm-copy');
     this.copyBtn.title = 'Copy the counters and every line of the log as plain text.';
-    this.saveLogBtn = button('Save log', 'sfm-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.saveLogBtn = button('Save Log', 'sfm-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.closeBtn = button('Close', 'sfm-close');
-    this.goBtn.addEventListener('click', function () { self.go(); });
-    this.undoBtn.addEventListener('click', function () { self.undo(); });
+    // Apply renames files on the disk: asked whatever Core's switches say (`pressTwice`, `always`; the user, 2026-11-25: "(c) As
+    // proposed (cannot be undone)"). Undo is an other write.
+    this.goBtn.addEventListener('click', function () { if (C.pressTwice(self, self.goBtn, 'always', 'apply')) self.go(); });
+    this.undoBtn.addEventListener('click', function () { if (C.pressTwice(self, self.undoBtn, 'write', 'undo')) self.undo(); });
     this.stopBtn.addEventListener('click', function () { self.stop(); });
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
     this.saveLogBtn.addEventListener('click', function () { saveLogFile('scene-filename-manager', self.logLines()); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
-    [this.goBtn, this.stopBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn, this.undoBtn, this.closeBtn]
+    this.unselAllBtn = button('Unselect All', 'sfm-unselall sfm-hidden');
+    this.selAllBtn = button('Select All', 'sfm-selall sfm-hidden');
+    this.unselAllBtn.addEventListener('click', function () { if (!self.unselAllBtn.disabled) self.tickAll(false); });
+    this.selAllBtn.addEventListener('click', function () { if (!self.selAllBtn.disabled) self.tickAll(true); });
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.goBtn, this.closeBtn, this.stopBtn, this.undoBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn, this.unselAllBtn, this.selAllBtn]
       .forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
@@ -1623,7 +1643,7 @@
   };
 
   // Every line is kept as text with a small record beside it, so the filter can redraw
-  // any of them - a scene's line with its link - from the buffer Copy log already keeps.
+  // any of them - a scene's line with its link - from the buffer Copy Log already keeps.
   Run.prototype.appendLine = function (text, rec) {
     this.logged = (this.logged || 0) + 1;
     this.logText.push(text);
@@ -1634,7 +1654,7 @@
     this.logDropped = (this.logDropped || 0) + dropped;
     if (!this.passes(text, rec)) return;
     this.matched++;
-    this.addNode(lineNode(text, rec));
+    this.addNode(this.lineNode(text, rec));
     this.scrollLog();
   };
 
@@ -1656,22 +1676,45 @@
   Run.prototype.sceneLine = function (kind, job, tail) {
     var name = sceneName(job.scene) + ' [' + job.scene.id + ']';
     this.appendLine('[' + kind + '] ' + name + tail,
-      { kind: kind, id: job.scene.id, nameLen: name.length, cut: !!job.cut });
+      { kind: kind, id: job.scene.id, nameLen: name.length, cut: !!job.cut, job: kind === 'PLAN' ? job : null });
+  };
+
+  // A PLAN line has a box, ticked: Apply N Changes writes its scene, and leaves an unticked one alone (the user, 2026-11-12: "Do all
+  // of them"). The tick is the job's (`skip`), so a line drawn again, or filtered away, keeps it; the line's words tick it too.
+  Run.prototype.lineNode = function (text, rec) {
+    var line = lineNode(text, rec), job = rec.job, self = this;
+    if (!job) return line;
+    var box = el('input', 'sfm-tick');
+    box.type = 'checkbox';
+    box.checked = !job.skip;
+    box.title = '# Ticked, **Apply N Changes** writes this line with the others ticked\nUnticked, it is left alone.';
+    box.addEventListener('change', function () { job.skip = !box.checked; self.syncFooter(); });
+    line.insertBefore(box, line.firstChild);
+    line._job = job;
+    line._box = box;
+    this.lockBox(line);
+    C.tickLine(line, box, function () { box.checked = !box.checked; job.skip = !box.checked; self.syncFooter(); });
+    return line;
+  };
+  // Live while the dialog lists, and for a scene not written yet.
+  Run.prototype.lockBox = function (line) {
+    var j = line._job;
+    if (j) line._box.disabled = this.state !== 'listing' || !!(j.written || j.failed || j.unknown);
   };
 
   function lineNode(text, rec) {
-    if (!rec.id) return el('div', 'sfm-line sfm-' + rec.kind, text);
+    if (!rec.id) return idMarks(el('div', 'sfm-line sfm-' + rec.kind, text));
     var head = '[' + rec.kind + '] ';
     var line = el('div', 'sfm-line sfm-' + rec.kind);
     line.appendChild(el('span', null, head));
-    var link = el('a', 'sfm-elink', text.substr(head.length, rec.nameLen));
+    var link = el('a', 'sfm-elink', idCut(text.substr(head.length, rec.nameLen), rec.id));   // the name ends in its own id: drawn as Core's id switch says
     link.href = '/scenes/' + rec.id;
     link.target = linkTarget();
     link.rel = 'noopener noreferrer';
     entityTip(link, 'scenes', rec.id);
     line.appendChild(link);
     line.appendChild(el('span', null, text.slice(head.length + rec.nameLen)));
-    return line;
+    return idMarks(line);
   }
 
   // ── The log's filter ──────────────────────────────────────────────────────
@@ -1680,7 +1723,7 @@
   // thousand, so the ones worth reading - a warning, an error, a name cut to fit - scroll
   // away under the plan. The filter picks which kept lines are drawn: by kind, names cut
   // to fit, and text found anywhere in the line. It changes what the screen shows and
-  // nothing else, so it stays live through a run; Copy log still copies every line.
+  // nothing else, so it stays live through a run; Copy Log still copies every line.
   var LOG_KINDS = ['PLAN', 'SAME', 'EDIT', 'UNDO', 'INFO', 'WARN', 'ERROR'];
   var KIND_TIPS = {
     PLAN: 'The changes the scan found, before they are written.',
@@ -1709,26 +1752,30 @@
         self.redraw();
       });
       var label = el('label', 'sfm-filter-kind sfm-' + kind);
-      label.title = 'Untick to hide these lines. ' + KIND_TIPS[kind];
+      label.title = 'Turn off to hide these lines. ' + KIND_TIPS[kind];
       label.appendChild(box);
       label.appendChild(el('span', null, kind));
       bar.appendChild(label);
+      // COMPAT: a Core with no `filterTick`, where a filter stays a tick (since GTTxCore 6.82.0); remove when the Core floor is 6.82.0.
+      if (C.filterTick) C.filterTick(label, box);
     });
     if (this.task === RENAME_TASK) {
       var cut = el('input');
       cut.type = 'checkbox';
       cut.addEventListener('change', function () { self.filter.cut = !!cut.checked; self.redraw(); });
-      var cutLabel = el('label', 'sfm-filter-kind sfm-filter-cut');
-      cutLabel.title = 'Show only the names cut to fit the Maximum Filename Length or the Maximum Full ' +
-        'Path Length.';
+      var cutLabel = el('label', 'sfm-filter-kind gttx-opt sfm-filter-cut');
+      cutLabel.title = '# Show only the names cut to fit the **Maximum Filename Length** or the **Maximum Full ' +
+        'Path Length**';
       cutLabel.appendChild(cut);
       cutLabel.appendChild(el('span', null, 'Only cut names'));
       bar.appendChild(cutLabel);
+      // COMPAT: a Core with no `filterTick`, where a filter stays a tick (since GTTxCore 6.82.0); remove when the Core floor is 6.82.0.
+      if (C.filterTick) C.filterTick(cutLabel, cut);
     }
     var find = el('input', 'sfm-filter-find');
     find.type = 'search';
     find.placeholder = 'Find in the log';
-    find.title = 'Show only the lines holding this text, in any case. Searches every line kept, not only those on screen.';
+    find.title = '# Show only the lines holding this text, in any case\nSearches every line kept, not only those on screen.';
     find.addEventListener('input', function () {
       self.filter.find = String(find.value || '').toLowerCase();
       self.redraw();
@@ -1763,7 +1810,7 @@
     this.shown = 0;
     this.matched = matched;
     for (var k = keep.length - 1; k >= 0; k--) {
-      this.addNode(lineNode(this.logText[keep[k]], this.logMeta[keep[k]]));
+      this.addNode(this.lineNode(this.logText[keep[k]], this.logMeta[keep[k]]));
     }
     this.progress();
     this.scrollLog();
@@ -1811,6 +1858,14 @@
   Run.prototype.pending = function () {
     return this.jobs.filter(function (j) { return !j.written && !j.failed && !j.unknown; });
   };
+  Run.prototype.ticked = function () { return this.pending().filter(function (j) { return !j.skip; }); };
+  // Select All and Unselect All: every scene not written yet, its line drawn or not.
+  Run.prototype.tickAll = function (on) {
+    if (this.state !== 'listing') return;
+    this.pending().forEach(function (j) { j.skip = !on; });
+    this.redraw();
+    this.syncFooter();
+  };
 
   Run.prototype.setState = function (state) {
     this.state = state;
@@ -1822,14 +1877,26 @@
   Run.prototype.syncFooter = function () {
     var busy = this.state !== 'listing';
     var writing = this.state === 'writing' || this.state === 'undoing';
-    var left = this.pending().length;
-    this.goBtn.disabled = busy || this.stale || !left;
-    this.goBtn.title = this.stale ? 'This page is running an older script than the one ' +
-      'installed; reload it first.'
+    var left = this.pending().length, ticked = this.ticked().length, self = this;
+    this.goBtn.disabled = busy || this.stale || !ticked;
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9, 2026-11-23).
+    var caption = (ticked ? 'Apply ' + plural(ticked, 'Change') : 'Apply') + C.pressDots('always');
+    if (this.goBtn.textContent !== caption) this.goBtn.textContent = caption;
+    this.goBtn.title = this.stale ? '# This page is running an older script than the one ' +
+      'installed\nReload it first.'
       : busy ? 'Wait for the ' + (this.state === 'scanning' ? 'scan' : 'write') + ' to finish.'
         : !left ? 'Nothing is left ' + this.task.verb + '.'
-          : 'Write the ' + plural(left, this.task.unit || 'scene') + ' listed.';
+          : !ticked ? 'Nothing is ticked.'
+            : 'Write the ' + plural(ticked, this.task.unit || 'scene') + ' ticked' + (ticked < left ? ' of ' + left + ' listed' : '') + '.';
+    Array.prototype.slice.call(this.logEl.childNodes).forEach(function (n) { if (n._job) self.lockBox(n); });
+    this.show(this.unselAllBtn, left > 0);
+    this.show(this.selAllBtn, left > 0);
+    this.unselAllBtn.disabled = busy || !ticked;
+    this.selAllBtn.disabled = busy || ticked === left;
+    this.unselAllBtn.title = !busy && !ticked ? 'No line is ticked.' : 'Untick every PLAN line not written yet, shown or not.';
+    this.selAllBtn.title = !busy && ticked === left ? 'Every line is ticked already.' : 'Tick every PLAN line not written yet, shown or not.';
     this.show(this.undoBtn, this.changes.length > 0);
+    this.undoBtn.textContent = 'Undo' + C.pressDots('write');
     this.undoBtn.disabled = busy;
     this.show(this.stopBtn, writing);
     this.show(this.rescanBtn, this.task === RENAME_TASK);
@@ -1840,6 +1907,11 @@
     var clean = !busy && !left && !this.scanFailed && !this.failed && !this.unknown && !this.stopped &&
       !this.stale;
     paintButton(this.closeBtn, clean ? 'btn-success' : 'btn-secondary');
+    // One exit, two words (the UI audit's A3; the user, 2026-11-23: "Cancel"): Cancel while a press of the write button
+    // would write, Close once there is nothing to decline.
+    var exitWord = this.goBtn.disabled ? 'Close' : 'Cancel';
+    if (this.closeBtn.textContent !== exitWord) this.closeBtn.textContent = exitWord;
+    this.closeBtn.title = exitWord === 'Cancel' ? '# Close this dialog without writing\nWhat is listed stays as it is in the library.' : 'Close this dialog.';
   };
 
   Run.prototype.begin = function () {
@@ -1856,7 +1928,7 @@
     settingsReady().then(function (s) {
       self.field = fieldName(s);
       self.msg('INFO', 'Custom field: "' + self.field + '".');
-      return Promise.resolve(self.task.prepare ? self.task.prepare(self, s) : null);
+      return readExtensions().then(function () { return self.task.prepare ? self.task.prepare(self, s) : null; });
     }).then(function () {
       if (self.stopped) return null;
       if (self.task.read) return self.task.read(self);
@@ -1943,15 +2015,51 @@
     });
   };
 
+  // The jobs in their order: a run of them in batches (`runJobs`), and a rename that changes only letter case alone, through
+  // Core's `moveFile` - two steps through a name of its own, as Stash refuses it in one on a disk that ignores case (the user,
+  // 2026-11-16: "(b) go ahead"). `back`: an Undo's, the file going to `from`. Kept in order, so a file renamed twice goes back as
+  // it went.
+  function caseJob(job) { return !!job.file && C.caseOnly(job.to, job.from); }
+  Run.prototype.runMixed = function (jobs, op, label, build, back, done) {
+    var self = this, segs = [];
+    jobs.forEach(function (j) {
+      var c = caseJob(j), last = segs[segs.length - 1];
+      if (last && last.c === c) last.list.push(j); else segs.push({ c: c, list: [j] });
+    });
+    return segs.reduce(function (p, seg) {
+      return p.then(function () {
+        if (self.stopped) return null;
+        return seg.c ? self.runCased(seg.list, op, label, back, done) : self.runJobs(seg.list, op, label, build, done);
+      });
+    }, Promise.resolve());
+  };
+  Run.prototype.runCased = function (jobs, op, label, back, done) {
+    var self = this, lease = C.lease(PLUGIN_ID, label, LEASE_TTL_MS), i = 0;
+    function next() {
+      if (i >= jobs.length || self.stopped) return Promise.resolve();
+      var job = jobs[i++];
+      lease.renew();
+      return C.moveFile(op + 'Case', job.file.id, job.folder, back ? job.from : job.to, back ? job.to : job.from)
+        .then(function () { done(job, null); }, function (e) { done(job, e && e.message ? e.message : String(e)); })
+        .then(function () { self.progress(); }).then(next);
+    }
+    return next().then(function () { lease.release(); }, function (e) {
+      lease.release();
+      throw e;
+    });
+  };
+
   // Undo History, which ᝯㄝₓ Core keeps. A job here is one of two changes: a value
   // for the custom field (Archive, the archive a rename writes first, a carried name, or the
   // name a reassigned file leaves behind taken off - the field removed where none is left), or
   // a file's new name, which goes back by moving it in its folder under the old one.
   function journalEntry(job, field, reversed) {
+    // `file`: its name is the file's, the scene having no title - so Undo History marks it (the user, 2026-11-16).
+    var file = (!trim(job.scene.title) && !!(primaryFile(job.scene) || {}).basename) || undefined;
     var e = job.value !== undefined || job.remove
-      ? { type: 'scenes', id: String(job.scene.id), name: sceneName(job.scene), field: 'custom_fields.' + field,
+      ? { type: 'scenes', id: String(job.scene.id), name: sceneName(job.scene), file: file, field: 'custom_fields.' + field,
         before: job.prev == null ? undefined : job.prev, after: job.remove ? undefined : job.value }
-      : { type: 'scenes', id: String(job.scene.id), name: sceneName(job.scene), field: 'files.' + job.file.id,
+      : { type: 'scenes', id: String(job.scene.id), name: sceneName(job.scene), file: file, field: 'files.' + job.file.id,
         before: job.from, after: job.to, folder: job.folder };
     if (reversed) { var b = e.before; e.before = e.after; e.after = b; }
     return e;
@@ -1963,7 +2071,7 @@
 
   Run.prototype.go = function () {
     if (this.state !== 'listing' || this.stale) return;
-    var self = this, task = this.task, field = this.field, jobs = this.pending();
+    var self = this, task = this.task, field = this.field, jobs = this.ticked();
     if (!jobs.length) return;
     // A new pass: a Stop pressed in the last one is spent, even where no archive is left
     // to write and `runJobs` would not clear it before the renames.
@@ -1975,7 +2083,7 @@
       // earlier pass wrote is that pass's.
       pass.entries(wrote.map(function (st) { return journalEntry(st, field, false); }));
       // Only a file whose name is archived is renamed: a step a Stop left unsent waits
-      // for the next Proceed.
+      // for the next Apply N Changes.
       jobs = jobs.filter(function (j) {
         var step = task.before ? task.before(j) : null;
         return !j.failed && (!step || step.done);
@@ -1985,8 +2093,8 @@
       var later = jobs.filter(function (j) { return j.needs; });
       jobs = jobs.filter(function (j) { return !j.needs; });
       var round = function (list) {
-        return self.runJobs(list, task.op, PLUGIN_SHORT_NAME + ': ' + task.title,
-          function (job) { return task.write(job, field); }, settleJob);
+        return self.runMixed(list, task.op, PLUGIN_SHORT_NAME + ': ' + task.title,
+          function (job) { return task.write(job, field); }, false, settleJob);
       };
       return round(jobs).then(function () {
         if (self.stopped || !later.length) return null;
@@ -2040,7 +2148,7 @@
         if (err) step.error = err;
         else step.done = true;
       }).then(function () {
-      // A step a Stop left unsent is asked for again by the next Proceed.
+      // A step a Stop left unsent is asked for again by the next Apply N Changes.
       need.forEach(function (step) { step.queued = false; });
       jobs.forEach(function (j) {
         var step = task.before(j);
@@ -2059,10 +2167,9 @@
   };
 
   // An Archive is undone by removing the field it added, or the names it added to one.
-  // Locked in Custom Fields Bulk Editor, the field may be added to and never taken from,
-  // so that Undo is refused - and
-  // where the lock list cannot be read, refused too. Restore's Undo renames files and
-  // touches no field.
+  // Locked in Custom Fields Bulk Editor, the field may be added to and never taken from by hand;
+  // this Undo takes back only what this dialog added, so it goes through, saying so (the user,
+  // 2026-11-09). Restore's Undo renames files and touches no field.
   Run.prototype.undo = function () {
     if (this.state !== 'listing' || !this.changes.length) return;
     if (!this.task.undoRemovesField) { this.undoWrites(); return; }
@@ -2070,13 +2177,9 @@
     this.setState('undoing');
     fieldLocks().then(function (locks) {
       self.setState('listing');
-      if (locks === false || (locks && locks.isLocked(field))) {
-        self.msg('WARN', 'Undo is refused: it would take out of "' + field + '" what this dialog ' +
-          'added on ' + plural(self.changes.length, 'scene') + ', and ' + (locks === false
-          ? 'ᝯㄝₓ Custom Fields Bulk Editor could not say whether it is locked.'
-          : 'it is locked in ᝯㄝₓ Custom Fields Bulk Editor\u2019s Locked Custom Fields ' +
-            'setting - a locked field can be added to, never taken from.'));
-        return;
+      if (locks && locks.isLocked(field)) {
+        self.msg('INFO', '"' + field + '" is locked in ᝯㄝₓ Custom Fields Bulk Editor\'s Locked Custom Fields setting: what this ' +
+          'dialog added to it on ' + plural(self.changes.length, 'scene') + ' is taken out all the same - a lock stops edits by hand.');
       }
       self.undoWrites();
     });
@@ -2087,8 +2190,8 @@
     var jobs = this.changes.slice().reverse();
     var pass = journalPass(task.title + ', undone');
     this.setState('undoing');
-    this.runJobs(jobs, task.op + 'Undo', PLUGIN_SHORT_NAME + ': ' + task.title + ' (undo)',
-      function (job) { return task.undo(job, field); },
+    this.runMixed(jobs, task.op + 'Undo', PLUGIN_SHORT_NAME + ': ' + task.title + ' (undo)',
+      function (job) { return task.undo(job, field); }, true,
       function (job, err) {
         if (err) {
           self.failed++;
@@ -2238,6 +2341,20 @@
     } catch (e) { /* not kept, and nothing lost */ }
   }
 
+  // The two stores as they stand, and put back so: Cancel in the template editor discards the test values typed and
+  // the number kept with everything else (the UI audit's F18; the user, 2026-11-23: "discard both on Cancel").
+  function recentStore() {
+    try { return [window.localStorage.getItem(RECENT_KEY), window.localStorage.getItem(RECENT_KEPT_KEY)]; } catch (e) { return null; }
+  }
+  function restoreRecent(was) {
+    if (!was) return;
+    try {
+      [RECENT_KEY, RECENT_KEPT_KEY].forEach(function (k, i) {
+        if (was[i] == null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, was[i]);
+      });
+    } catch (e) { /* not kept, and nothing lost */ }
+  }
+
   function rememberValue(tok, value) {
     var n = recentKept();
     if (!n) return;
@@ -2306,8 +2423,8 @@
       _editor = new TemplateEditor(templateOf(s), s);
     }, function (e) {
       _editor = null;
-      // No dialog to say it in: said as the other plugins' buttons say an error.
-      alert('The Rename Template editor did not open: ' + (e && e.message ? e.message : e) + '.');
+      // No dialog to say it in: Core's notice, as the other plugins' buttons say an error (the user, 2026-11-03).
+      C.notice(PLUGIN_SHORT_NAME, 'The Rename Template editor did not open: ' + (e && e.message ? e.message : e) + '.');
     });
   }
 
@@ -2319,34 +2436,46 @@
   var LIMIT_FIELDS = [
     { key: 'b2MaxPerformers', label: 'Max Performers In Filename',
       dflt: MAX_PERFORMERS_DEFAULT,
-      tip: 'How many performers the performers token names: the ones with the most scenes, ties by name. ' +
-        'The rest are counted as +N after them. Default 3.\n\n0 names none, so the performers token ' +
-        'writes nothing and the group around it is left out. The performercount token gives the number ' +
-        'of performers on its own, whatever this is set to.' },
+      tip: '# Max Performers In Filename\n' +
+        'How many performers the performers token names: the ones with the most scenes, ties by name. The rest are counted as `+N` ' +
+        'after them.\n' +
+        '`3` :: ((default))\n' +
+        '`0` :: names none, so the performers token writes nothing and the group around it is left out\n' +
+        '---\n' +
+        'The performercount token gives the number of performers on its own, whatever this is set to.' },
     { key: 'b3PerformersAlphabetical', label: 'List Performers Alphabetically',
       bool: true,
-      tip: 'Off: the performers kept are listed by their number of scenes, most first. On: the same ' +
-        'performers, alphabetically. Which performers are kept is the same either way.' },
+      tip: '# List Performers Alphabetically ((off by default))\n' +
+        'Off :: the performers kept are listed by their number of scenes, most first\nOn :: the same ' +
+        'performers, alphabetically\n\nWhich performers are kept is the same either way.' },
     { key: 'b4MaxNameBytes', label: 'Maximum Filename Length (60 to 255)',
       dflt: NAME_BYTES_DEFAULT,
-      tip: 'The longest name Rename Files From Metadata gives a file, extension included, in bytes: an ' +
-        'accented letter takes 2 and an emoji 4. A longer name is cut before its index, never through ' +
-        'it. Default 200, from 60 to 255.\n\nMost filesystems allow 255 - ext4, Btrfs, ZFS, NTFS, exFAT, ' +
-        'APFS. An encrypted folder allows far less: a Synology encrypted shared folder or any eCryptfs ' +
-        'folder takes about 143, so use 140 there.' },
+      tip: '# Maximum Filename Length\n' +
+        'The longest name **Rename Files From Metadata** gives a file, extension included, in bytes: an accented letter takes `2` and ' +
+        'an emoji `4`. A longer name is cut before its index, never through it.\n\n' +
+        '((default)) `200`, from `60` to `255`. Most filesystems allow `255` - ext4, Btrfs, ZFS, NTFS, exFAT, APFS.\n' +
+        '!! An encrypted folder allows far less: a Synology encrypted shared folder or any eCryptfs folder takes about `143`, so use ' +
+        '`140` there.' },
     { key: 'b5MaxPathLength', label: 'Maximum Full Path Length (Auto, 0, or 100 and up)',
       dflt: PATH_AUTO,
-      tip: 'The longest full path Rename Files From Metadata lets a file have - its folder\'s path, a ' +
-        'separator and its name - in characters, the way Windows counts them. Auto (the default), a ' +
-        'number from 100, or 0 for no limit. A name that would pass it is cut before its index, with a ' +
-        'warning; a folder whose own path leaves no room is skipped with a warning.\n\nAuto picks 259 ' +
-        'when Stash or this browser runs on Windows - Stash renames past that, but Explorer and many ' +
-        'Windows programs then cannot open or copy the file - else 1023 on macOS and 4095 on Linux, the ' +
-        'operating system\'s own limit. The dialog says which it picked and why.\n\nWhat Auto cannot ' +
-        'see: Stash on Linux (or in Docker, which reports Linux even on a Windows host) whose files you ' +
-        'open from Windows through a share, while you run these tasks from a browser not on Windows. ' +
-        'Auto picks 4095 there - type 259. Nor can it see how long the share\'s own path is on the ' +
-        'Windows side (\\\\nas\\videos\\ against /data/videos/): leave a margin if yours is longer.' },
+      tip: '# Maximum Full Path Length\n' +
+        'The longest full path **Rename Files From Metadata** lets a file have - its folder\'s path, a separator and its name - ' +
+        'in characters, the way Windows counts them.\n' +
+        '`Auto` :: ((default)) picks by system, below\n' +
+        '`100` and up :: that many characters\n' +
+        '`0` :: no limit\n' +
+        'A name that would pass it is cut before its index, with a warning; a folder whose own path leaves no room is skipped with ' +
+        'a warning.\n\n' +
+        '## What Auto picks\n' +
+        'Windows :: `259` - when Stash or this browser runs on Windows: Stash renames past that, but Explorer and many Windows ' +
+        'programs then cannot open or copy the file\n' +
+        'macOS :: `1023`, the system\'s own limit\n' +
+        'Linux :: `4095`, the system\'s own limit\n' +
+        'The dialog says which it picked and why.\n' +
+        '!! Type 259: what Auto cannot see - Stash on Linux (or in Docker, which reports Linux even on a Windows host) whose ' +
+        'files you open from Windows through a share, while you run these tasks from a browser not on Windows. Auto picks ' +
+        '`4095` there. Nor can it see how long the share\'s own path is on the Windows side (`\\\\nas\\videos\\` against ' +
+        '`/data/videos/`): leave a margin if yours is longer.' },
   ];
 
   // What the limits say now, in one line: the template row shows it under the template.
@@ -2419,15 +2548,18 @@
       // The test output is cut at the length being typed, not the one stored.
       if (f.key === 'b4MaxNameBytes') {
         box.addEventListener('input', function () { self.nameBytes = maxNameBytes({ b4MaxNameBytes: box.value }); self.update(); });
+      } else {
+        box.addEventListener(f.bool ? 'change' : 'input', function () { self.markChanged(); });
       }
       if (f.key === 'b5MaxPathLength') {
         var auto = button('Set to Auto', 'sfm-path-auto');
         paintButton(auto, 'btn-primary');
-        auto.title = 'Put Auto in the box: 259 when Stash or this browser runs on Windows, else 1023 on ' +
-          'macOS and 4095 on Linux. Save stores it with the template.';
+        auto.title = '# Put Auto in the box\n`259` when Stash or this browser runs on Windows, otherwise `1023` on ' +
+          'macOS and `4095` on Linux.\n---\n**Save** stores it with the template.';
         auto.addEventListener('click', function (e) {
           if (e && e.preventDefault) e.preventDefault();
           box.value = PATH_AUTO;
+          self.markChanged();
         });
         label.appendChild(auto);
       }
@@ -2444,8 +2576,8 @@
     this.keptInput.min = '0';
     this.keptInput.max = String(RECENT_MAX);
     this.keptInput.value = String(recentKept());
-    kept.title = this.keptInput.title = 'How many previous values each token offers back as ' +
-      'you type, in this browser. Zero keeps none - and setting it to zero also throws away ' +
+    kept.title = this.keptInput.title = '# How many previous values each token offers back as ' +
+      'you type\nIn this browser, 0 to ' + RECENT_MAX + '. Zero keeps none - and setting it to zero also throws away ' +
       'the ones already kept, which is how the lists are cleared.';
     this.keptInput.addEventListener('change', function () {
       var n = parseInt(trim(self.keptInput.value), 10);
@@ -2459,6 +2591,7 @@
     body.appendChild(vhead);
     this.valuesEl = el('div', 'sfm-values');
     body.appendChild(this.valuesEl);
+    // The test has no file, so its name ends in `.mp4`: a filename's room is shared with its extension (review 2026-11-02).
     body.appendChild(el('div', 'sfm-vhead', 'Test output'));
     this.outEl = el('div', 'sfm-out', '');
     body.appendChild(this.outEl);
@@ -2467,27 +2600,35 @@
     this.modal.appendChild(body);
 
     var foot = el('div', 'sfm-foot');
-    this.saveBtn = button('Save', 'sfm-save');
+    this.saveBtn = button('Save' + C.pressDots('write'), 'sfm-save');
     paintButton(this.saveBtn, PLUGIN_BTN_VARIANT);
     this.defaultBtn = button('Default Template', 'sfm-default');
-    this.defaultBtn.title = 'Put the default template in the box: ' + TEMPLATE_DEFAULT;
+    this.defaultBtn.title = '# Put the default template in the box\n`' + TEMPLATE_DEFAULT + '`';
     this.valuesBtn = button('Default Test Values', 'sfm-defvalues');
-    this.valuesBtn.title = 'Put the sample value back in every test box, whatever was typed ' +
-      'or kept. The template is left alone.';
+    this.valuesBtn.title = '# Put the sample value back in every test box, whatever was typed ' +
+      'or kept\nThe template is left alone.';
     this.closeBtn = button('Cancel', 'sfm-close');
-    this.saveBtn.addEventListener('click', function () { self.save(); });
+    this.saveBtn.addEventListener('click', function () { if (C.pressTwice(self, self.saveBtn, 'write', 'save')) self.save(); });
     this.defaultBtn.addEventListener('click', function () {
       self.input.value = TEMPLATE_DEFAULT;
       self.update();
     });
     this.valuesBtn.addEventListener('click', function () { self.resetValues(); });
-    this.closeBtn.addEventListener('click', function () { self.close(); });
-    [this.saveBtn, this.defaultBtn, this.valuesBtn, this.closeBtn]
+    // With the template or a limit changed, the first press of Cancel - or Escape - asks before it discards (the UI audit's F17 and A3; the user, 2026-11-23: "4. yes." then "Go ahead" for a plugin's hand-built settings dialogs).
+    this.guard = typeof C.leaveGuard === 'function' ? C.leaveGuard(this.closeBtn, {
+      dirty: function () { return (!!self.opened && self.snapshot() !== self.opened) || String(recentStore()) !== String(self.recentWas); },
+      close: function () { self.close(); },
+      rest: function () { self.markChanged(); },
+    }) : null;
+    this.closeBtn.addEventListener('click', function () { if (self.guard) self.guard.press(); else self.close(); });
+    [this.saveBtn, this.closeBtn, this.defaultBtn, this.valuesBtn]   // the footer's one order: `dialog-chrome.md`
       .forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
     wireEscape(this, 'sfm');
     document.body.appendChild(this.backdrop);
+    this.recentWas = recentStore();
+    this.opened = this.snapshot();
     this.update();
     tagIndex().then(function (index) { self.tags = index; }, function () { self.tags = null; })
       .then(function () { if (_editor === self) self.update(); });
@@ -2534,9 +2675,28 @@
     Run.prototype.show(this.errorEl, problems.length > 0);
     this.syncRows(nodes ? templateTokens(nodes) : []);
     this.test(nodes && !problems.length ? nodes : null);
+    this.saveBtn.textContent = 'Save' + C.pressDots('write');   // its dots while it asks, as Core's settings stand now
     this.saveBtn.disabled = !!err || (problems.length > 0 && !!trim(s));
     this.saveBtn.title = this.saveBtn.disabled ? 'Correct the template first.'
       : 'Save the template and the four limits.';
+    this.markChanged();
+  };
+
+  // The template and the limits as their boxes hold them: what Save writes.
+  TemplateEditor.prototype.snapshot = function () {
+    var self = this;
+    return JSON.stringify([this.input.value].concat(LIMIT_FIELDS.map(function (f) {
+      var box = self.limits[f.key];
+      return f.bool ? !!box.checked : box.value;
+    })));
+  };
+  // Close until the template or a limit differs from what the editor opened with, Cancel once one does (the user, 2026-10-29).
+  TemplateEditor.prototype.markChanged = function () {
+    if (!this.opened || (this.guard && this.guard.armed())) return;
+    var changed = this.snapshot() !== this.opened;
+    this.closeBtn.textContent = changed ? 'Cancel' : 'Close';
+    this.closeBtn.title = changed ? '# Close without saving\nThe template and the limits keep what is stored, so the first press asks.'
+      : 'Close the editor: nothing has been changed.';
   };
 
   // One row per token the template names, in its order; a row's values outlive it, so
@@ -2565,6 +2725,8 @@
         row.list = el('datalist');
         row.list.id = 'sfm-recent-' + n + '-' + Date.now();
         row.input.setAttribute('list', row.list.id);
+        // COMPAT: a Core with no `historyBox`, where the box keeps the browser's own list (since GTTxCore 6.58.0); remove when the Core floor is 6.58.0.
+        if (typeof C.historyBox === 'function') C.historyBox(row.input, row.list);
         row.input.addEventListener('input', function () { state.value = row.input.value; self.update(); });
         row.input.addEventListener('change', function () {
           rememberValue(tok, row.input.value);
@@ -2610,8 +2772,9 @@
       var st = self.values[tok];
       values[tok] = !st || st.missing ? '' : st.value;
     });
-    var r = cleanReport(renderTemplate(nodes, values), { bytes: this.nameBytes - 4, units: Infinity });
-    this.outEl.textContent = r.stem ? r.stem + '.mp4' : '(no name)';
+    var ext = '.mp4';
+    var r = cleanReport(renderTemplate(nodes, values), { bytes: this.nameBytes - utf8Length(ext), units: Infinity });
+    this.outEl.textContent = r.stem ? r.stem + ext : '(unnamed)';
     var warn = [];
     var quote = function (list) { return list.map(function (c) { return '"' + c + '"'; }).join(' '); };
     if (r.replaced.length) {
@@ -2653,6 +2816,7 @@
       Object.keys(self.rows).forEach(function (tok) {
         if (!self.values[tok].missing) rememberValue(tok, self.values[tok].value);
       });
+      self.recentWas = null;   // saved: what was typed stays
       self.close();
     }, function (e) {
       self.errorEl.textContent = 'The template could not be saved: ' + (e && e.message ? e.message : e);
@@ -2662,6 +2826,8 @@
   };
 
   TemplateEditor.prototype.close = function () {
+    if (this.guard) this.guard.off();
+    restoreRecent(this.recentWas);
     unwireEscape(this);
     if (this.backdrop.parentNode) this.backdrop.parentNode.removeChild(this.backdrop);
     _editor = null;
@@ -2732,12 +2898,25 @@
     var group = page.group();
     if (!group) return;
     page.decorate(group);
-    // `fieldName()`, not the raw box: an empty one means the default.
-    cfTipTick(PLUGIN_ID, 'a1FilenameField', fieldName());
-    // Restore renames the files back to what this field holds: its heading in Core's highlight
-    // level. The row's button is Stash's own Edit, left as Stash draws it.
-    C.levelRow(coreSettingRow(PLUGIN_ID, 'a1FilenameField'), true);
+    FIELD_ROW.tick(group);
   }
+
+  // The archive field's name: one row of the group opening a dialog of Core's (the user, 2026-11-23: "yes, as a small
+  // follow-up"), so Core checks the name typed and offers the rename of what still carries an old one (`FIELD_NAMES`).
+  // Restore renames the files back to what this field holds: its name in Core's highlight level.
+  var FIELD_ROW = C.settingsDialog({
+    id: PLUGIN_ID, shortName: PLUGIN_SHORT_NAME, prefix: 'sfm', key: 'field', title: 'Original Filename Custom Field',
+    line: 'The custom field the original filename is archived in, and restored from. One setting, in a dialog.',
+    fields: [{ key: 'a1FilenameField', label: 'Original Filename Custom Field', warn: true, text: true, wide: true, cf: true, dflt: FIELD_DEFAULT,
+      mark: function (v) { return C.cfTipMark(v || FIELD_DEFAULT); },
+      tip: '# Original Filename Custom Field\nThe custom field the original filename is archived in, and restored from: every file\'s name, by ' +
+        'fingerprint, so a scene of several files restores each to its own.\n\n((default)) ((' + FIELD_DEFAULT + ')) Left empty, the default.\n---\n' +
+        'Saving another name renames nothing in the library: the archive already written stays under the old name, where Restore ' +
+        'no longer finds it, until it is renamed - offered beside this box, and made by ᝯㄝₓ Custom Fields Bulk Editor.' }],
+    summary: function (st) { return ['Archived in ', { cf: fieldName(st) }, '.']; }, settings: settings,
+    load: function () { return loadSettings(); },
+    saved: function (patch) { var c = settings(); for (var k in patch) if (hasOwn(patch, k)) c[k] = patch[k]; },
+  });
 
   // The template row: what the limits say, after the description, and a Rename
   // Template... where Stash's Edit was - both open the editor (the click listener below
@@ -2758,8 +2937,8 @@
       btn = C.settingButton('Rename Template...', 'sfm-template-btn', PLUGIN_ID);
       btn.id = TEMPLATE_BTN_ID;
       btn._coopOwner = PLUGIN_ID;
-      btn.title = 'Open the template editor: the template, the name it gives for test values, and the ' +
-        'four limits a rename is held to. Nothing is written until you press Save there.';
+      btn.title = '# Open the template editor\nThe template, the name it gives for test values, and the ' +
+        'four limits a rename is held to.\n---\nNothing is written until you press **Save** there.';
     }
     var edit = null, all = row.querySelectorAll ? row.querySelectorAll('button') : [];
     for (var i = 0; i < all.length && !edit; i++) if (all[i] !== btn) edit = all[i];
@@ -2788,9 +2967,9 @@
   //
   // Feature-detected and never overwriting: a description already filed under the name
   // is somebody's writing, and `describeField` itself refuses to replace it.
-  var FIELD_DESCRIPTION = 'The names this scene’s files had when they were archived, ' +
+  var FIELD_DESCRIPTION = 'The names this scene\'s files had when they were archived, ' +
     'without the extension, by file id.\n\n' +
-    'Written by ' + PLUGIN_NAME + '’s Archive Original Filenames task on scenes that do ' +
+    'Written by ' + PLUGIN_NAME + '\'s Archive Original Filenames task on scenes that do ' +
     'not carry it yet, and never overwritten - delete it to archive the scene again under ' +
     'its current name. Restore Original Filenames renames the file back to it.';
 
@@ -2801,7 +2980,7 @@
     api.describeField(name, FIELD_DESCRIPTION).then(function (outcome) {
       if (outcome === 'queued') {
         sfm('[sfm] a description for "' + name + '" is waiting for ' +
-          'CustomFieldsBulkEditor’s description store - open "Manage Custom Field ' +
+          'CustomFieldsBulkEditor\'s description store - open "Manage Custom Field ' +
           'Descriptions..." and press Apply to file it.');
       }
     }, function () { /* a sentence is not worth an error */ });
@@ -2809,18 +2988,15 @@
 
   // ── Wiring ────────────────────────────────────────────────────────────────
   //
-  // Decoration only, so a one-second timer and no `domBus` subscription.
+  // Decoration only, so Core's shared one-second tick alone, never on page changes.
   function tick() {
     try { settingsTick(); } catch (e) { console.error('[sfm] settings tick:', e); }
   }
 
   coop().respecters[PLUGIN_ID] = true;
   installMoveWatch();
-  // The field's name, edited in Stash's own setting dialog: the library's field names listed
-  // under the box as you type.
-  C.suggestSetting('Original Filename Custom Field', 'field');
   if (window.addEventListener) window.addEventListener('load', tick);
-  setInterval(tick, 1000);
+  C.pageTick(tick);
   // After the first settings read, so the configured name is the one described - and
   // late enough that CustomFieldsBulkEditor, loaded after this script, has published.
   settingsReady().then(function () { setTimeout(describeField, 0); }, function () {});

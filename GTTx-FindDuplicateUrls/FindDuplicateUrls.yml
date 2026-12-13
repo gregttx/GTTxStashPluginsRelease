@@ -1,0 +1,14 @@
+name: ᝯㄝₓ Find Duplicate URLs
+description: "Which scenes, galleries, images, performers, studios and groups hold the same URL? Two of them holding one URL may be one thing entered twice. This plugin lists every URL more than one of them holds, each opening to its holders, and offers a merge where Stash can merge two.\n\nRun it from Settings - Tasks - Plugin Tasks. URLs are compared without their case, the http or https before them, a leading www., a #fragment and a last slash. The scan reads Stash alone, and opens and checks no URL. Nothing is written before the Merge or Apply of a plan, but for the two buttons on the line of a URL: Accept Duplicates, which records on each entity holding it that the URL is rightly shared, so it is not listed again, and the trash can, which deletes it from every entity holding it."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-FindDuplicateUrls/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: Stash topologically sorts on this, so
+  # ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - FindDuplicateUrls.js
+tasks:
+  - name: Find Duplicate URLs...
+    description: List every URL more than one scene, gallery, image, performer, studio or group holds, the fewest holders first, each opening to its holders with links. Tick the kinds to look in, then press Scan. A URL only the variants of one scene hold is left out unless you untick that. Merge... on two performers or two scenes opens the plan of a merge - ᝯㄝₓ Face Identifier's for performers where it is installed; two scenes ᝯㄝₓ Scene Variants knows as variants are never offered one. Create Variant Set... on two scenes opens ᝯㄝₓ Scene Variants' plan to make them variants of one scene instead. Accept Duplicates on the line of a URL records it as rightly shared on every entity holding it, and it is then left out of the list. The trash can there deletes it from every entity holding it, at its second press. Nothing else is written before a plan's own Merge or Apply, and a scene merge cannot be undone.

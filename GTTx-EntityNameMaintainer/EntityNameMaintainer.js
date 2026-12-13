@@ -11,7 +11,7 @@
 // the entity had a moment before, then walks every text field of every entity looking
 // for it and offers to bring them along.
 //
-// **Nothing is written until Proceed.** The dialog lists one line per occurrence, each
+// **Nothing is written until Apply N Changes.** The dialog lists one line per occurrence, each
 // with a tick of its own, and the writes are per-field deltas so an Undo puts back
 // exactly what this dialog changed.
 //
@@ -29,17 +29,13 @@
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
   //
-  // These used to be copies in this file, pinned byte-identical by a test that could
-  // prove the copies agreed and never that this plugin could run one. They are bound
-  // here instead: `ui: requires:` in the .yml is topologically sorted by Stash and
+  // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
-  // Binding rather than looking up per call is what keeps every call site below
-  // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.26.0 or newer, told by the newest export it binds (`styleOnce`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.styleOnce !== 'function') {
-    var NAME = 'ᝯㄝₓ Entity Name Maintainer', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.26.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Entity Name Maintainer', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[enm] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -64,13 +60,15 @@
     mark();
     return;
   }
-  // Every plugin's settings through Core's one shared read.
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idTag = C.idTag || function (id) { return ' [' + id + ']'; }, idMarks = C.idMarks || function (n) { return n; };
   // Shared with every ᝯㄝₓ plugin, from Core.
+  var tagQuoted = C.tagQuoted;
   var trim = C.trim, button = C.button;
   var pluginConfig = C.pluginConfig, logsToConsole = C.logsToConsole, linesDrawn = C.linesDrawn;
   var showDefaults = C.showDefaults, caseSensitive = C.caseSensitive, fold = C.fold, coop = C.coop,
     fieldLocks = C.fieldLocks, plural = C.plural, linkTarget = C.linkTarget,
-    copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, keepLog = C.keepLog, droppedLine = C.droppedLine,
+    copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, dontShowAgain = C.dontShowAgain, keepLog = C.keepLog, droppedLine = C.droppedLine,
     holdWidth = C.holdWidth, entityTip = C.entityTip, staleReloadButton = C.staleReloadButton,
     hasOwn = C.hasOwn, el = C.el, hasClass = C.hasClass, paintButton = C.paintButton,
     wireEscape = C.wireEscape, unwireEscape = C.unwireEscape, foreignLease = C.foreignLease,
@@ -89,9 +87,9 @@
   // The one version that proves anything. The settings page reads the manifest over
   // GraphQL and goes current the moment plugins are reloaded, while the browser can
   // still be running a script it cached before the edit - so a heading reading one
-  // version over the previous one's behaviour is the normal look of a stale script,
+  // version over the previous one's behavior is the normal look of a stale script,
   // not a contradiction.
-  var PLUGIN_VERSION = '4.0.0';
+  var PLUGIN_VERSION = '5.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is told
   // apart from one that never loaded at all. Through whatever the console offers rather
@@ -115,9 +113,6 @@
 
   var READ_PAGE    = 500;    // entities per page of the scan
   var WRITE_CHUNK  = 25;     // entities written per batch, so Undo and the log stay live
-  var TICK_MS      = 1000;
-  // The busy cursor under the last line of the log. The counters say how far a scan or
-  // a write has got; this says it is still going.
   // How long Close stays armed after the first press. Long enough to read the
   // question and to reach the button, short enough that a user who has looked away does
   // not come back to one still waiting to close.
@@ -146,7 +141,7 @@
   // no route, `TYPE_ORDER` leaves it out of the scan loop and the introspection, and the
   // one place a description differs from a scene - who writes it - is a `write` on the
   // job rather than a second code path. The store's owner does the writing, through
-  // `coop().api`; nothing here parses or serialises that JSON.
+  // `coop().api`; nothing here parses or serializes that JSON.
   var DESC_KEY = 'cfbeDescriptions';
   var DESC_LABEL = 'Description';
   ENTITIES[DESC_KEY] = {
@@ -171,7 +166,7 @@
   // description, as JSON. That is another plugin's plumbing rather than the user's
   // prose, and a text replacement inside it would rewrite JSON by hand - which is
   // exactly the way to break it. The tag marks itself with a custom field, so it can
-  // be recognised whatever the user has renamed it to, and it is skipped whole.
+  // be recognized whatever the user has renamed it to, and it is skipped whole.
   // COMPAT: `cfbe_desc_store`, the marker's name before CustomFieldsBulkEditor 2.0.1 renamed it
   // (since CustomFieldsBulkEditor 2.0.1); remove when no store can still wear it - never on its
   // own: CustomFieldsBulkEditor upgrades a store only the next time its own dialog finds it.
@@ -202,10 +197,15 @@
   // collection legitimately matches hundreds of times, and a user who cannot raise the
   // ceiling is a user the dialog has simply refused.
   var DEFAULTS = {
+    a0OfferAfterRename: true,
     a1SkipImages: false,
+    a2OfferInTitles: false,
+    a3OfferInAnnotations: true,
     b1WarnAbove: '200',
     c1StopAbove: '2000',
   };
+  // Every setting's default, for Core's Reset to Default Settings.
+  C.settingDefaults(PLUGIN_ID, function () { return DEFAULTS; });
 
   function numSetting(s, key) {
     var n = parseInt(trim(s[key]), 10);
@@ -216,7 +216,7 @@
   // Both halves of the protocol, and this plugin needs both. It **reacts**: a rename
   // arriving while a sibling holds a lease is one of hundreds that bulk run is about to
   // make, and a dialog per rename would be the worst possible answer - so it registers
-  // as a respecter and stands down. It also **writes** in bulk once Proceed is pressed,
+  // as a respecter and stands down. It also **writes** in bulk once Apply N Changes is pressed,
   // so it takes a lease of its own for the duration.
   //
   // It declares nothing: a text replacement is not a relationship copy, and any path id
@@ -229,8 +229,8 @@
   // down, deliberately - hands the renames over here instead, once its writes are done.
   // A question, not a setting: what was renamed, from what, to what - one rename
   // (`id`, `from`, `to`) or a batch (`renames: [{ id, from, to }]`) of one type. The
-  // answer is how many were taken up; those are offered one after another, and every
-  // scan leaves out the name field of every entity in the batch: two partials whose
+  // answer is how many were taken up; a batch is one dialog, every old name looked for in
+  // one scan, and it leaves out the name field of every entity in the batch: two partials whose
   // indexes were swapped each wear the other's old name on purpose, and a dialog that
   // offered to swap them back would be undoing the rename it was handed.
   coop().api[PLUGIN_ID] = { version: PLUGIN_VERSION, renamed: apiRenamed };
@@ -249,10 +249,14 @@
       taken.push(r);
     });
     taken.forEach(function (r) {
-      trace(spec.label + ' ' + r.id + ' renamed "' + r.from + '" to "' + r.to + '" by ' +
+      trace(spec.label + ' [' + r.id + '] renamed "' + r.from + '" to "' + r.to + '" by ' +
         (opts.owner || 'another plugin') + ', handed over.');
-      onRename(spec, String(r.id), r.from, r.to, null, { input: null, stale: null, handed: true, batch: batch });
     });
+    // More than one is one dialog, every old name looked for in one scan (the user, 2026-10-18: "911 ENM dialog to handle").
+    if (taken.length) {
+      onRename(spec, String(taken[0].id), taken[0].from, taken[0].to, { input: null, stale: null, handed: true, batch: batch,
+        owner: opts.owner || '', renames: taken.length > 1 ? taken.map(function (r) { return { id: String(r.id), from: r.from, to: r.to }; }) : null });
+    }
     return taken.length;
   }
 
@@ -312,12 +316,7 @@
       // Ours. See `handle` - on a re-evaluated page the fetch captured at load *is* the
       // wrapper, and this is what keeps our own writes from looking like a user's rename.
       __enm: true,
-    })
-      .then(function (resp) { return resp.json(); })
-      .then(function (json) {
-        if (json.errors) throw new Error(json.errors.map(function (e) { return e.message; }).join('; '));
-        return json.data;
-      });
+    }).then(C.gqlAnswer);
   }
 
   // Core's one shared read (`pluginConfig`) brings the other ᝯㄝₓ plugins' settings too.
@@ -330,7 +329,8 @@
       var s = {};
       for (var k in DEFAULTS) {
         if (!hasOwn(DEFAULTS, k)) continue;
-        s[k] = typeof DEFAULTS[k] === 'boolean' ? !!raw[k]
+        // A switch nobody has stored yet is its default: the offer is on before the seed lands.
+        s[k] = typeof DEFAULTS[k] === 'boolean' ? (hasOwn(raw, k) && raw[k] != null ? !!raw[k] : DEFAULTS[k])
           : (hasOwn(raw, k) && raw[k] != null ? String(raw[k]) : DEFAULTS[k]);
       }
       seedDefaults(raw);
@@ -346,30 +346,26 @@
   // default. Writing the defaults in once settles it: the box shows the number it is
   // actually using.
   //
-  // The **whole** map goes back, not just the keys being seeded: `configurePlugin`
-  // replaces a plugin's configuration rather than merging into it (§`configurePlugin`
-  // in the repo-root AGENTS.md), so a partial input deletes every setting it does not
-  // name. Silent on failure - a settings write nobody asked for must not put an error
-  // in front of someone who came here to rename a tag. The switches are seeded too, off:
-  // an unset switch and an off one draw alike, but only a stored one says it was decided.
+  // Only the missing keys are handed over, and Core's `writePluginSettings` reads the map
+  // again as it writes: `configurePlugin` replaces a plugin's configuration rather than
+  // merging into it (§`configurePlugin` in the repo-root AGENTS.md), so the map sent back
+  // is the one stored at that moment, however old the read that found a key missing - a
+  // setting saved in another tab since is not written back over. Silent on failure - a
+  // settings write nobody asked for must not put an error in front of someone who came
+  // here to rename a tag. The switches are seeded too: an unset switch and an off one draw
+  // alike, but only a stored one says it was decided.
   var _seeded = false;
   function seedDefaults(raw) {
     if (_seeded) return;
-    var input = {};
-    var missing = 0;
-    var k;
-    for (k in raw) if (hasOwn(raw, k)) input[k] = raw[k];
-    for (k in DEFAULTS) {
-      if (!hasOwn(DEFAULTS, k)) continue;
-      if (hasOwn(raw, k) && raw[k] != null) continue;
-      input[k] = DEFAULTS[k];
+    var patch = {}, missing = 0;
+    for (var k in DEFAULTS) {
+      if (!hasOwn(DEFAULTS, k) || (hasOwn(raw, k) && raw[k] != null)) continue;
+      patch[k] = DEFAULTS[k];
       missing++;
     }
     if (!missing) return;
     _seeded = true;
-    gqlRequest('mutation ENM_SeedSettings($id: ID!, $input: Map!) ' +
-      '{ configurePlugin(plugin_id: $id, input: $input) }',
-    { id: PLUGIN_ID, input: input }).then(null, function () { _seeded = false; });
+    C.writePluginSettings(PLUGIN_ID, patch, 'ENM_SeedSettings').then(null, function () { _seeded = false; });
   }
 
   // Shown on Stash's settings page from its first paint, by the same rule (Core's
@@ -394,22 +390,22 @@
     '.enm-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.enm-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.enm-title{font-size:1.1rem;font-weight:600;}' +
+    '.enm-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.enm-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.enm-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.enm-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.enm-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.enm-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
-    '.enm-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:.8rem;' +
+    '.enm-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:var(--gttx-fs-body,.8rem);' +
     'line-height:1.35;min-height:14rem;}' +
     // This dialog's log holds a checkbox per line, and a box drawn at a fractional offset
     // snaps a pixel taller: 1.35 of .8rem is 17.28px, so the lines here are a whole 18.
     '.enm-modal .enm-log{line-height:18px;}' +
     '.enm-line{white-space:pre-wrap;word-break:break-word;}' +
-    '.enm-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.enm-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
-    '.enm-ERROR{color:#ff7373;} .enm-WARN{color:var(--gttx-highlight,#ffc107);} .enm-INFO{color:var(--gttx-muted,#a7b6c2);}' +
+    '.enm-ERROR{color:var(--gttx-error,#ff7373);} .enm-WARN{color:var(--gttx-highlight,#ffc107);} .enm-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     '.enm-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
     '.enm-foot button{margin-right:.5rem;}' +
@@ -421,10 +417,10 @@
     '.enm-hidden{display:none !important;}' +
     '.enm-search{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);position:relative;' +
     'display:flex;gap:.5rem;align-items:center;}' +
-    '.enm-label{color:var(--gttx-muted,#a7b6c2);font-size:.85rem;white-space:nowrap;}' +
-    '.enm-check{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:.85rem;' +
+    '.enm-label{color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);white-space:nowrap;}' +
+    '.enm-check{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);' +
     'white-space:nowrap;cursor:pointer;margin:0;}' +
-    // A checkbox carries browser margins that put it off the row's centre line.
+    // A checkbox carries browser margins that put it off the row's center line.
     '.enm-check input{margin:0;}' +
     // The highlight: the one thing on a hit line that asks for a second look before ticking.
     '.enm-casediff{color:var(--gttx-highlight,#ffc107);white-space:nowrap;}' +
@@ -432,10 +428,10 @@
     // `.cfbe-input`, and a class name two plugins share has to mean the same thing in
     // both - its box is a filter that flexes with three others beside it, this one is
     // the only control in its row.
-    '.enm-textbox{background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    '.enm-textbox{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
     'padding:.25rem .5rem;flex:1 1 12rem;min-width:8rem;}' +
     // A fixed height rather than the shared `max-height` alone: ticking a box changes
-    // the counters and the Proceed caption, and a content-sized modal would resize
+    // the counters and the Apply N Changes caption, and a content-sized modal would resize
     // under the pointer between two ticks. The modifier pattern
     // `CustomFieldsBulkEditor` established - a class beside the pinned rule, never an
     // edit to what the other plugins share - and the same 88vh, because two plugins
@@ -452,8 +448,8 @@
     // The rows on the left, and on the right the buttons that act on them all - beside what they change
     // rather than in the footer, wrapping under the rows where the dialog is narrow.
     '.enm-filters{padding:.4rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);display:flex;' +
-    'flex-wrap:wrap;align-items:flex-start;gap:.3rem .75rem;}' +
-    '.enm-filterrows{flex:1 1 20rem;min-width:0;display:flex;flex-direction:column;gap:.3rem;}' +
+    'flex-wrap:wrap;align-items:flex-start;gap:.35rem 1rem;}' +
+    '.enm-filterrows{flex:1 1 20rem;min-width:0;display:flex;flex-direction:column;gap:.35rem;}' +
     '.enm-filterall{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto;}' +
     '.enm-filterrow{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;}' +
     // The filter toggles are Bootstrap buttons so they take Stash's own hover and focus
@@ -461,7 +457,7 @@
     // `.enm-filterbtn` rather than `.enm-toggle` for the same reason `.enm-hitrow` is not
     // `.enm-row`: `PropagateTagsAndPerformers` has a `.ptp2re-toggle` and it is a grid
     // cell in a settings table.
-    '.enm-filterbtn{font-size:.78rem;padding:.05rem .4rem;}' +
+    '.enm-filterbtn{font-size:var(--gttx-fs-body,.8rem);padding:.05rem .4rem;}' +
     // One hit per line. `.enm-hitrow` rather than `.enm-row`: `NormalizeParentTags`
     // already has a `.npt-row` and it is a row of its hierarchy tree, which is not this -
     // a class name two plugins share has to mean the same thing in both.
@@ -474,18 +470,19 @@
     '.enm-hitrow>*{margin-right:8px;}' +
     '.enm-hitrow input{width:13px;height:13px;margin:3px 8px 2px 0;vertical-align:top;}' +
     '.enm-hitrow:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.enm-hitrow-off{color:var(--gttx-dim,#7d8f9c);}' +
+    '.enm-hitrow-off{color:var(--gttx-dim,#a0b0bc);}' +
     '.enm-ent{text-decoration:none;}' +
     '.enm-ent:hover{text-decoration:underline;}' +
     '.enm-attr{color:var(--gttx-muted,#a7b6c2);}' +
     // The context string breaks mid-word if it has to.
     '.enm-ctx{overflow-wrap:anywhere;word-break:break-word;}' +
+    '.enm-to{color:var(--gttx-good,#84d68a);}' +
     // The occurrence itself, inside its surroundings. Green rather than the highlight: it marks
     // what is there now, not what is about to change.
     '.enm-mark{background:var(--gttx-match-bg,#3f6b46);border-radius:2px;padding:0 .1rem;}' +
-    '.enm-was{color:var(--gttx-dim,#7d8f9c);}' +
+    '.enm-was{color:var(--gttx-dim,#a0b0bc);}' +
     '.enm-spacer{flex:1 1 auto;}' +
-    '.enm-readme{font-size:.8rem;margin-top:.35rem;display:inline-block;}' +
+    '.enm-readme{font-size:var(--gttx-fs-body,.8rem);margin-top:.35rem;display:inline-block;}' +
     // ── The settings page ───────────────────────────────────────────────────
     //
     // Stash renders the description as one text node in a `.sub-heading` that is
@@ -500,7 +497,7 @@
     '.enm-own-group .sub-heading .enm-p:last-child{margin-bottom:0;}' +
     '.enm-desc-collapsed .enm-p:not(:first-child){display:none;}' +
     '.enm-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The per-setting hover box: a summary on the row, the rest behind a ⓘ that opens
     // from the mark, the summary or the setting's own name. Stash's `title` slot cannot
@@ -514,11 +511,11 @@
     // open over are `overflow:auto` boxes that would clip a positioned child against
     // their own top edge. `pointer-events:none` is load-bearing: a box that took the
     // pointer would fire mouseleave on the node, close, hand the pointer back and
-    // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
+    // reopen. Unprefixed, like the Reload UI button's id: the plugins all draw this one
     // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
@@ -530,7 +527,7 @@
     '.enm-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.enm-tipped.enm-tip-open .enm-tipbox{display:block;}';
 
@@ -538,7 +535,7 @@
 
   // ── Finding the old name in a string ──────────────────────────────────────
   //
-  // Core's `occurrences`: case-insensitively unless Match case is on, because a name
+  // Core's `occurrences`: case-insensitively unless Case-sensitive is ticked, because a name
   // written in prose is written the way the sentence wanted it, and a hit the user can
   // see and untick is better than a miss they cannot. A field whose fold changes length
   // comes back empty and marked `refused`, and the scan says which.
@@ -546,24 +543,75 @@
   // "Anna"); the context on every line and the per-line tick are what that relies on.
   // A word-boundary mode is the upgrade if short names turn out to be common.
 
-  // Only the occurrences named in `positions` - which is what makes a per-line tick
-  // mean anything.
-  function replaceAt(text, positions, len, to) {
-    var out = '';
-    var last = 0;
-    positions.forEach(function (p) {
-      out += String(text).slice(last, p) + to;
-      last = p + len;
+  // Only the occurrences named in `marks` - which is what makes a per-line tick mean anything: `{ pos, len, to }` each,
+  // in order, a batch's lines each carrying its own new name.
+  function replaceMarks(text, marks) {
+    var s = String(text), out = '', last = 0;
+    marks.forEach(function (m) {
+      out += s.slice(last, m.pos) + m.to;
+      last = m.pos + m.len;
     });
-    return out + String(text).slice(last);
+    return out + s.slice(last);
+  }
+
+  // A Run's old names, folded unless Case-sensitive, by their first `k` characters (up to 8), and the characters they
+  // start with: a batch of 911 is one pass over a text (`findNames`), not 911. Each bucket longest first, so the first name matching at a place is the longest.
+  function nameIndex(names, cased) {
+    var ix = { names: names, cased: !!cased, buckets: Object.create(null), first: {} };
+    ix.folded = names.map(function (n) { return cased ? String(n) : fold(n); });
+    ix.k = Math.min.apply(null, [8].concat(ix.folded.filter(Boolean).map(function (n) { return n.length; })));
+    ix.folded.forEach(function (n, r) {
+      if (!n) return;
+      ix.first[n.charCodeAt(0)] = true;
+      (ix.buckets[n.slice(0, ix.k)] = ix.buckets[n.slice(0, ix.k)] || []).push(r);
+    });
+    Object.keys(ix.buckets).forEach(function (key) {
+      ix.buckets[key].sort(function (a, b) { return ix.folded[b].length - ix.folded[a].length; });
+    });
+    return ix;
+  }
+  // Where the old names occur in `text`, as `{ pos, len, r }` - `r` the name's index - leftmost, then longest, never
+  // two over the same characters: "Real" inside "Real-Imagin", both renamed, is the longer one's. One name is Core's
+  // `occurrences`, refusals and all; several refuse the same field it would.
+  function findNames(text, ix) {
+    var out = [];
+    if (ix.names.length === 1) {
+      var one = occurrences(text, ix.names[0], ix.cased), len = ix.folded[0].length;
+      out = one.map(function (pos) { return { pos: pos, len: len, r: 0 }; });
+      if (one.refused) out.refused = true;
+      return out;
+    }
+    var raw = String(text), hay = ix.cased ? raw : fold(raw);
+    if (hay.length !== raw.length) { out.refused = true; return out; }
+    for (var i = 0; i + ix.k <= hay.length; i++) {
+      if (!ix.first[hay.charCodeAt(i)]) continue;
+      var b = ix.buckets[hay.substr(i, ix.k)];
+      if (!b) continue;
+      for (var j = 0; j < b.length; j++) {
+        var n = ix.folded[b[j]];
+        if (hay.substr(i, n.length) === n) { out.push({ pos: i, len: n.length, r: b[j] }); i += n.length - 1; break; }
+      }
+    }
+    return out;
   }
 
   // A match written in another case than the old name - "jane doe" for "Jane Doe" - is
   // as likely a different use of the words as a mention, so it starts unticked and its
   // line says why.
-  function caseCheck(hit, needle, source) {
+  function caseCheck(hit, needle, source, ix) {
+    // An old name a batch renames two ways (two performers both "Jane Doe"): a mention cannot say which.
+    if (ix && ix.ambiguous && ix.ambiguous[hit.r]) {
+      hit.ambiguous = true;
+      hit.checked = false;
+    }
     if (String(source).substr(hit.pos, needle.length) !== needle) {
       hit.caseDiffers = true;
+      hit.checked = false;
+    }
+    // A performer's disambiguation naming someone - "sister of Jane Doe" - describes more often than it mentions:
+    // unticked too (the user, 2026-10-17).
+    if (hit.typeKey === 'performers' && hit.field === 'disambiguation') {
+      hit.disambig = true;
       hit.checked = false;
     }
     return hit;
@@ -573,6 +621,7 @@
   // order the sequence numbers on the lines are handed out in.
   function scanEntity(spec, shapes, ent, needle, self, matchCase) {
     var hits = [];
+    var ix = typeof needle === 'string' ? nameIndex([needle], matchCase) : needle;
     // The entity that was just renamed is not a mention of its old name in someone
     // else's text, and its own name field is the one field the rename has already
     // settled. Everything *else* on it is still fair game - a performer's details can
@@ -582,6 +631,8 @@
     var inBatch = self && self.typeKey === spec.key && self.pending && self.pending.batch &&
       self.pending.batch[String(ent.id)];
     var ownName = own || inBatch ? self.nameField : null;
+    // Its own old name, on the renamed entity or one renamed in its batch (`oldOf`).
+    var ownOld = (own || inBatch) && self.oldOf ? self.oldOf[String(ent.id)] : null;
     // The renamed entity is read as the save left it - the save's input over what the
     // scan read - and a field the save changed is the user's own edit, not a mention
     // to fix: an alias set to the old name when name and alias are swapped is the case
@@ -607,22 +658,34 @@
     var seq = {};
     // The fields refused rather than searched, by label: `noteFolds` names them.
     hits.refused = [];
+    // Mentions in a field left out (`self.leaveOut`), counted by label and never listed.
+    hits.leftOut = {};
+    var leave = (self && self.leaveOut) || {};
     function find(label, text) {
-      var found = occurrences(text, needle, matchCase);
+      var found = findNames(text, ix);
       if (found.refused && hits.refused.indexOf(label) === -1) hits.refused.push(label);
       return found;
     }
-    function add(label, field, kind, slot, source, pos) {
+    function add(label, field, kind, slot, source, m) {
       var n = (seq[label] = (seq[label] || 0) + 1);
       hits.push(caseCheck({
         typeKey: spec.key, entId: String(ent.id), entName: displayName(ent) || '',
-        label: label, field: field, kind: kind, slot: slot,
-        pos: pos, seq: n, ctx: context(source, pos, needle.length), src: source,
-      }, needle, source));
+        label: label, field: field, kind: kind, slot: slot, r: m.r, len: m.len,
+        pos: m.pos, seq: n, ctx: context(source, m.pos, m.len), src: source,
+      }, ix.names[m.r], source, ix));
     }
     shapes.forEach(function (f) {
       if (f.name === ownName) return;
       var v = fresh(f);
+      if (leave[f.name]) {
+        var lab = FIELD_LABEL[f.name] || f.name;
+        (f.kind === 'list' ? v || [] : [v]).forEach(function (str) {
+          if (typeof str !== 'string') return;
+          var n = find(lab, str).length;
+          if (n) hits.leftOut[lab] = (hits.leftOut[lab] || 0) + n;
+        });
+        return;
+      }
       if (f.kind === 'string') {
         if (typeof v !== 'string') return;
         if (stale && norm(stale[f.name]) !== norm(saved(f)) && v === norm(saved(f))) return;   // typed in this save
@@ -636,6 +699,9 @@
         v.forEach(function (str, idx) {
           if (typeof str !== 'string') return;
           if (stale && (stale[f.name] || []).indexOf(str) === -1 && (saved(f) || []).indexOf(str) !== -1) return;   // added in this save
+          // The renamed entity's own alias that is its old name, whole: kept there on purpose - Stash-Box Sync's
+          // Take Name keeps it so - and replacing it would only make it the name again, which Stash drops.
+          if (ownOld != null && (f.name === 'aliases' || f.name === 'alias_list') && (matchCase ? str.trim() === ownOld : fold(str.trim()) === fold(ownOld))) return;
           find(FIELD_LABEL[f.name] || f.name, str).forEach(function (p) {
             add(FIELD_LABEL[f.name] || f.name, f.name, 'list', idx, str, p);
           });
@@ -649,8 +715,19 @@
       var wasMap = stale && stale[f.name] && typeof stale[f.name] === 'object' ? stale[f.name] : null;
       var left = saved(f), leftMap = left && typeof left === 'object' ? left : {};
       Object.keys(v).forEach(function (key) {
-        if (self && self.isOwned && self.isOwned(key)) { self.ownedSeen[key] = true; return; }
+        // The Annotations field is Core's, and still read here: its notes are the user's own words about the entity (the user,
+        // 2026-12-07: "Offer to Update Annotations"). Its name is never a mention; its value only inside a note (`inNote`).
+        var notes = !!(self && self.notesField) && key === self.notesField;
+        if (!notes && self && self.isOwned && self.isOwned(key)) { self.ownedSeen[key] = true; return; }
         if (stale && !(wasMap && hasOwn(wasMap, key)) && hasOwn(leftMap, key)) return;   // a field added in this save
+        if (notes) {
+          if (typeof v[key] !== 'string') return;
+          var inNotes = find(CF_VALUE_LABEL + ' "' + key + '"', v[key]).filter(function (p) { return inNote(v[key], p.pos, p.len); });
+          if (leave.notes) { if (inNotes.length) hits.leftOut.Annotations = (hits.leftOut.Annotations || 0) + inNotes.length; return; }
+          if (stale && (wasMap || {})[key] !== leftMap[key] && v[key] === leftMap[key]) return;   // a value typed in this save
+          inNotes.forEach(function (p) { add(CF_VALUE_LABEL, 'custom_fields', 'cfvalue', key, v[key], p); });
+          return;
+        }
         find(CF_NAME_LABEL + ' "' + key + '"', key).forEach(function (p) {
           add(CF_NAME_LABEL, 'custom_fields', 'cfname', key, key, p);
         });
@@ -687,15 +764,15 @@
 
   var _active = null;
   // Renames that arrived while a dialog was open, offered one after another as each
-  // closes: a sibling handing over the three titles it just wrote must not have two of
-  // them dropped for the one that got there first. Decided here, not in `onRename`:
+  // closes: a save of yours, or a sibling's batch - itself one dialog - arriving behind
+  // another must not be dropped for the one that got there first. Decided here, not in `onRename`:
   // the settings load between the two is asynchronous, so two renames in one tick
   // both find no dialog open there.
   var _queue = [];
 
   function openRun(spec, id, oldName, newName, settings, pending) {
     if (_active) {
-      trace(spec.label + ' ' + id + ': a dialog is already open; queued behind it.');
+      trace(spec.label + ' [' + id + ']: a dialog is already open; queued behind it.');
       _queue.push([spec, id, oldName, newName, settings, pending]);
       return;
     }
@@ -708,11 +785,19 @@
     this.id = String(id);
     this.oldName = oldName;
     this.newName = newName;
+    // A batch handed over is one dialog: each line carries its rename (`r`), and replaces its old name with that one's new.
+    this.renames = pending && pending.renames && pending.renames.length > 1 ? pending.renames
+      : [{ id: String(id), from: oldName, to: newName }];
+    this.batch = this.renames.length > 1;
     // The entity the rename happened to, so the scan can leave its own name field out
     // of the listing and read the rest as the save left it - see `scanEntity`.
-    this.origin = { typeKey: spec.key, id: String(id), nameField: spec.nameField,
-      pending: pending || null };
     this.settings = settings || DEFAULTS;
+    // A title is the studio's or the uploader's, a URL is a link: a mention in either is counted, not offered,
+    // while Offer to Update Titles / URLs is off (the user, 2026-10-16) - `scanEntity`, `noteLeftOut`.
+    this.origin = { typeKey: spec.key, id: String(id), nameField: spec.nameField,
+      pending: pending || null, leaveOut: leaveOutOf(this.settings), oldOf: {} };
+    var oldOf = this.origin.oldOf;
+    this.renames.forEach(function (r) { oldOf[r.id] = r.from; });
     this.warnAbove = numSetting(this.settings, 'b1WarnAbove');
     this.stopAbove = numSetting(this.settings, 'c1StopAbove');
     // Where the dialog's Case-sensitive box starts - Core's Case-Sensitive Matching - and
@@ -725,7 +810,7 @@
     // Both start all-on and are rebuilt from what the scan actually found.
     this.typeOn = {};
     this.attrOn = {};
-    // What Proceed wrote, per entity, as the values that were there before it. This is
+    // What Apply N Changes wrote, per entity, as the values that were there before it. This is
     // what Undo replays: a delta of exactly the fields this dialog changed.
     this.changes = [];
     this.written = 0;
@@ -739,7 +824,7 @@
     //
     // The totals cost nothing: every page query already selects `count`, so each type's
     // denominator lands with its first page and never moves after that. There is no
-    // aggregate "of N" here for the same reason FETC needed a query to get one - summing
+    // aggregate "of N" here for the same reason Find & Replace needed a query to get one - summing
     // the counts as they arrive would make the *total* grow as each new type is reached,
     // and a target that moves is worse than no target. Per type, the number is honest.
     this.scannedPer = {};
@@ -752,10 +837,11 @@
     // different things to say about a skipped store tag.
     this.descriptionsRead = null;
     this.loadingWhat = '';
-    // Every line the log holds, as plain text - what Copy log copies. Built beside the
+    // Every line the log holds, as plain text - what Copy Log copies. Built beside the
     // nodes rather than read back off them.
     // The entities with a field refused rather than searched - see `occurrences`.
     this.folds = [];
+    this.leftOut = {};
     this.logText = [];
     this.state = 'scanning';
     this.build();
@@ -772,10 +858,11 @@
     var head = el('div', 'enm-head');
     // A plain block, so a title too long for one line wraps rather than being clipped.
     // The new name, not the old one: the head describes the entity as it is now, and
-    // the old name is the string every log line below is about. `Label "name" (id)` is
+    // the old name is the string every log line below is about. `Label "name" [id]` is
     // the shape every plugin here names an entity with.
-    head.appendChild(el('div', 'enm-title', PLUGIN_SHORT_NAME + ' - ' + this.spec.label +
-      ' "' + this.newName + '" (' + this.id + ') renamed'));
+    head.appendChild(el('div', 'enm-title', PLUGIN_SHORT_NAME + ' - ' + (this.batch
+      ? plural(this.renames.length, this.spec.label.toLowerCase()) + ' renamed' + (pendingOwner(this) ? ' by ' + pendingOwner(this) : '')
+      : this.spec.label + ' "' + this.newName + '" [' + this.id + '] renamed')));
     this.staleEl = el('div', 'enm-stale enm-hidden', '');
     head.appendChild(this.staleEl);
     head.appendChild(el('div', 'enm-warn',
@@ -794,25 +881,31 @@
     head.appendChild(this.noteEl);
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'enm-progress', 'Scanning...');
+    this.progressEl = el('div', 'enm-progress', 'Scanning…');
     this.modal.appendChild(this.progressEl);
 
     // The two names, shown rather than typed: the rename has already happened and these
     // are what it moved. The new one is editable, because a replacement is not always
     // literally the new name - "Jane Doe" may want to become "Jane" in prose.
     var names = el('div', 'enm-search enm-search-wrap');
-    names.appendChild(el('span', 'enm-label', 'Old name'));
-    this.oldEl = el('span', null, this.oldName);
-    names.appendChild(this.oldEl);
-    names.appendChild(el('span', 'enm-label', 'Replace with'));
     this.newInput = el('input', 'enm-textbox');
     this.newInput.type = 'text';
     this.newInput.value = this.newName;
     this.newInput.addEventListener('input', function () { self.syncFooter(); });
-    names.appendChild(this.newInput);
+    if (this.batch) {
+      // No box to type in: each line has its own new name.
+      names.appendChild(el('span', 'enm-label', 'Old names'));
+      names.appendChild(el('span', null, plural(this.renames.length, 'name') + ', each line saying which it found and what it becomes'));
+    } else {
+      names.appendChild(el('span', 'enm-label', 'Old name'));
+      this.oldEl = el('span', null, this.oldName);
+      names.appendChild(this.oldEl);
+      names.appendChild(el('span', 'enm-label', 'Replace with'));
+      names.appendChild(this.newInput);
+    }
     // Pressing it rescans: what matches is decided by the scan, and a box that waited for
     // the next rename would look like it had done nothing.
-    var cs = el('label', 'enm-check');
+    var cs = el('label', 'enm-check gttx-opt');
     this.caseBox = el('input');
     this.caseBox.type = 'checkbox';
     this.caseBox.checked = this.matchCase;
@@ -822,10 +915,11 @@
     });
     cs.appendChild(this.caseBox);
     cs.appendChild(el('span', null, 'Case-sensitive'));
-    cs.title = 'Match the old name exactly as written, capitals included, and scan again. ' +
-      'Off: "jane doe" is listed for "Jane Doe" too, marked case differs and unticked. ' +
-      'It starts as ᝯㄝₓ Core\'s Case-Sensitive Matching setting says; changing it here ' +
-      'lasts for this dialog and leaves the setting as it is.';
+    cs.title = '# Match the old name exactly as written, capitals included, and scan again\n' +
+      'Off :: "jane doe" is listed for "Jane Doe" too, marked ((case differs)) and unticked.\n' +
+      '---\n' +
+      'It starts as ᝯㄝₓ Core\'s **Case-Sensitive Matching** setting says; changing it here lasts for this dialog and leaves ' +
+      'the setting as it is.';
     names.appendChild(cs);
     this.modal.appendChild(names);
 
@@ -842,13 +936,17 @@
     this.modal.appendChild(this.logEl);
 
     var foot = el('div', 'enm-foot');
-    // One button for both halves of the write, which is what the caption slash in the
-    // brief says: it is Proceed until something has been written and Undo afterwards.
+    // One button for both halves of the write: it is Apply N Changes until something has been
+    // written and Undo afterwards.
     // The two never overlap - after a write the listing describes a library this dialog
-    // has already changed, so offering Proceed over it would write from a plan the user
+    // has already changed, so offering Apply N Changes over it would write from a plan the user
     // is no longer looking at.
-    this.goBtn = button('Proceed', 'enm-go');
+    this.goBtn = button('Apply', 'enm-go');
     this.goBtn.className = this.goBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
+    // Undo has a button of its own, so the write button stays, off, after a write (the UI audit's A5; the user, 2026-11-23:
+    // "3. yes, in a pass of its own." then "Go ahead"). It was the write button wearing another word.
+    this.undoBtn = button('Undo', 'enm-undo enm-hidden');
+    this.undoBtn.className = this.undoBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     // Orange, where every sibling's Cancel is gray: theirs abandon a plan, and this one
     // writes - it puts the entity's own name back. The color rule is about which
     // controls change the library, not about which word is on them.
@@ -856,11 +954,11 @@
     this.cancelBtn.className = this.cancelBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     this.cancelBtn.title = 'Cancel entire operation. Revert Entity Rename and Close';
     this.closeBtn = button('Close', 'enm-close');
-    this.copyBtn = button('Copy log', 'enm-copy');
-    this.copyBtn.title = 'Copy the counters, the messages and every line of the listing as ' +
-      'plain text.';
-    this.saveLogBtn = button('Save log', 'enm-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn = button('Copy Log', 'enm-copy');
+    this.copyBtn.title = '# Copy the counters, the messages and every line of the listing as ' +
+      'plain text';
+    this.saveLogBtn = button('Save Log', 'enm-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.rescanBtn = button('Rescan', 'enm-rescan');
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
@@ -868,7 +966,7 @@
     this.allOffBtn = button('All Off', 'enm-alloff enm-filterbtn');
     [this.allOnBtn, this.allOffBtn].forEach(function (b) {
       b.className = b.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
-      b.title = 'Turn every filter above on or off. A filter only decides what is ' +
+      b.title = '# Turn every filter above on or off\nA filter only decides what is ' +
         'shown and what will be replaced; it never changes a tick.';
     });
 
@@ -880,7 +978,8 @@
     this.unselAllBtn.addEventListener('click', function () { self.tickAll(false); });
     this.selAllBtn.addEventListener('click', function () { self.tickAll(true); });
 
-    this.goBtn.addEventListener('click', function () { self.go(); });
+    this.goBtn.addEventListener('click', function () { if (C.pressTwice(self, self.goBtn, 'write', 'apply')) self.go(); });   // an other write (Core's `pressTwice`)
+    this.undoBtn.addEventListener('click', function () { if (self.changes.length && self.state === 'listing' && C.pressTwice(self, self.undoBtn, 'write', 'undo')) self.undo(); });
     this.cancelBtn.addEventListener('click', function () { self.cancelRename(); });
     this.closeBtn.addEventListener('click', function () { self.requestClose(); });
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
@@ -888,8 +987,17 @@
     this.allOnBtn.addEventListener('click', function () { self.setAllFilters(true); });
     this.allOffBtn.addEventListener('click', function () { self.setAllFilters(false); });
 
-    [this.goBtn, this.cancelBtn, this.closeBtn, this.copyBtn, this.saveLogBtn, this.rescanBtn]
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.goBtn, this.cancelBtn, this.closeBtn, this.undoBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn]
       .forEach(function (b) { foot.appendChild(b); });
+    // Only on the dialog a save of yours opened: a handed-over rename was asked for by a task.
+    if (!this.handed()) {
+      this.dsa = dontShowAgain({ pluginId: PLUGIN_ID, key: 'a0OfferAfterRename', op: 'ENMDontShow',
+        what: 'this dialog after you rename something', setting: 'Offer to Update Mentions After a Rename',
+        where: PLUGIN_NAME + ' \u2192 Offer to Update Mentions After a Rename' });
+      foot.appendChild(this.dsa.el);
+    }
     foot.appendChild(el('div', 'enm-spacer'));
     // All On / All Off beside the filters they act on; the selection pair last, at the right end, where every sibling's dialog has it.
     foot.appendChild(this.unselAllBtn);
@@ -908,6 +1016,14 @@
 
   Run.prototype.handed = function () {
     return !!(this.origin.pending && this.origin.pending.handed);
+  };
+  function pendingOwner(run) { return (run.origin.pending && run.origin.pending.owner) || ''; }
+  // A line's old name and what it becomes: on a single rename, the Replace-with box.
+  Run.prototype.fromOf = function (r) { return this.renames[r || 0].from; };
+  Run.prototype.toOf = function (r) { return this.batch ? this.renames[r].to : trim(this.newInput.value); };
+  // What the messages call the names looked for.
+  Run.prototype.oldWords = function () {
+    return this.batch ? 'any of the ' + this.renames.length + ' old names' : '"' + this.oldName + '"';
   };
 
   Run.prototype.focus = function () {
@@ -929,7 +1045,7 @@
     // Every state but the resting one is work in flight, so a new one is busy by
     // default rather than by being added to a list somebody has to remember.
     var busy = state !== 'listing';
-    // An armed Close is a question about a listing nobody has used, and pressing Proceed
+    // An armed Close is a question about a listing nobody has used, and pressing Apply N Changes
     // is the answer to it. Leaving the countdown running under a write means a disabled
     // button reading "Are you sure? (3)" while the replacements go out - and by the time
     // it disarms itself the question it was asking no longer applies at all. `setState`
@@ -947,7 +1063,7 @@
     this.spin(busy);
   };
 
-  // Proceed until a write has landed, Undo afterwards, and the reason it is disabled
+  // Apply N Changes until a write has landed, Undo afterwards, and the reason it is disabled
   // said out loud rather than left to be guessed at.
   Run.prototype.syncFooter = function () {
     // Each held back where pressing it would change nothing.
@@ -961,23 +1077,28 @@
     var noScan = this.state !== 'listing' ? 'Still working.'
       : this.changes.length ? 'Undo first: a scan now would list what this dialog wrote.' : '';
     this.rescanBtn.disabled = this.caseBox.disabled = !!noScan;
-    this.rescanBtn.title = noScan || 'Search the library again from the start - after ' +
-      'fixing a field by hand, say. Every tick starts over.';
+    this.rescanBtn.title = noScan || '# Search the library again from the start\nAfter ' +
+      'fixing a field by hand, say.\n---\nEvery tick starts over.';
     var undo = this.changes.length > 0;
     // Cancel reverses exactly one write - the rename this dialog opened for - so it is
-    // offered only while that is the only write there is. Once Proceed has run, putting
+    // offered only while that is the only write there is. Once Apply N Changes has run, putting
     // the name back would leave every replacement it caused pointing at it, and Undo is
     // the control for that; an Undo empties `changes` and brings Cancel back.
-    this.show(this.cancelBtn, !undo);
-    this.goBtn.textContent = undo ? 'Undo' : 'Proceed';
-    if (undo) {
-      this.goBtn.disabled = this.state !== 'listing';
-      this.goBtn.title = 'Put back what each field held before Proceed. Only what this ' +
+    // Not on a batch: putting its names back is the sibling's own Undo History run.
+    this.show(this.cancelBtn, !undo && !this.batch);
+    this.show(this.undoBtn, undo);
+    this.undoBtn.textContent = 'Undo' + C.pressDots('write');
+    this.undoBtn.disabled = this.state !== 'listing';
+    this.undoBtn.title = '# Put back what each field held before **Apply N Changes**\nOnly what this ' +
         'dialog wrote, and only while it stays open.';
+    if (undo) {
+      if (this.goBtn.textContent !== 'Apply') this.goBtn.textContent = 'Apply';
+      this.goBtn.disabled = true;
+      this.goBtn.title = '# Written\n**Undo** puts it back; **Rescan**, after an Undo, searches again.';
       return;
     }
     var picked = this.enabledHits().length;
-    var to = trim(this.newInput.value);
+    var to = this.batch || trim(this.newInput.value);
     var why = this.state !== 'listing' ? 'Still working.'
       : this.stopped ? 'Too many matches to act on safely - see the message above.'
         : this.stale ? 'Reload the page first: this tab is running an older script.'
@@ -986,9 +1107,12 @@
               : '';
     this.goBtn.disabled = !!why;
     this.goBtn.title = why || ('Replace ' + plural(picked, 'occurrence') + '.');
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9, 2026-11-23).
+    var caption = (picked && this.state === 'listing' ? 'Apply ' + plural(picked, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.goBtn.textContent !== caption) this.goBtn.textContent = caption;
   };
 
-  // Nothing found, or a Proceed that has landed: the listing has either nothing in it
+  // Nothing found, or an Apply N Changes that has landed: the listing has either nothing in it
   // to lose or has already been acted on. `requestClose` asks exactly this before it
   // arms its confirm, so one function answers both - and green on the button is then
   // the visible half of the same fact: it means Close will not ask.
@@ -1026,9 +1150,10 @@
   Run.prototype.msg = function (kind, message) {
     var line = el('div', 'enm-line enm-' + kind);
     line.textContent = '[' + kind + '] ' + message;
+    idMarks(line);
     this.logEl.appendChild(line);
     // Lines Drawn at Once (Core) caps the lines on screen, oldest first; the hit list is one node
-    // among them and never trimmed - its rows are what Proceed writes. Copy log keeps every line.
+    // among them and never trimmed - its rows are what Apply N Changes writes. Copy Log keeps every line.
     if ((this.drawn = (this.drawn || 0) + 1) > linesDrawn()) {
       for (var i = 0; i < this.logEl.childNodes.length; i++) {
         if (hasClass(this.logEl.childNodes[i], 'enm-line')) { this.logEl.removeChild(this.logEl.childNodes[i]); this.drawn--; break; }
@@ -1059,7 +1184,29 @@
     this.progressEl.textContent = text;
   };
 
+  // A URL is never offered (the user, 2026-12-07: "never appropriate"): a link holds the name its site gave the page.
+  function leaveOutOf(s) { return { title: !s.a2OfferInTitles, urls: true, notes: !s.a3OfferInAnnotations }; }
+  // A mention in the Annotations field counts only inside a note's own quotes - its words, or the name it keeps of its
+  // entity - never in an entry's key (`tag:12`, `x:"..."`) nor outside the entries: an entry is `key "note" date "name"`,
+  // read by Core's `notesOf`, and a replacement anywhere else could change what a note is about or stop it parsing.
+  function inNote(s, pos, len) {
+    var open = -1, on = false;
+    for (var i = 0; i < pos; i++) if (s.charAt(i) === '"') { on = !on; if (on) open = i; }
+    return on && s.charAt(open - 1) !== ':' && s.substr(pos, len).indexOf('"') === -1;
+  }
+
   var FOLDS_SHOWN = 50;
+
+  // Said once per scan where a left-out field held the old name: not offered is not the same as not there.
+  Run.prototype.noteLeftOut = function () {
+    var lo = this.leftOut || {}, labels = Object.keys(lo);
+    if (!labels.length) return;
+    var names = { Title: 'Offer to Update Titles', Annotations: 'Offer to Update Annotations' }, off = labels.filter(function (k) { return names[k]; });
+    this.msg('INFO', 'Not offered: ' + labels.map(function (k) { return plural(lo[k], 'mention') + ' in ' + k; }).join(', ') +
+      (lo.URLs ? ' - a link holds the name its site gave the page, and rewriting it breaks the link' : '') +
+      (off.length ? ' - ' + off.map(function (k) { return names[k]; }).join(' and ') + (off.length === 1 ? ' is' : ' are') + ' off in this plugin\'s ' +
+        'settings: turn ' + (off.length === 1 ? 'it' : 'them') + ' on and Rescan to list them' : '') + '.');
+  };
 
   // Said once per scan, and only where a field was actually refused. Silence would put
   // this in the same position as a wrong field name: "no mentions" and "not searched"
@@ -1079,12 +1226,12 @@
       var who = this.entityLabel(f.typeKey, f.entId, f.entName);
       var line = this.msg('WARN', '  ' + who + ': ' + f.labels.join(', '));
       var tip = plural(f.labels.length, 'field') + ' here - ' + f.labels.join(', ') +
-        ' - ' + (f.labels.length === 1 ? 'was' : 'were') + ' not searched for "' +
-        this.oldName + '", so a mention in ' + (f.labels.length === 1 ? 'it' : 'them') +
+        ' - ' + (f.labels.length === 1 ? 'was' : 'were') + ' not searched for ' +
+        (this.batch ? 'the old names' : '"' + this.oldName + '"') + ', so a mention in ' + (f.labels.length === 1 ? 'it' : 'them') +
         ' is neither listed nor replaced. Tick Case-sensitive to search ' +
         (f.labels.length === 1 ? 'it' : 'them') + ' as written, or check by hand.';
       if (!route) { line.title = tip; continue; }
-      // Linked, with the entity's hover card, so the one to check is recognised and opens
+      // Linked, with the entity's hover card, so the one to check is recognized and opens
       // in one click. The explanation is on the text either side rather than the line: an
       // ancestor's title would show under the card.
       var link = el('a', 'enm-ent', who);
@@ -1119,18 +1266,43 @@
   // the name it would become is.
   Run.prototype.lockedHit = function (h) {
     if (h.kind !== 'cfname' && h.kind !== 'cfvalue') return false;   // descriptions: `scanDescriptions`
+    // The Annotations field is locked by default against an edit by hand; this one is ticked and applied in the dialog.
+    if (h.kind === 'cfvalue' && h.slot === this.origin.notesField) return false;
     if (this.fieldLocked(h.slot)) return true;
-    return h.kind === 'cfname' && this.fieldLocked(replaceAt(h.slot,
-      occurrences(h.slot, this.oldName, this.matchCase), this.oldName.length, this.newName));
+    var self = this;
+    return h.kind === 'cfname' && this.fieldLocked(replaceMarks(h.slot, findNames(h.slot, this.origin.ix).map(function (m) {
+      return { pos: m.pos, len: m.len, to: self.batch ? self.renames[m.r].to : self.newName };
+    })));
+  };
+
+  // On a batch, Refuse Above This Many Matches (`c1StopAbove`) is per old name: one mentioned more often has its lines dropped and said (`summarise`), the
+  // rest still listed - a total would refuse a batch of names each mentioned a few times.
+  Run.prototype.keepHit = function (h) {
+    if (this.batch && (this.perName[h.r] = (this.perName[h.r] || 0) + 1) > this.stopAbove) { this.over[h.r] = true; return; }
+    this.hits.push(h);
   };
 
   Run.prototype.begin = function () {
     var self = this;
     this.setState('scanning');
-    this.msg('INFO', 'Looking for "' + this.oldName + '" in every text field of every ' +
-      'entity, after ' + this.spec.label + ' ' + this.id + ' was renamed to "' +
+    this.origin.ix = nameIndex(this.renames.map(function (r) { return r.from; }), this.matchCase);
+    var ix = this.origin.ix, tos = {};
+    ix.ambiguous = {};
+    if (this.batch) {
+      this.renames.forEach(function (r, i) { var k = ix.folded[i]; (tos[k] = tos[k] || {})[r.to] = true; });
+      ix.folded.forEach(function (k, i) { if (Object.keys(tos[k] || {}).length > 1) ix.ambiguous[i] = true; });
+    }
+    this.perName = {};
+    this.over = {};
+    if (this.batch) {
+      this.msg('INFO', 'Looking for the old names of ' + plural(this.renames.length, this.spec.label.toLowerCase()) +
+        (pendingOwner(this) ? ' renamed by ' + pendingOwner(this) : ' renamed') + ' in every text field of every entity, in one scan.');
+    } else this.msg('INFO', 'Looking for "' + this.oldName + '" in every text field of every ' +
+      'entity, after ' + this.spec.label + ' [' + this.id + '] was renamed to "' +
       this.newName + '".');
-    if (this.matchCase) {
+    if (this.matchCase && this.batch) {
+      this.msg('INFO', 'Case-sensitive: only the old names written exactly so are looked for.');
+    } else if (this.matchCase) {
       this.msg('INFO', 'Case-sensitive: only "' + this.oldName + '" written exactly so is ' +
         'looked for.');
     }
@@ -1147,15 +1319,21 @@
       function () { return null; })]).then(function (both) {
       self.locks = both[0];
       self.origin.isOwned = C.ownedFields(both[1]);   // `scanEntity` is handed `origin`
+      self.origin.notesField = (C.fieldNames(both[1]) || {}).notes || '';   // unread settings: left alone as any owned field
       self.origin.ownedSeen = {};
       return describeFields();
     }).then(function (shapes) {
       return self.scan(shapes);
     }).then(function () {
+      return self.nameUntitled();
+    }).then(function () {
       return self.scanDescriptions();
     }).then(function () {
       if (self.closed) return;
+      var over = self.over;
+      self.hits = self.hits.filter(function (h) { return !over[h.r]; });
       self.noteFolds();
+      self.noteLeftOut();
       var owners = Object.keys(self.origin.ownedSeen || {}).sort();
       if (owners.length) {
         self.msg('INFO', 'Left alone: ' + plural(owners.length, 'custom field') + ' another ᝯㄝₓ plugin keeps - ' +
@@ -1167,7 +1345,8 @@
       self.summarise();
       // A rescan finding nothing is an answer in a dialog already open, not one to hide.
       if (self.handed() && !self.hits.length && !self.rescanned) {
-        trace(self.spec.label + ' ' + self.id + ': nothing mentions "' + self.oldName +
+        trace(self.batch ? 'Nothing mentions ' + self.oldWords() + ' of the ' + self.spec.plural.toLowerCase() + ' handed over, so they open no dialog.'
+          : self.spec.label + ' [' + self.id + ']: nothing mentions "' + self.oldName +
           '", so the handed-over rename opens no dialog.');
         self.close();
         return;
@@ -1175,6 +1354,8 @@
       self.show(self.backdrop, true);
     }, function (e) {
       if (self.closed) return;
+      var over = self.over;
+      self.hits = self.hits.filter(function (h) { return !over[h.r]; });
       self.msg('ERROR', 'The scan failed: ' + (e && e.message ? e.message : String(e)));
       self.setState('listing');
       self.buildFilters();
@@ -1184,9 +1365,14 @@
     });
   };
 
-  // One type at a time, one page at a time. The whole point of paging here rather than
-  // `per_page: -1` is that the progress line and the stop threshold both need somewhere
-  // to stand.
+  // The seven types side by side, each one page at a time. The whole point of paging here
+  // rather than `per_page: -1` is that the progress line and the stop threshold both need
+  // somewhere to stand. Side by side because the server, not the browser, is what each page
+  // waits on: the scan then takes about as long as its largest type. The hits are put back
+  // in type order at the end, so the list reads the same whichever type answered first.
+  // A file or folder name - what an untitled scene, image or gallery is shown by - is not
+  // read here: it costs half of a scene page, and only the few entities listed untitled
+  // need it (`nameUntitled`).
   Run.prototype.scan = function (shapes) {
     var self = this;
     var types = TYPE_ORDER.filter(function (k) {
@@ -1194,27 +1380,34 @@
     });
     this.types = types.slice();
 
-    function nextType(i) {
-      if (i >= types.length || self.stopped || self.closed) return Promise.resolve();
-      var spec = ENTITIES[types[i]];
-      var fields = shapes[types[i]] || [];
+    // One type failing stops the others at their next page, and the scan ends only once every one has: the
+    // list is never drawn with a read still adding to it.
+    var inFlight = [], failure = null;
+    function oneType(typeKey) {
+      var spec = ENTITIES[typeKey];
+      var fields = shapes[typeKey] || [];
       if (!fields.length) {
         self.msg('WARN', 'This Stash has none of the text fields this plugin looks for on ' +
           spec.plural + '; that type is skipped.');
         // Out of the breakdown too, or it would carry a zero that never moves and read as
         // a type still to come.
-        var at = self.types.indexOf(types[i]);
+        var at = self.types.indexOf(typeKey);
         if (at !== -1) self.types.splice(at, 1);
-        return nextType(i + 1);
+        return Promise.resolve();
       }
-      var query = pageQuery(spec, fields);
-      self.loadingWhat = spec.plural;
+      var query = pageQuery({ find: spec.find, list: spec.list }, fields);
+      inFlight.push(spec.plural);
+      self.loadingWhat = inFlight.join(', ');
+      function done() {
+        inFlight.splice(inFlight.indexOf(spec.plural), 1);
+        self.loadingWhat = inFlight.join(', ');
+      }
 
       function page(p) {
-        if (self.stopped || self.closed) return Promise.resolve();
+        if (self.stopped || self.closed || failure) return Promise.resolve();
         return gqlRequest(query, { f: { page: p, per_page: READ_PAGE, sort: 'id', direction: 'ASC' } })
           .then(function (data) {
-            if (self.closed) return;
+            if (self.closed || self.stopped || failure) return;
             var block = data[spec.find] || {};
             var rows = block[spec.list] || [];
             self.scannedPer[spec.key] = (self.scannedPer[spec.key] || 0) + rows.length;
@@ -1222,7 +1415,8 @@
             rows.forEach(function (ent) {
               self.scanned++;
               if (isPluginStore(ent)) { self.skipped++; return; }
-              var found = scanEntity(spec, fields, ent, self.oldName, self.origin, self.matchCase);
+              var found = scanEntity(spec, fields, ent, self.origin.ix, self.origin, self.matchCase);
+              Object.keys(found.leftOut).forEach(function (k) { self.leftOut[k] = (self.leftOut[k] || 0) + found.leftOut[k]; });
               if (found.refused.length) {
                 self.folds.push({ typeKey: spec.key, entId: String(ent.id),
                   entName: displayName(ent) || '', labels: found.refused });
@@ -1230,11 +1424,11 @@
               for (var h = 0; h < found.length; h++) {
                 if (found[h].kind === 'cfname' || found[h].kind === 'cfvalue') self.cfSeen++;
                 if (self.lockedHit(found[h])) { self.lockedOut++; continue; }
-                self.hits.push(found[h]);
+                self.keepHit(found[h]);
               }
             });
             self.progress(self.progressText());
-            if (self.hits.length > self.stopAbove) {
+            if (!self.batch && self.hits.length > self.stopAbove) {
               self.stopped = true;
               return;
             }
@@ -1243,10 +1437,52 @@
           });
       }
 
-      return page(1).then(function () { return nextType(i + 1); });
+      return page(1).then(done, function (e) { done(); throw e; });
     }
 
-    return nextType(0);
+    return Promise.all(types.map(function (k) {
+      return oneType(k).then(null, function (e) { if (!failure) failure = e; });
+    })).then(function () {
+      // Stable sorts: within a type the pages came in id order, and stay so.
+      var rank = {};
+      TYPE_ORDER.forEach(function (k, i) { rank[k] = i; });
+      var byType = function (a, b) { return rank[a.typeKey] - rank[b.typeKey]; };
+      self.hits.sort(byType);
+      self.folds.sort(byType);
+      // Failed: what was found is still listed in type order, named, before the failure is said.
+      if (failure) return self.nameUntitled().then(function () { throw failure; });
+    });
+  };
+
+  // The file or folder name of each scene, image and gallery listed with no title, which
+  // the scan left out (`scan`): one query of aliased reads per 200. A read that fails
+  // leaves the line "Untitled Scene [12]", as an entity with no file would be - nothing else
+  // depends on the name.
+  var NAME_BATCH = 200;
+  Run.prototype.nameUntitled = function () {
+    var self = this;
+    var want = {}, order = [];
+    this.hits.concat(this.folds).forEach(function (h) {
+      var spec = ENTITIES[h.typeKey];
+      if (h.entName || !spec || !spec.extra) return;
+      var key = h.typeKey + '/' + h.entId;
+      if (!want[key]) { want[key] = []; order.push(key); }
+      want[key].push(h);
+    });
+    function batch(i) {
+      if (i >= order.length || self.closed) return Promise.resolve();
+      var parts = order.slice(i, i + NAME_BATCH).map(function (key, j) {
+        var spec = ENTITIES[want[key][0].typeKey];
+        return 'e' + j + ': ' + spec.one + '(id: ' + JSON.stringify(want[key][0].entId) + ') { id ' + spec.extra + ' }';
+      });
+      return gqlRequest('query ENM_Names { ' + parts.join(' ') + ' }', null).then(function (data) {
+        order.slice(i, i + NAME_BATCH).forEach(function (key, j) {
+          var name = data['e' + j] ? displayName(data['e' + j]) || '' : '';
+          want[key].forEach(function (h) { h.entName = name; });
+        });
+      }, function () { return null; }).then(function () { return batch(i + NAME_BATCH); });
+    }
+    return batch(0);
   };
 
   // The custom field descriptions, which are not in the library at all - they are one
@@ -1269,20 +1505,20 @@
       names.forEach(function (name) {
         var text = map[name];
         if (typeof text !== 'string' || !text) return;
-        var found = occurrences(text, self.oldName, self.matchCase);
+        var found = findNames(text, self.origin.ix);
         if (found.refused) {
           self.folds.push({ typeKey: DESC_KEY, entId: name, entName: name, labels: [DESC_LABEL] });
         }
         // A locked field's description is locked with it; its owner refuses the write
         // anyway, so the mention is not offered.
         if (found.length && self.fieldLocked(name)) { self.lockedOut += found.length; return; }
-        found.forEach(function (pos, i) {
-          self.hits.push(caseCheck({
+        found.forEach(function (m, i) {
+          self.keepHit(caseCheck({
             typeKey: DESC_KEY, entId: name, entName: name,
             label: DESC_LABEL, field: 'description', kind: 'cfbedesc', slot: name,
-            pos: pos, seq: i + 1, total: found.length, src: text,
-            ctx: context(text, pos, self.oldName.length),
-          }, self.oldName, text));
+            pos: m.pos, len: m.len, r: m.r, seq: i + 1, total: found.length, src: text,
+            ctx: context(text, m.pos, m.len),
+          }, self.fromOf(m.r), text, self.origin.ix));
         });
       });
       if (names.length) {
@@ -1330,7 +1566,7 @@
         ? 'Left out: ' + plural(this.lockedOut, 'custom-field mention') + '. ' + CFBE_NAME +
           ' could not say which custom fields are locked, so no custom field is changed here.'
         : 'Left out: ' + plural(this.lockedOut, 'custom-field mention') + ' in a field ' +
-          CFBE_NAME + '\u2019s Locked Custom Fields setting locks - its name and value cannot change.');
+          CFBE_NAME + '\'s Locked Custom Fields setting locks - its name and value cannot change.');
     } else if (this.cfSeen && this.locks === null) {
       this.msg('INFO', CFBE_NAME + ' is not installed, or too old to publish its Locked ' +
         'Custom Fields list, so no custom field is locked for this rename.');
@@ -1352,6 +1588,13 @@
           CFBE_NAME + ' itself, which is the only way to change one without touching ' +
           'the JSON around it.');
     }
+    var over = Object.keys(this.over || {}), self = this;
+    if (over.length) {
+      this.msg('WARN', 'Left out: ' + plural(over.length, 'old name') + ' mentioned more than the limit of ' + this.stopAbove +
+        ' set in this plugin\'s settings - ' + over.slice(0, 10).map(function (r) { return '"' + self.fromOf(r) + '" (' + self.perName[r] + ')'; }).join(', ') +
+        (over.length > 10 ? ' and ' + (over.length - 10) + ' more' : '') + '. A name that common is very unlikely to be one to ' +
+        'replace wholesale; raise the limit in the settings and Rescan if you disagree.');
+    }
     if (this.stopped) {
       this.msg('ERROR', 'Too many matches: the scan stopped after ' +
         plural(this.hits.length, 'occurrence') + ', over the limit of ' + this.stopAbove +
@@ -1361,14 +1604,24 @@
       return;
     }
     if (!this.hits.length) {
-      this.msg('INFO', 'Nothing else in your library mentions "' + this.oldName +
-        '". The rename is complete on its own.');
+      this.msg('INFO', 'Nothing else in your library mentions ' + this.oldWords() +
+        '. The ' + (this.batch ? 'renames are' : 'rename is') + ' complete on ' + (this.batch ? 'their' : 'its') + ' own.');
       return;
+    }
+    var ambiguous = this.hits.filter(function (h) { return h.ambiguous; }).length;
+    if (ambiguous) {
+      this.msg('INFO', plural(ambiguous, 'occurrence') + ' of an old name renamed two ways in this batch ' + (ambiguous === 1 ? 'is' : 'are') +
+        ' marked ambiguous and left unticked: the text cannot say which one it means. Tick one to replace it with the new name shown.');
+    }
+    var disambig = this.hits.filter(function (h) { return h.disambig; }).length;
+    if (disambig) {
+      this.msg('INFO', plural(disambig, 'occurrence') + ' in a performer\'s disambiguation ' + (disambig === 1 ? 'is' : 'are') +
+        ' left unticked: one there more often describes than names. Tick one to replace it too.');
     }
     var differ = this.hits.filter(function (h) { return h.caseDiffers; }).length;
     if (differ) {
-      this.msg('INFO', plural(differ, 'occurrence') + ' written in another case than "' +
-        this.oldName + '" ' + (differ === 1 ? 'is' : 'are') + ' marked case differs and ' +
+      this.msg('INFO', plural(differ, 'occurrence') + ' written in another case than ' +
+        (this.batch ? 'its old name' : '"' + this.oldName + '"') + ' ' + (differ === 1 ? 'is' : 'are') + ' marked case differs and ' +
         'left unticked. Tick one to replace it too.');
     }
     if (this.hits.length > this.warnAbove) {
@@ -1399,7 +1652,7 @@
   // with nothing in it is a control that cannot change anything, and a row of them is
   // a row nobody reads.
   //
-  // A filter decides what is *shown* and what Proceed *covers*. It never touches a
+  // A filter decides what is *shown* and what Apply N Changes *covers*. It never touches a
   // tick, so turning a category off and on again brings back exactly the selection that
   // was there - which is the whole reason it is not simply a bulk tick.
   Run.prototype.buildFilters = function () {
@@ -1467,14 +1720,14 @@
       }
     });
     var busy = this.state !== 'listing';
-    // The toggles go with the two bulk buttons. A filter decides what Proceed covers, and
+    // The toggles go with the two bulk buttons. A filter decides what Apply N Changes covers, and
     // `plan()` is taken before the write starts - so a toggle pressed mid-write changes
     // the listing and the counters under a write that is not doing any such thing. A
     // control that looks like it steers the run and does not is worse than one that is
     // plainly unavailable.
     toggles.forEach(function (b) {
       b.disabled = busy;
-      b.title = busy ? 'Not while this dialog is working - what Proceed covers was ' +
+      b.title = busy ? '# Not while this dialog is working\nWhat **Apply N Changes** covers was ' +
         'decided when it started. This comes back when it finishes.' : '';
     });
     var allOn = toggles.every(function (b) { return b._bag[b._key]; });
@@ -1542,20 +1795,25 @@
     this.syncFooter();
   };
 
-  // `Scene 12 "Title"`, or `Custom field "colour"` for a thing with no id to show. Every
+  // `Scene "Title" [12]`, or `Custom field "color"` for a thing with no id to show. Every
   // line that names what was written goes through here rather than building it twice.
   Run.prototype.entityLabel = function (typeKey, entId, entName) {
     var spec = ENTITIES[typeKey];
     if (spec.noId) return spec.label + ' "' + entName + '"';
-    return spec.label + ' ' + entId + ' "' + (entName || '(untitled)') + '"';
+    // Its reads carry no file, so one with no title is "Untitled Scene [12]" (Core's `entityText`; (the user, 2026-11-20: "Every plugin, through Core")): its link's
+    // card names the file (the user, 2026-11-16).
+    return (entName && typeKey === 'tags' ? spec.label + ' ' + tagQuoted(entName, entId) : C.entityText(spec.label, entName, '')) + ' [' + entId + ']';
   };
 
+  // A write's flash is for the rows in view as it ends: one on another page or filtered out would ring long after, when nothing changes.
+  Run.prototype.settledDrawn = function () { this.hits.forEach(function (h) { h.settled = false; }); };
   Run.prototype.hitRow = function (h) {
     var self = this;
     // A div with a click of its own rather than a `<label>`: the row holds a link to the
     // entity, and a label activates its control from a click anywhere inside it - so
     // opening the entity would silently untick the line on the way out.
     var row = el('div', 'enm-hitrow' + (h.done ? ' enm-hitrow-off' : ''));
+    if (h.settled) { h.settled = false; C.updated(row); }
     var box = el('input');
     box.type = 'checkbox';
     box.checked = h.checked !== false;
@@ -1571,21 +1829,18 @@
       self.syncFooter();
     }
     box.addEventListener('change', function () { set(!!box.checked); });
-    row.addEventListener('click', function (ev) {
-      var t = ev && ev.target;
-      if (t === box || (t && t.tagName === 'A')) return;
-      set(!box.checked);
-    });
+    // On the words only, a Shift-click there a range (Core's `tickLine`).
+    C.tickLine(row, box, function () { set(!box.checked); });
     row.appendChild(box);
 
     var route = ENTITIES[h.typeKey].route;
     if (route) {
-      var link = el('a', 'enm-ent', (h.entName || '(untitled)') + ' (' + h.entId + ')');
+      var link = el('a', 'enm-ent', (h.entName || C.entityText(ENTITIES[h.typeKey].label, '', '')) + idTag(h.entId, h.entName));
       link.href = route + h.entId;
       link.target = linkTarget();
       link.rel = 'noopener noreferrer';
       // Hovering the name says which entity this is - a rename is read a row at a time,
-      // and a title is not enough to recognise a scene by. The span branch below gets
+      // and a title is not enough to recognize a scene by. The span branch below gets
       // none: a description has no entity of its own to ask about.
       entityTip(link, h.typeKey, h.entId);
       row.appendChild(link);
@@ -1601,16 +1856,29 @@
       (h.kind === 'cfname' || h.kind === 'cfvalue' ? ' [' + h.slot + ']' : '')));
     if (h.caseDiffers) {
       var diff = el('span', 'enm-casediff', 'case differs');
-      diff.title = 'Written "' + h.ctx.hit + '" here, where the old name is "' + this.oldName +
-        '". Left unticked, since it may be other words; tick it to replace it too.';
+      diff.title = '# Written "' + C.tipEsc(h.ctx.hit) + '" here, where the old name is "' + C.tipEsc(this.fromOf(h.r)) +
+        '"\nLeft unticked, since it may be other words; tick it to replace it too.';
       row.appendChild(diff);
+    }
+    if (h.ambiguous) {
+      var amb = el('span', 'enm-casediff', 'ambiguous');
+      amb.title = '# "' + C.tipEsc(this.fromOf(h.r)) + '" is renamed two ways in this batch, and this mention cannot say which\nLeft unticked; ' +
+        'tick it to replace it with "' + C.tipEsc(this.toOf(h.r)) + '".';
+      row.appendChild(amb);
+    }
+    if (h.disambig) {
+      var dis = el('span', 'enm-casediff', 'disambiguation');
+      dis.title = '# In a performer\'s disambiguation, which more often describes than names\nLeft unticked; tick it to replace it too.';
+      row.appendChild(dis);
     }
 
     var ctx = el('span', 'enm-ctx');
     ctx.appendChild(el('span', null, h.ctx.pre));
     ctx.appendChild(el('span', 'enm-mark', h.ctx.hit));
     ctx.appendChild(el('span', null, h.ctx.post));
+    if (h.ctx.whole != null) ctx.setAttribute('data-gttx-whole', h.ctx.whole);   // a copy takes the field whole (Core's `copyWhole`)
     row.appendChild(ctx);
+    if (this.batch) row.appendChild(el('span', 'enm-to', '\u2192 ' + this.toOf(h.r)));
     return row;
   };
 
@@ -1624,7 +1892,7 @@
         (h.total > 1 ? ' (' + h.seq + ')' : '') +
         (h.kind === 'cfname' || h.kind === 'cfvalue' ? ' [' + h.slot + ']' : '') +
         (h.caseDiffers ? ' (case differs)' : '') + ': ' +
-        h.ctx.pre + h.ctx.hit + h.ctx.post);
+        h.ctx.pre + h.ctx.hit + h.ctx.post + (self.batch ? ' \u2192 ' + self.toOf(h.r) : ''));
     });
     lines.push('');
     if (this.logDropped) lines.push(droppedLine(this.logDropped));
@@ -1643,7 +1911,7 @@
   // ── Writing ───────────────────────────────────────────────────────────────
 
   Run.prototype.go = function () {
-    if (this.changes.length) { this.undo(); return; }
+    if (this.changes.length) return;   // written: Undo has its own button
     this.apply();
   };
 
@@ -1657,9 +1925,9 @@
   // One update per entity, carrying every field that entity has a ticked hit in - so an
   // entity with three changed fields is one write, and the previous values of exactly
   // those three fields are what Undo puts back.
+  // A slot's `positions` are marks, `{ pos, len, from, to }` each: on a batch, each its own rename's.
   Run.prototype.plan = function () {
-    var to = trim(this.newInput.value);
-    var len = this.oldName.length;
+    var self = this, to = this.batch ? '' : trim(this.newInput.value);
     var byEntity = {};
     this.enabledHits().forEach(function (h) {
       if (h.done) return;
@@ -1669,10 +1937,14 @@
       });
       var f = e.fields[planField(h)] || (e.fields[planField(h)] = { kind: h.kind, slots: {} });
       var slot = h.slot == null ? '' : String(h.slot);
-      (f.slots[slot] || (f.slots[slot] = { positions: [], src: h.src })).positions.push(h.pos);
+      var into = self.batch ? self.renames[h.r].to : to;
+      // Inside a note's quotes a quote is written twice (Core's `noteQ`).
+      if (h.kind === 'cfvalue' && h.slot === self.origin.notesField) into = String(into).replace(/\s+/g, ' ').replace(/"/g, '""');
+      (f.slots[slot] || (f.slots[slot] = { positions: [], src: h.src })).positions.push({ pos: h.pos, len: h.len,
+        from: self.fromOf(h.r), to: into });
       e.hits.push(h);
     });
-    return { to: to, len: len, entities: Object.keys(byEntity).map(function (k) { return byEntity[k]; }) };
+    return { to: to, entities: Object.keys(byEntity).map(function (k) { return byEntity[k]; }) };
   };
 
   Run.prototype.apply = function () {
@@ -1685,7 +1957,7 @@
         other.label + '). Running both at once means each may undo part of the other.');
     }
     this.setState('writing');
-    this.msg('INFO', 'Replacing "' + this.oldName + '" with "' + p.to + '" in ' +
+    this.msg('INFO', (this.batch ? 'Replacing the old names with the new' : 'Replacing "' + this.oldName + '" with "' + p.to + '"') + ' in ' +
       plural(this.enabledHits().length, 'place') + ' across ' +
       plural(p.entities.length, 'entity', 'entities') + '.');
     // On the run, renewed before every batch (`writeAll`): a lease lapses after five minutes, and a
@@ -1700,6 +1972,7 @@
         lease.release();
         self.setState('listing');
         self.renderHits();
+        self.settledDrawn();
         self.msg('INFO', 'Done: ' + plural(self.written, 'occurrence') + ' replaced' +
           (self.failed ? ', ' + plural(self.failed, 'entity', 'entities') + ' failed' : '') +
           '. Undo puts them back while this dialog stays open.');
@@ -1707,6 +1980,7 @@
         lease.release();
         self.setState('listing');
         self.renderHits();
+        self.settledDrawn();
         self.msg('ERROR', 'The replacement stopped: ' + (e && e.message ? e.message : String(e)));
       });
   };
@@ -1742,7 +2016,7 @@
   };
 
   // Re-reads the entity before writing it, rather than editing the copy the scan
-  // returned. The scan may be minutes old by the time Proceed is pressed, and a field
+  // returned. The scan may be minutes old by the time Apply N Changes is pressed, and a field
   // somebody else has changed in the meantime is one this plugin must not overwrite
   // with a stale string - the occurrence positions are checked against what is there
   // now, and a field that no longer matches is skipped and said out loud.
@@ -1754,7 +2028,8 @@
     return gqlRequest('query ENM_One($id: ID!) { ' + spec.one + '(id: $id) { id ' +
       fields.join(' ') + ' } }', { id: ent.entId }).then(function (data) {
       var live = data[spec.one];
-      if (!live) throw new Error(spec.label + ' ' + ent.entId + ' no longer exists.');
+      if (!live) throw new Error('it no longer exists.');
+      var who = self.entityLabel(ent.typeKey, ent.entId, ent.entName);
       var input = { id: ent.entId };
       var before = { id: ent.entId };
       var partial = {}, remove = [], oldPartial = {}, oldRemove = [], keys = {};
@@ -1768,13 +2043,13 @@
         if (f.kind === 'string') {
           var cur = live[name];
           var pos = f.slots[''].positions;
-          if (typeof cur !== 'string' || !self.stillThere(cur, pos, p.len, f.slots[''].src)) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': ' + name + ' has changed ' +
+          if (typeof cur !== 'string' || !self.stillThere(cur, pos, f.slots[''].src)) {
+            self.msg('WARN', who + ': ' + name + ' has changed ' +
               'since the scan and is left alone.');
             return;
           }
           before[name] = cur;
-          input[name] = replaceAt(cur, pos, p.len, p.to);
+          input[name] = replaceMarks(cur, pos);
           touched += pos.length;
           wrote(name, '');
           return;
@@ -1785,14 +2060,14 @@
           Object.keys(f.slots).forEach(function (idx) {
             var i = parseInt(idx, 10);
             var s = arr[i];
-            if (typeof s !== 'string' || !self.stillThere(s, f.slots[idx].positions, p.len, f.slots[idx].src)) {
+            if (typeof s !== 'string' || !self.stillThere(s, f.slots[idx].positions, f.slots[idx].src)) {
               ok = false;
               return;
             }
-            arr[i] = replaceAt(s, f.slots[idx].positions, p.len, p.to);
+            arr[i] = replaceMarks(s, f.slots[idx].positions);
           });
           if (!ok) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': ' + name + ' has changed ' +
+            self.msg('WARN', who + ': ' + name + ' has changed ' +
               'since the scan and is left alone.');
             return;
           }
@@ -1811,7 +2086,7 @@
       // key both renamed and edited moves with its new value.
       var cf = live.custom_fields || {}, vals = {};
       var cfStale = function (key) {
-        self.msg('WARN', spec.label + ' ' + ent.entId + ': custom field "' + key + '" has changed ' +
+        self.msg('WARN', who + ': custom field "' + key + '" has changed ' +
           'since the scan and is left alone.');
       };
       var vf = cfKinds.cfvalue && ent.fields[cfKinds.cfvalue];
@@ -1819,13 +2094,13 @@
         Object.keys(vf.slots).forEach(function (key) {
           var positions = vf.slots[key].positions;
           var val = cf[key];
-          if (self.fieldLocked(key)) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': custom field "' + key +
+          if (self.fieldLocked(key) && key !== self.origin.notesField) {
+            self.msg('WARN', who + ': custom field "' + key +
               '" is locked. Its value is left alone.');
             return;
           }
-          if (typeof val !== 'string' || !self.stillThere(val, positions, p.len, vf.slots[key].src)) { cfStale(key); return; }
-          vals[key] = replaceAt(val, positions, p.len, p.to);
+          if (typeof val !== 'string' || !self.stillThere(val, positions, vf.slots[key].src)) { cfStale(key); return; }
+          vals[key] = replaceMarks(val, positions);
           oldPartial[key] = val;
           touched += positions.length;
           wrote(cfKinds.cfvalue, key);
@@ -1835,23 +2110,23 @@
       if (nf) {
         Object.keys(nf.slots).forEach(function (key) {
           var positions = nf.slots[key].positions;
-          if (!hasOwn(cf, key) || !self.stillThere(key, positions, p.len)) { cfStale(key); return; }
-          var moved = replaceAt(key, positions, p.len, p.to);
+          if (!hasOwn(cf, key) || !self.stillThere(key, positions)) { cfStale(key); return; }
+          var moved = replaceMarks(key, positions);
           if (moved === key) return;
           if (self.fieldLocked(key) || self.fieldLocked(moved)) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': custom field "' + key +
+            self.msg('WARN', who + ': custom field "' + key +
               '" is locked, or would become the locked "' + moved + '". Left alone.');
             return;
           }
           if (hasOwn(cf, moved)) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': custom field "' + key +
+            self.msg('WARN', who + ': custom field "' + key +
               '" would become "' + moved + '", which it already has. Left alone.');
             return;
           }
           // Two keys renamed to one in this write - "Foo_x" and "foo_x" to "Bar_x" when the
           // case is ignored: the second would overwrite the first's value.
           if (hasOwn(partial, moved)) {
-            self.msg('WARN', spec.label + ' ' + ent.entId + ': custom field "' + key +
+            self.msg('WARN', who + ': custom field "' + key +
               '" would become "' + moved + '", which another field is renamed to in the same ' +
               'write. Left alone.');
             return;
@@ -1898,13 +2173,13 @@
       var slot = ent.fields.description && ent.fields.description.slots[name];
       var positions = (slot && slot.positions) || [];
       var cur = live[name];
-      if (typeof cur !== 'string' || !self.stillThere(cur, positions, p.len, slot && slot.src)) {
+      if (typeof cur !== 'string' || !self.stillThere(cur, positions, slot && slot.src)) {
         self.msg('WARN', 'The description of custom field "' + name + '" has changed ' +
           'since the scan and is left alone.');
         return null;
       }
       var after = {}, before = {};
-      after[name] = replaceAt(cur, positions, p.len, p.to);
+      after[name] = replaceMarks(cur, positions);
       before[name] = cur;
       // One field per job, so a description that has moved on takes only itself out.
       return {
@@ -1927,9 +2202,8 @@
   // as it is now. Any change to the text counts, not only one that moves an occurrence: a
   // name fixed by hand ("Jane Doe Jr" from "Jane Doe") keeps its positions, and replacing
   // into it again would write "Jane Doe Jr Jr".
-  Run.prototype.stillThere = function (text, positions, len, src) {
+  Run.prototype.stillThere = function (text, positions, src) {
     if (src !== undefined && String(text) !== src) return false;
-    var needle = this.matchCase ? this.oldName : fold(this.oldName);
     var raw = String(text);
     var s = this.matchCase ? raw : fold(raw);
     // The same refusal as `occurrences`, restated because this is the gate the *write*
@@ -1938,7 +2212,8 @@
     // changed underneath us - which is exactly what it is.
     if (s.length !== raw.length) return false;
     for (var i = 0; i < positions.length; i++) {
-      if (s.substr(positions[i], len) !== needle) return false;
+      var m = positions[i];
+      if (s.substr(m.pos, m.len) !== (this.matchCase ? m.from : fold(m.from))) return false;
     }
     return true;
   };
@@ -1954,7 +2229,7 @@
   // the input sent and the one that puts it back. A job with a writer of its own - the
   // custom field descriptions, which live in another plugin's store - is not an entity
   // write, and is left to that store. Library-wide for the replacement and its Undo; a
-  // cancelled rename is one entity, whose image entry is kept.
+  // canceled rename is one entity, whose image entry is kept.
   function journalPass(label, one) {
     return coop().journal.pass({ plugin: PLUGIN_SHORT_NAME, label: label, libraryWide: !one });
   }
@@ -1970,7 +2245,8 @@
     var self = this;
     var list = p.entities;
     // What was written in, which is the Replace-with box - not the entity's new name when the box was edited.
-    var pass = journalPass('Name replaced: "' + (self.oldName || '') + '" to "' + (p.to != null ? p.to : self.newName || '') + '"');
+    var pass = journalPass(self.batch ? 'Names replaced: ' + plural(self.renames.length, 'rename') + (pendingOwner(self) ? ' by ' + pendingOwner(self) : '')
+      : 'Name replaced: "' + (self.oldName || '') + '" to "' + (p.to != null ? p.to : self.newName || '') + '"');
 
     function batch(i) {
       if (i >= list.length) {
@@ -1991,7 +2267,7 @@
             self.changes.push({ spec: job.spec, input: job.before, write: job.write,
               label: what, run: !job.write ? pass.id : null, hits: job.hits });
             journalJob(pass, job, ent.entName, job.input, job.before);
-            job.hits.forEach(function (h) { h.done = true; });
+            job.hits.forEach(function (h) { h.done = true; h.settled = true; });
             self.msg('INFO', what + ': ' + plural(job.count, 'occurrence') + ' replaced.');
             return null;
           });
@@ -2012,7 +2288,7 @@
   // Replays the recorded previous values, newest first, so an entity written twice ends
   // up holding what it had before the first write. A step that fails stays: its change
   // is still in the library, so Undo stays the button to retry it, rather than a fresh
-  // Proceed that would replace into text already replaced.
+  // Apply N Changes that would replace into text already replaced.
   Run.prototype.undo = function () {
     var self = this;
     var jobs = this.changes.slice().reverse();
@@ -2047,12 +2323,13 @@
     step(0).then(function () {
       lease.release();
       jobs.forEach(function (j) {
-        if (left.indexOf(j) === -1) (j.hits || []).forEach(function (h) { h.done = false; });
+        if (left.indexOf(j) === -1) (j.hits || []).forEach(function (h) { h.done = false; h.settled = true; });
       });
       self.changes = left.reverse();
       if (!left.length) self.written = 0;
       self.setState('listing');
       self.renderHits();
+      self.settledDrawn();
       self.msg(failed ? 'WARN' : 'INFO', 'Undone: ' + plural(undone, 'entity', 'entities') + ' put back' +
         (failed ? ', ' + plural(failed, 'failure') + ' still holding the replacement - Undo again to retry' : '') + '.');
     });
@@ -2138,18 +2415,6 @@
     return b && !b.disabled && !hasClass(b, 'enm-hidden') && !hasClass(run.backdrop, 'enm-hidden') ? b : null;
   }
 
-  // ── Closing throws away a listing that cannot be got back ─────────────────
-  //
-  // The scan runs off a rename that has already happened, so once this dialog is gone
-  // there is no way to ask for the same listing again - the old name is only known
-  // because the plugin saw it go. A stray Escape over a hundred found occurrences is
-  // therefore unrecoverable, which is what earns a confirm on a button that is
-  // otherwise the harmless one.
-  //
-  // The first press arms and counts down rather than closing; a second press while it
-  // is armed closes. Nothing to dismiss and nothing to undo if the user simply walks
-  // away - the countdown disarms itself. Only when something was found: an empty
-  // listing is nothing to lose.
   // The same scan from the start: every count, filter, tick and message goes, and the
   // renamed entity's save is read as it was, so its own edits still are not listed.
   Run.prototype.rescan = function () {
@@ -2168,6 +2433,7 @@
     this.stopped = false;
     this.descriptionsRead = null;
     this.folds = [];
+    this.leftOut = {};
     this.noteEl.textContent = '';
     while (this.logEl.firstChild) this.logEl.removeChild(this.logEl.firstChild);
     this.drawn = 0;
@@ -2176,21 +2442,36 @@
     this.logDropped = 0;
     this.rescanned = true;
     this.caseBox.checked = this.matchCase;
-    this.begin();
+    // The two Offer to Update switches read again: the log's "turn them on and Rescan" is meant.
+    var self = this;
+    loadSettings(true).then(function (st) { self.settings = st; self.origin.leaveOut = leaveOutOf(st); }, function () {})
+      .then(function () { if (!self.closed) self.begin(); });
   };
 
+  // ── Closing throws away a listing that cannot be got back ─────────────────
+  //
+  // The scan runs off a rename that has already happened, so once this dialog is gone
+  // there is no way to ask for the same listing again - the old name is only known
+  // because the plugin saw it go. A stray Escape over a hundred found occurrences is
+  // therefore unrecoverable, which is what earns a confirm on a button that is
+  // otherwise the harmless one.
+  //
+  // The first press arms and counts down rather than closing; a second press while it
+  // is armed closes. Nothing to dismiss and nothing to undo if the user simply walks
+  // away - the countdown disarms itself. Only when something was found: an empty
+  // listing is nothing to lose.
   Run.prototype.requestClose = function () {
     // Nothing found is nothing to lose, and neither is a listing that has been *acted
-    // on*: after Proceed the replacements are in the library and the listing has done
-    // its job. `changes` is exactly that fact - Proceed fills it and Undo empties it -
+    // on*: after Apply N Changes the replacements are in the library and the listing has done
+    // its job. `changes` is exactly that fact - Apply N Changes fills it and Undo empties it -
     // so an undone run is guarded again, which is right, because it is back to being a
     // listing nobody has used.
-    if (this.clearToClose() || this._armed) { this.close(); return; }
+    if (this.clearToClose() || this._armed || !C.asks('leave')) { this.close(); return; }   // Core's Ask Twice: Leaving With Unsaved Changes
     var self = this;
     var left = CLOSE_CONFIRM_SECONDS;
     this._armed = true;
     this._closeLabel = this.closeBtn.textContent;
-    this.closeBtn.title = 'Some cross-references might be lost. Copy log just in case.';
+    this.closeBtn.title = 'Some cross-references might be lost. Copy Log just in case.';
     var tick = function () {
       self.closeBtn.textContent = 'Are you sure? (' + left + ')';
       if (left-- <= 0) self.disarmClose();
@@ -2209,6 +2490,10 @@
   };
 
   Run.prototype.close = function () {
+    // However it closes. A failed write leaves the switch on, so the dialog comes back next time.
+    if (this.dsa) this.dsa.apply().then(null, function (e) {
+      enm('[enm] Don\'t show this again was not saved: ' + (e && e.message ? e.message : e));
+    });
     this.closed = true;   // also what ends a scan still running
     unwireEscape(this);
     if (this._armTimer) clearInterval(this._armTimer);
@@ -2218,6 +2503,12 @@
       this.backdrop.parentNode.removeChild(this.backdrop);
     }
     _active = null;
+    // Ticked, the renames of yours waiting behind this dialog open nothing either; a handed-over one still does.
+    if (this.dsa && this.dsa.checked()) {
+      var kept = _queue.filter(function (args) { return args[5] && args[5].handed; });
+      if (kept.length < _queue.length) trace(plural(_queue.length - kept.length, 'waiting rename') + ' dropped: Don\'t show this again was ticked.');
+      _queue = kept;
+    }
     var next = _queue.shift();
     if (next) openRun.apply(null, next);
   };
@@ -2310,6 +2601,7 @@
     return out.join(', ');
   }
 
+  var GO_SPACE = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
   function renameOfOne(body) {
     if (!body || typeof body.query !== 'string') return null;
     for (var name in BY_MUTATION) {
@@ -2330,20 +2622,17 @@
       }
       var to = input[spec.nameField];
       if (typeof to !== 'string') {
-        trace(spec.mutation + ' for ' + spec.label + ' ' + input.id + ' carries no ' +
+        trace(spec.mutation + ' for ' + spec.label + ' [' + input.id + '] carries no ' +
           spec.nameField + '. Input carried: [' + keysOf(input) + '].');
         return null;
       }
       _stats.matched++;
-      return { spec: spec, id: String(input.id), to: to, input: input };
+      // The name as Stash saves it: trimmed by Go's strings.TrimSpace (internal/api/changeset_translator.go:113), whose
+      // spaces count U+0085 and not U+FEFF - JavaScript's trim() the other way round (review 2026-11-02, check 3).
+      return { spec: spec, id: String(input.id), to: to.replace(GO_SPACE, ''), input: input };
     }
     return null;
   }
-
-  // Nothing here needs a re-entrancy guard. Every read and write this plugin makes goes
-  // through `ORIG_FETCH`, the fetch captured at load - so its own `sceneUpdate` carrying
-  // a replaced title never reaches the wrapper below, and cannot be mistaken for a
-  // user's rename.
 
   function currentName(spec, id) {
     return gqlRequest('query ENM_Name($id: ID!) { ' + spec.one + '(id: $id) { id ' +
@@ -2380,29 +2669,20 @@
     }, nameOnly).then(null, function () { return null; });
   }
 
-  // `held` is the lease that was already being held **when the mutation was posted**, not
-  // one sampled now. That distinction is the whole of this function's correctness, and
-  // getting it wrong is what made the plugin open a dialog for some renames and not
-  // others:
-  //
-  //   - A **bulk run** the user started elsewhere is holding its lease before the write
-  //     goes out. It is renaming many things, and a dialog per rename is the worst
-  //     possible answer, so this stands down.
-  //   - A **sibling reacting to this very save** - NormalizeParentTags' auto-prune or
-  //     roll-up, MergePerformerTagsToScenes' auto-merge - takes its lease *after* the
-  //     response, in the same instant this would. Sampled here it looked identical to a
-  //     bulk run, so the dialog silently never opened; and whether the sibling reacts at
-  //     all depends on the entity, which is why it read as a property of the tag.
-  function onRename(spec, id, from, to, held, pending) {
-    if (held) {
-      trace(spec.label + ' ' + id + ' was renamed while ' + held.owner +
-        ' already held a lease (' + held.label + '); standing down.');
-      enm('[enm] ' + spec.label + ' ' + id + ' renamed while ' + held.owner +
-        ' holds a lease (' + held.label + '); standing down.');
-      return;
-    }
-    trace(spec.label + ' ' + id + ' renamed "' + from + '" to "' + to + '"; opening.');
+  // A rename to offer: one a save of the user's made, or one a sibling handed over. The lease
+  // that stands this plugin down is `handle`'s to decide, before any read: one already held
+  // when the mutation was posted - a bulk run - never one sampled after the response, which a
+  // sibling reacting to this very save (NormalizeParentTags' auto-prune, MergePerformerTagsToScenes'
+  // auto-merge) takes in the same instant and would read as a bulk run.
+  function onRename(spec, id, from, to, pending) {
+    trace(spec.label + ' [' + id + '] renamed "' + from + '" to "' + to + '"; opening.');
     loadSettings(true).then(function (s) {
+      // The switch is for the dialog a save of yours opens. A rename handed over by a sibling's
+      // task is offered whatever it says: that task's log has already promised the dialog.
+      if (!s.a0OfferAfterRename && !(pending && pending.handed)) {
+        trace(spec.label + ' [' + id + ']: Offer to Update Mentions After a Rename is off; no dialog.');
+        return;
+      }
       openRun(spec, id, from, to, s, pending);
     }, function () { openRun(spec, id, from, to, DEFAULTS, pending); });
   }
@@ -2435,9 +2715,16 @@
       if (!rename) return orig(input, init);
       // Sampled here, before the write goes out - see `onRename`.
       var held = foreignLease(PLUGIN_ID);
-      trace(rename.spec.mutation + ' for ' + rename.spec.label + ' ' + rename.id +
-        ' posts ' + rename.spec.nameField + ' as "' + rename.to + '"' +
+      trace(rename.spec.mutation + ' for ' + rename.spec.label + ' [' + rename.id +
+        '] posts ' + rename.spec.nameField + ' as "' + rename.to + '"' +
         (held ? '; ' + held.owner + ' already holds a lease (' + held.label + ')' : '') + '.');
+      // A bulk run already holding its lease: no dialog opens for its renames, so nothing is read for one either - the
+      // name before and after made each rename of a sibling's Apply three requests (review 2026-11-02).
+      if (held) {
+        enm('[enm] ' + rename.spec.label + ' [' + rename.id + '] renamed while ' + held.owner +
+          ' holds a lease (' + held.label + '); standing down.');
+        return orig(input, init);
+      }
       var before = null, stale = null;
       return snapshotBefore(rename.spec, rename.id).then(function (snap) {
         stale = snap;
@@ -2447,31 +2734,30 @@
         // Only after the write is known to have landed, and only if the name actually
         // moved: Stash's edit form posts the name on every save, unchanged or not.
         if (!before) {
-          trace(rename.spec.label + ' ' + rename.id + ': its name could not be read ' +
+          trace(rename.spec.label + ' [' + rename.id + ']: its name could not be read ' +
             'before the write, so there is no old name to look for.');
           return resp;
         }
         if (before === rename.to) {
-          trace(rename.spec.label + ' ' + rename.id + ': saved as "' + rename.to +
+          trace(rename.spec.label + ' [' + rename.id + ']: saved as "' + rename.to +
             '", which is what it was already called. Not a rename.');
           return resp;
         }
         if (!resp || !resp.ok) {
-          trace(rename.spec.label + ' ' + rename.id + ': the save did not come back as a ' +
+          trace(rename.spec.label + ' [' + rename.id + ']: the save did not come back as a ' +
             'success (' + (resp ? 'status ' + resp.status : 'no response') + ').');
           return resp;
         }
         // **The response body is deliberately not read.** See the note above `handle`.
         // One more by-id query instead: if the entity is now called what was posted, the
         // rename landed - which is the thing actually being asked, rather than the
-        // absence of a GraphQL error in a body five plugins are all cloning at once.
+        // absence of a GraphQL error in a body several plugins may all be cloning at once.
         currentName(rename.spec, rename.id).then(function (now) {
           if (now === rename.to) {
-            onRename(rename.spec, rename.id, before, rename.to, held,
-              { input: rename.input, stale: stale });
+            onRename(rename.spec, rename.id, before, rename.to, { input: rename.input, stale: stale });
             return;
           }
-          trace(rename.spec.label + ' ' + rename.id + ': the save came back but it is ' +
+          trace(rename.spec.label + ' [' + rename.id + ']: the save came back but it is ' +
             (now == null ? 'no longer readable' : 'still called "' + now + '"') +
             ', so nothing was renamed.');
         });
@@ -2483,7 +2769,7 @@
   // ── The settings page ─────────────────────────────────────────────────────
   //
   // Core's shared treatment: the description split with the rest behind **Show more**, a
-  // labelled README link under it, the per-setting hover box, and the stale-script banner.
+  // labeled README link under it, the per-setting hover box, and the stale-script banner.
   // The group is found from the `plugin-<id>-<key>` ids over `DEFAULTS`, the heading the
   // fallback.
   var page = C.settingsPage({
@@ -2492,28 +2778,94 @@
     readmeLabel: 'GTTx-EntityNameMaintainer/README.md', injectStyle: injectStyle,
   });
 
-  function settingsTick() { page.decorate(page.group()); }
+  function settingsTick() {
+    var group = page.group();
+    page.decorate(group);
+    // The offer opens a dialog by itself on a save: its heading in Core's highlight level.
+    if (group) C.levelRow(C.settingRow(PLUGIN_ID, 'a0OfferAfterRename'), true);
+  }
+
+  // ── ⇆ on an alias: the alias and the name swapped in the Edit form ─────────
+  //
+  // The user, 2026-11-16: "Can you add a button to swap the an alias with the name on entities that support it?", then "Go ahead". A
+  // performer's, studio's or tag's Edit form - Stash's alias list (`StringListInput`) - each row's ⇆ before Stash's own remove button;
+  // a group's aliases are one free text box, so none there. The alias put in the Name box and the name in that alias's box through
+  // Core's `putValue`, as typing would, as ATS's ⇆ puts an alternate title in the Title box. Nothing is written until Save, whose
+  // rename this plugin then follows as any other (`installRenameWatch`), leaving the alias now holding the old name alone.
+  var SWAP_FORMS = [{ form: '#performer-edit', field: 'alias_list' }, { form: '#studio-edit', field: 'aliases' }, { form: '#tag-edit', field: 'aliases' }];
+  var SWAP_TIP = '# Swap with the name\nThis alias becomes the name, and the name takes its place among the aliases.\n---\nWritten when you press ' +
+    '**Save** - and then, as after any rename, this plugin offers to update where the old name is written.';
+  function swapBoxes(b) {
+    var a = b.closest('.input-group'), form = b.closest('form'), n = form && form.querySelectorAll('[data-field="name"] input')[0];
+    return { alias: a && a.querySelector('input'), name: n || null };
+  }
+  // Why the ⇆ is off, '' when it is live - read again on a click.
+  function swapOff(x) {
+    return !x.alias || !x.name ? 'this row or the Name box is not found' : !trim(x.alias.value) ? 'this alias box is empty' : !trim(x.name.value) ? 'the Name box is empty' : '';
+  }
+  function swapState(b) {
+    var why = swapOff(swapBoxes(b)), tip = why ? SWAP_TIP.replace('\n---\n', '\n---\nOff while ' + why + '.\n') : SWAP_TIP;
+    if (b.disabled !== !!why) b.disabled = !!why;
+    if (b.getAttribute('title') !== tip) b.setAttribute('title', tip);
+  }
+  function swapButton() {
+    var b = button('\u21C6', 'enm-alias-swap');
+    b.setAttribute('aria-label', 'Make this alias the name');
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var x = swapBoxes(b), name;
+      if (swapOff(x)) return;
+      name = x.name.value;
+      C.putValue(x.name, x.alias.value);
+      C.putValue(x.alias, name);
+      C.updated(x.name);
+      C.updated(x.alias);
+    });
+    return b;
+  }
+  // What is typed in the form turns each ⇆ on or off at once, not at the next tick - one listener a form.
+  function swapWatch(form) {
+    if (!form || form._enmSwap) return;
+    form._enmSwap = true;
+    form.addEventListener('input', function () {
+      var all = document.querySelectorAll('.enm-alias-swap');
+      for (var j = 0; j < all.length; j++) swapState(all[j]);
+    });
+  }
+  function swapTick() {
+    SWAP_FORMS.forEach(function (f) {
+      var form = document.querySelectorAll(f.form)[0], rows = form ? form.querySelectorAll('[data-field="' + f.field + '"] .input-group') : [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i], b = row.querySelector('.enm-alias-swap');
+        if (!b) {
+          b = swapButton();
+          var bin = row.querySelectorAll('.btn-danger')[0];
+          if (bin && bin.parentNode) bin.parentNode.insertBefore(b, bin); else row.appendChild(b);
+          swapWatch(form);
+        }
+        swapState(b);
+      }
+    });
+  }
 
   // ── Ticking ───────────────────────────────────────────────────────────────
   //
-  // The settings page is decoration in a panel, not something that has to land before
-  // the user can click it, so a timer plus the navigation hooks is enough - there is no
-  // MutationObserver here and so nothing to subscribe to the shared bus.
+  // Core's shared page tick (`pageTick`), on its timer and on a page change: the settings
+  // page is decoration in a panel and the ⇆ a button on a form, neither something that has
+  // to land before the user can click it. The navigation hooks run beside it.
   function tick() {
     try { settingsTick(); } catch (e) { console.error('[enm] settings tick failed', e); }
+    try { swapTick(); } catch (e) { console.error('[enm] alias swap tick failed', e); }
   }
 
   if (window.addEventListener) {
     window.addEventListener('load', function () { tick(); });
     window.addEventListener('popstate', function () { setTimeout(tick, 300); });
   }
-  setInterval(tick, TICK_MS);
+  C.pageTick(tick);
   tick();
   installRenameWatch();
 
-  // The one thing this plugin exposes, for its own test suites: there is no page state
-  // a test can drive it through, since the trigger is a mutation someone else posts.
-  // Under `__GTTx__` rather than on `window`, like everything else shared here.
   // Everything a "why did nothing happen" report needs, in one line the user can paste:
   // `__GTTx__.enm.status()`. It reads back the trace kept above, so it answers about
   // renames that have *already* been made rather than only about the next one - and the
@@ -2544,9 +2896,14 @@
     return text;
   }
 
+  // What this plugin exposes for its own suites, and `status()` for a report: there is no page
+  // state a test can drive it through, since the trigger is a mutation someone else posts.
+  // Under `__GTTx__` rather than on `window`, like everything else shared here.
   window.__GTTx__.enm = {
     occurrences: occurrences,
-    replaceAt: replaceAt,
+    replaceMarks: replaceMarks,
+    nameIndex: nameIndex,
+    findNames: findNames,
     context: context,
     scanEntity: scanEntity,
     renameOf: renameOf,

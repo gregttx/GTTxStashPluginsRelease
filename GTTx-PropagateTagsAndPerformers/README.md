@@ -3,14 +3,14 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console. Tag custom fields (the custom-field exclusion filter)
-and UI plugin component patching ([<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply or Proceed.">staging</abbr>](../GLOSSARY.md#staging) into an edit form) both depend on that Stash.
+and UI plugin component patching ([<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply N Changes.">staging</abbr>](../GLOSSARY.md#staging) into an edit form) both depend on that Stash.
 
 > ## ⚠ Backing up your database before the first library-wide run is strongly recommended
 >
-> The task adds tags and performers to potentially **every scene, gallery, image and group in your
-> library** in one go. This plugin only ever adds, so it cannot strip a
+> The task adds tags and performers to potentially **every scene, gallery, image, group and studio in your
+> library** in one go. It only ever adds, so it cannot strip a
 > tagging scheme the way a bad [<abbr title="Normalize Parent Tags removing a tag an entity already carries through a more specific one.">prune</abbr>](../GLOSSARY.md#prune) can — but a run you did not mean is thousands of [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entities</abbr>](../GLOSSARY.md#entity)
 > carrying assignments you now have to find and remove, and there is no practical way to do that by
 > hand. Stop Stash, copy `stash-go.sqlite` (next to your `config.yml`) somewhere safe, start Stash
@@ -37,15 +37,16 @@ This plugin copies those assignments **along the relationship**, onto the entity
 <img src="screenshots/propagate-all.png" alt="Propagate All reviewing the tags and performers it would carry along each path">
 
 It is always a **copy**. Nothing is ever removed from the source, and nothing is removed from the
-target either — the only thing in the plugin that removes anything at all is the dialog's Undo,
-taking back what that same dialog just wrote.
+target either — the only things in the plugin that remove anything at all are the dialog's Undo,
+taking back what that same dialog just wrote, and the [Depropagate assist](#the-auto-modes), which
+removes the tags you tick and no others.
 
 Every line of the plan names the entity being changed, what is being added to it, and **which
 entity it came from**:
 
 ```
-[TAG] Scene "Interview 04" (1182) - Tag "Blonde" (2) - from Performer "Jane Doe" (7)
-[TAG] Scene "Interview 04" (1182) - Tag "Outdoor" (3) - from Marker "Outdoor" (994), +2 more
+[TAG] Scene "Interview 04" [1182] - Tag "Blonde" [2] - from Performer "Jane Doe" [7]
+[TAG] Scene "Interview 04" [1182] - Tag "Outdoor" [3] - from Marker "Outdoor" [994], +2 more
 ```
 
 Where several entities carried the same thing, one is named and the rest are counted — the named
@@ -60,13 +61,40 @@ a tag's aliases, parents, children and description; a performer's gender, birthd
 scene count; a scene's studio, performers and tags. The entity a change lands on and the entity it
 came from carry one too. The card is what tells two
 similarly named tags apart without leaving the dialog; the link is for when the answer is to go and
-look. **Copy log** hands over the plain text either way — a link and a card are not text.
+look. **Copy Log** hands over the plain text either way — a link and a card are not text.
+
+**Each line of the plan has a box, ticked**, once the review has finished: untick what you do not want, and Apply N Changes writes
+the ticked lines alone. A click on a line's words ticks or unticks it too, and a Shift-click, on a box or on the words, every line between it and the last one clicked ([Ticking a range](../GTTx-Core/README.md#ticking-a-range)). **Unselect All** and **Select All**, at the right end of the footer, set every
+line. A long plan is drawn a page at a time - as many lines as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1000 by default - under a bar pinned above the lines with **Previous**, **Next**, **⤒ Top** and **⤓ Bottom**; the ticks, **Select All** and **Unselect All** reach every line, not only the page. Where the run carries what it adds on to further entities - a later step reads what an earlier one
+planned, as a scene's new tag reaching its group, or a [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">sub-group</abbr>](../GLOSSARY.md#group)'s its containing group's - Apply N Changes with a line unticked writes
+nothing yet: it plans again allowing only the ticked lines, so what an unticked one would have carried on is left out with
+it, says how many it left out, and shows that plan to review. A run of one step writes the ticked lines at once. **Rescan**
+plans everything afresh.
 
 Each phase closes with a recap of every distinct tag and performer the run moves and how many
 entities each lands on — the question worth asking before a library-wide write, and one a
 six-figure log cannot be read for. **Each name in that line is a link too**, and hovers to the
 same card the change lines open — one answer to "which tag is that", not a second one. The `x12`
 beside a name is this run's arithmetic and stays plain.
+
+**Press Escape** to close the dialog, exactly as Cancel or Close would. While a write is actually
+in flight it does nothing — there is no Cancel to reach at that moment, and Stop is not something a
+stray keypress should do.
+
+**Stop Scanning** ends the review without closing the dialog. The scan is the long phase, and it is
+where you find out that a path you wanted is off — so stopping it leaves the plan built so far on
+screen, withdraws **Apply N Changes** (half a plan is not a plan), and hands back **Path Settings...** and
+**Rescan**. Cancel is still there for walking away entirely — and where a review found nothing
+to change, the button says **Close** instead, in green, since there is nothing to cancel and nothing
+left to write. The green comes back after a pass has run clean; it stays gray after a stop or an error.
+
+**What it adds says where it came from.** After a run's additions land - a dialog's Apply, a button, or an [<abbr title="A plugin's reaction to every save, switched on per entity type: Normalize Parent Tags' Auto-Prune and Auto-Roll-Up, Propagate's two directions.">auto-mode</abbr>](../GLOSSARY.md#auto-mode) - each
+entity written gets a note in its Annotations field (ᝯㄝₓ Annotator's) on every tag or performer added that has none:
+`Inherited from Performer "Jane Doe" [12]`, and `and 2 more` where other sources carry it too. A note of your own is never
+written over, and a second run writes none. The dialog's **Undo** takes the notes off with the additions, where they still
+read as written; Undo History records them with the run. A note that cannot be written is a warning: the additions stay.
+ᝯㄝₓ Stash-Box Sync reads such a note as keeping the tag or performer on a scene, so its compare does not list it as only
+here - and lists it as stale once no source of the scene carries it any more.
 
 `MergePerformerTagsToScenes` already does one of these fourteen paths, and does it well. This
 plugin implements it too, so it can stand alone; the two coexist, and the dialog says so when both
@@ -85,7 +113,7 @@ since with every scene's tags one scene's tag would reach the studio and - with 
 every other scene of it.
 
 Saving there changes nothing already planned in the dialog behind it: the plan was built from the
-paths that were set a moment ago, so **Proceed** is withdrawn and **Rescan** appears in its place.
+paths that were set a moment ago, so **Apply N Changes** is held off, saying why, and **Rescan** appears beside it.
 Press it to plan again with the paths you have just set.
 
 One button per path, and it is the control: it shows the state the path is in, and a click takes
@@ -97,17 +125,17 @@ and it is still never more clicks than the dropdown it replaced.
 Under the paths sits the one exclusion filter that is not in the plugin settings — **Skip tags
 ᝯㄝₓ Normalize Parent Tags would prune again** — with a line beneath it saying whether that plugin
 is answering at all. It is here because it is the only filter whose rule belongs to another plugin,
-and a settings row, rendered from a static manifest, could not have said that. **Save** stores it
-along with the paths.
+and a settings row, rendered from a static manifest, could not have said that. It is ticked by
+default, and **Save** stores it along with the paths.
 
 **All Off**, **All On / All Tags** and **All On / Common Tags Only** sit at the far end of the
 footer, opposite Save and Cancel, and set every path in one press. The last one asks for common tags
-wherever a path offers them and plain *On* everywhere else, since only the two group aggregations
-have the choice. Each of the three says what it does on hover, and so does every path's name — what
+wherever a path offers them and plain *On* everywhere else, since the other paths
+have no such mode. Each of the three says what it does on hover, and so does every path's name — what
 it copies onto what, what its third mode means where it has one, and which path reverses it. A bulk
 button whose press would change nothing is unavailable, and says so.
 
-**System view**, from the footer, puts the same fourteen buttons on a diagram of what they do: one
+**System View**, from the footer, puts the same fourteen buttons on a diagram of what they do: one
 box per [<abbr title="Which kind of entity an item is - scene, image, gallery, performer, studio, group, tag or scene marker. Much here is set, searched or run per entity-type.">entity-type</abbr>](../GLOSSARY.md#entity-type), with the tags and — where the type has them — the performers inside it, and one
 arrow per path leaving what it reads and entering what it writes. Green arrows carry tags, blue ones
 (ᝯㄝₓ Core's Accent Color) carry performers, and a dashed one reaches its source through the target's scenes, which is how a
@@ -118,26 +146,26 @@ out of, **black** for neither. A box that is both — Scene and Gallery, once a 
 orange, since being written into is the half you are deciding about. It follows a toggle the moment
 you press it. The picture is sized to what is on it and centered in the dialog. Each toggle sits on its
 own arrow and is the same control the list shows, so a path set in one view is set in the other and
-is what Save writes. **List view** switches back, and the dialog opens on whichever of the two you last left it in.
+is what Save writes. **List View** switches back. With **Remember Choices** ticked, beside it, the dialog opens on whichever of the two you last left it in; unticked, on the list.
 
-<img src="screenshots/paths.png" alt="The Path Settings dialog in System view: a box per entity-type, an arrow per path with its switch on it">
+<img src="screenshots/paths.png" alt="The Path Settings dialog in System View: a box per entity-type, an arrow per path with its switch on it">
 
 **Rearranging it.** The diagram ships with a layout, and you can move it. Turn on **Layout edit
-mode** in ᝯㄝₓ Core's **Dev Mods...** and reopen the dialog: the System view shows an **Edit Layout**
+mode** in ᝯㄝₓ Core's **Dev Mods...** and reopen the dialog: the System View shows an **Edit Layout**
 switch, Off. Turned On, boxes and toggles become draggable, an arrow follows the toggle you drag
-(the curve is drawn through it), and **Copy layout** and **Reset layout** appear. While editing, the
+(the curve is drawn through it), and **Copy Layout** and **Reset Layout** appear. While editing, the
 picture stays centered with free space on every side, so a box can go out in any direction; the
 canvas holds still while you drag and re-centers when you let go. Positions snap to a small grid and
-are kept in that browser as you go. **Copy layout** puts the two tables on your clipboard exactly as
+are kept in that browser as you go. **Copy Layout** puts the two tables on your clipboard exactly as
 the plugin's source spells them, in whole pixels and without the editing space, for pasting into
 `PropagateTagsAndPerformers.js` if you want the arrangement to survive a reinstall or to be
-everyone's; **Reset layout** forgets yours and goes back to the shipped one. The switch is Off at
+everyone's; **Reset Layout** forgets yours and goes back to the shipped one. The switch is Off at
 every open, and without Layout edit mode there is no switch at all: a stray drag in the dialog you
 opened to set fourteen toggles would not be a feature. The dialog is wider while the diagram is up: the
 list is three columns of short labels and reads worse the wider it gets, and the diagram has nowhere
 to reflow to.
 
-**A path can already be happening without being on.** With *Tags: Studio → [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">Groups</abbr>](../GLOSSARY.md#group)* and
+**A path can already be happening without being on.** With *Tags: Studio → Groups* and
 *Tags: Groups → Scenes* both on, a studio's tags reach its groups and then those groups' scenes —
 so *Tags: Studio → Scenes* is running whether or not anyone enabled it. Such a path reads **On** in
 letters in the Highlighted Text Color on the resting background rather than as a filled orange button, and its tooltip names
@@ -147,11 +175,11 @@ just the tags all its sources share carries part of the payload, not all of it �
 that run in the order the pipeline walks, so what the button claims is true of one run rather than
 eventually.
 
-The paths sit in three columns. The first two hold the eleven straightforward ones, grouped so that
+The paths sit in three columns. The first two hold eleven of them, grouped so that
 paths feeding each other sit together, with a blank row in the second setting the two
-performer-assignment paths apart from the tag paths above them. The third holds the two whose
-caption changes width as it changes state, so nothing in the other columns moves under the pointer
-while you set them. The settings row's listing uses the same order, so a path is in the
+performer-assignment paths apart from the tag paths above them. The third holds the three that
+gather one entity's tags from the many it holds: the two group aggregations and Scenes → Studios.
+The settings row's listing uses the same order, so a path is in the
 same place wherever it is shown. It is not the order a run walks — that is fixed, and the dialog's
 own text describes it.
 
@@ -165,6 +193,7 @@ own text describes it.
 | Scenes | their **groups** | reverse of *Groups ← Scenes* — see the warning below |
 | Galleries | their **images** | the slowest path — a run reads every image in the library, because Stash has no field from a gallery to its images |
 | Images | their **galleries** | reverse of *Galleries ← Images* — see the warning below |
+| Studios | their **scenes** | **only the tags every scene shares**, never the union |
 | Groups | their **scenes** | union, or **only the tags every scene shares** |
 | Groups | their **studio** | |
 | Groups | their scenes' **performers** | two hops — a group has no performers of its own |
@@ -207,21 +236,9 @@ If that is not what you want, two things help:
 - Or simply do not enable both halves.
 
 Under the **task** this is not a concern: one run applies each direction once, in a fixed order.
-The hazard is the [<abbr title="A plugin's reaction to every save, switched on per entity type: Normalize Parent Tags' Auto-Prune and Auto-Roll-Up, Propagate's two directions.">auto-modes</abbr>](../GLOSSARY.md#auto-mode), where each write triggers the other.
+The hazard is the auto-modes, where each write triggers the other.
 
-The dialog says so when it finds a pair enabled, in **one** note however many pairs are on — with
-both pairs enabled.
-
-**Press Escape** to close the dialog, exactly as Cancel or Close would. While a write is actually
-in flight it does nothing — there is no Cancel to reach at that moment, and Stop is not something a
-stray keypress should do.
-
-**Stop Scanning** ends the review without closing the dialog. The scan is the long phase, and it is
-where you find out that a path you wanted is off — so stopping it leaves the plan built so far on
-screen, withdraws **Proceed** (half a plan is not a plan), and hands back **Path Settings...** and
-**Rescan**. Cancel is still there for walking away entirely — and where a review found nothing
-to change, the button says **Close** instead, in green, since there is nothing to cancel and nothing
-left to write. The green comes back after a pass has run clean; it stays gray after a stop or an error.
+The dialog says so when it finds a pair enabled, in **one** note however many pairs are on.
 
 ## Order matters, and it is fixed
 
@@ -233,7 +250,7 @@ the order is fixed, and the dialog states it:
    because the tag paths read performers: a performer a gallery brings to a scene brings her tags
    onto the scene, and onto its groups, in the same run.
 2. **Tags onto scenes** — from markers, performers, studio.
-3. **Tags onto galleries** — from images.
+3. **Tags onto galleries and studios** — from a gallery's images, and from a studio's scenes.
 4. **Tags onto groups** — from scenes, studio, and (through those scenes) performers and markers.
 5. **Tags onto containing groups** — from sub-groups, once those groups have gathered.
 6. **The two reverses** — groups back onto scenes, galleries back onto images — last, so they
@@ -246,8 +263,9 @@ hovering the line says so.
 
 Group nesting deeper than one level takes one **Rescan** per extra level: each pass gathers one level
 of sub-groups into their parents. A scan page that fails is logged as an error and leaves the plan
-partial - the summary counts the errors and Close stays gray - and **Proceed** stays available for
-what was read; a **Rescan** once the cause is fixed completes it.
+partial - the summary counts the errors and Close stays gray - and **Apply N Changes** stays available for
+what was read; a **Rescan** once the cause is fixed completes it. A path that copies only the tags every source carries
+plans nothing when a page of its sources fails, and says so: fewer sources would make more tags look common.
 
 ## The auto-modes
 
@@ -258,9 +276,9 @@ under **Settings → Plugins**, and so do the two options below.
 **Silent Auto-propagation**, off by default, is what decides whether a reaction asks. Off, a
 reaction plans what the save calls for and opens a small dialog: one line per addition — the
 entity, the tag or performer, and where it came from — each with a box, all ticked. Untick what
-you do not want and press **OK**, which is unavailable while nothing is ticked; **Select All** and **Unselect All** set every box, each unavailable when every box already is; **Cancel** and
+you do not want and press **Apply N Changes**, which is unavailable while nothing is ticked; **Select All** and **Unselect All** set every box, each unavailable when every box already is; **Cancel** and
 Escape write nothing. The dialog draws the first thousand lines and says how many more there are;
-those start as the drawn lines do, and **Select All**, **Unselect All** and **OK** cover them too. It
+those start as the drawn lines do, and **Select All**, **Unselect All** and **Apply N Changes** cover them too. It
 opens over whatever is on screen, so Escape closes it first. On, a reaction writes the moment Stash
 saves, with no dialog and no review. Either way every write is recorded in ᝯㄝₓ Core's
 [Undo History](../GTTx-Core/README.md#undo-history), where it can be undone later ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). The switch is grayed out while neither mode is on. When another plugin is waiting for
@@ -278,24 +296,29 @@ a save that takes away something tags came from, along a path that is on:
   (on the image, or removed on the gallery's Images tab), a group out of the group that contains
   it, a marker deleted or moved to another scene.
 
-The saved entity is read once *before* the save goes out — the save waits for that one small read
-— and each entity that lost a source once after it lands. The tags the removed source brought that
-the entity still carries, and that nothing still related to it carries, are listed in the same
-dialog, **unticked**; one save can list several entities - a scene leaving a group loses the
-group's tags, and the group the scene's. Tick the ones to remove and press OK, which stays
-unavailable until something is ticked; nothing else is touched, and the removal is recorded in
-Undo History ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). A tag a marker of the scene still carries, as its primary tag or one of its tags, is
-not offered while the marker path is on; a gallery's tag is still carried while any image left in
-it carries it. On a path in **Common** mode a tag came from the leaving source only if every
-source carried it, so it is offered only once no source is left on that path, and only a tag every
-remaining source carries counts as still carried there. With both halves of a reversible pair on
-(see above), a tag on both ends of the removed link flowed down: the image or scene is offered it,
-and the gallery or group, whose own tag it is, is not. Where the way up runs in Common mode
-(Scenes → Groups, Scenes → Studio, or Images → Galleries), a tag every scene or image still with
-that group, studio or gallery carries came up from them, the leaving one among them, and is not
-offered to the one leaving; with none left, none is. A save made while another plugin holds its
-bulk-edit [<abbr title="The flag a plugin holds while it writes, so the others do not react to its writes.">lease</abbr>](../GLOSSARY.md#lease) — Scene Variants synchronizing its [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variants</abbr>](../GLOSSARY.md#variant), say — is not asked about, and neither is a bulk edit. A source's own
-tags changing (a performer losing a tag) is not a removal of the source, and is not offered.
+The tags the removed source brought that the entity still carries, and that nothing still related to it
+carries, are listed in the same dialog, **unticked**; one save can list several entities - a scene leaving
+a group loses the group's tags, and the group the scene's. Tick the ones to remove and press **Apply N Changes**, which
+stays unavailable until something is ticked; nothing else is touched, and the removal is recorded in
+Undo History ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
+
+- A tag a marker of the scene still carries, as its primary tag or one of its tags, is not offered while
+  the marker path is on; a gallery's tag is still carried while any image left in it carries it.
+- On a path in **Common** mode a tag came from the leaving source only if every source carried it, so it
+  is offered only once no source is left on that path, and only a tag every remaining source carries
+  counts as still carried there.
+- With both halves of a reversible pair on (see above), a tag on both ends of the removed link flowed
+  down: the image or scene is offered it, and the gallery or group, whose own tag it is, is not.
+- Where the way up runs in Common mode (Scenes → Groups, Scenes → Studio, or Images → Galleries), a tag
+  every scene or image still with that group, studio or gallery carries came up from them, the leaving
+  one among them, and is not offered to the one leaving; with none left, none is.
+
+A save made while another plugin holds its bulk-edit [<abbr title="The flag a plugin holds while it writes, so the others do not react to its writes.">lease</abbr>](../GLOSSARY.md#lease) — Scene Variants synchronizing its [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variants</abbr>](../GLOSSARY.md#variant),
+say — is not asked about, and neither is a bulk edit. A source's own tags changing (a performer losing a
+tag) is not a removal of the source, and is not offered.
+
+The saved entity is read once *before* the save goes out — the save waits for that one small read — and
+each entity that lost a source once after it lands.
 
 **Auto-Propagate when the Target is Saved** reacts to a save of one of the five entities anything is
 written to. Save a scene and every enabled path that copies *into* scenes runs on that one scene.
@@ -310,7 +333,7 @@ written to. Save a scene and every enabled path that copies *into* scenes runs o
   brings is copied on its next save or by the task.
 
 **Auto-Propagate when the Source is Saved** reacts to a save of anything an enabled path *reads
-from* — a performer, a studio, a marker, or one of the four target entities acting as a source (a
+from* — a performer, a studio, a marker, or a scene, gallery, image or group acting as a source (a
 scene names the group it belongs to, for instance). It looks up what that save affects and then
 copies into each of those exactly as the target-side mode would, cooldown and all.
 
@@ -340,8 +363,9 @@ Both auto-modes share the rest of their behavior:
   being accepted, and copying tags onto an entity because of an edit that never happened would be
   the worst kind of surprise.
 
-**What the auto-modes do not say on screen.** A silent auto-mode write that fails is reported only in
-the browser console, on an `[ptp2re] auto-mode` line. And while this plugin is itself writing - a
+**When an auto-mode write fails.** A write made without a dialog that fails - an automatic propagation, or
+the Depropagate assist - is said in a notice at the bottom right of the page, which stays until you close it (and
+in the browser console). And while this plugin is itself writing - a
 Propagate All apply, or an Undo - saves made in the same tab are neither propagated nor offered the
 Depropagate assist.
 
@@ -369,7 +393,7 @@ Orange is this repo's color for "a plugin put this here, and pressing it writes 
 than the one in front of you" — the same color `MergePerformerTagsToScenes` uses for its two
 buttons, so a row holding both reads as one kind of thing rather than two. It is deliberately not
 the blue of a primary action: Save is still the primary action on those pages. Inside the review
-dialog the same color marks **Proceed** and **Undo**, the two buttons in that footer that change
+dialog the same color marks **Apply N Changes** and **Undo**, the two buttons in that footer that change
 anything.
 
 ### When a button appears
@@ -417,21 +441,20 @@ offers from one click. Everything else works the same as the target-side buttons
 above, the dedup check against `MergePerformerTagsToScenes`, a switch of its own in **Manual
 Buttons Settings**, and the same place in the row, before Delete.
 
-**Placement beyond the performer and studio pages is unverified against a running Stash**, except
-Scene and Gallery, whose markup was read off a live instance — see the note under the button table.
-The target-side buttons have been through rounds of live fixes and their pages are confirmed, the
-studio's newest, through one live run; the source-side buttons have not had that round. If one is missing on a page it should
-be on, that is most likely it.
+**A source-side button's place is confirmed in a running Stash on the Performer, Studio, Group and
+Scene pages**, and Gallery's markup was read off a live instance; Image's is not confirmed.
+The target-side buttons' pages are confirmed, Image's aside. If a button is missing on a page it
+should be on, that is most likely why.
 
 ### Every button, by page
 
-All 24 of this plugin's buttons, plus the 2 from `MergePerformerTagsToScenes` that share these
+All 26 of this plugin's buttons, plus the 2 from `MergePerformerTagsToScenes` that share these
 rows. Every one of this plugin's additionally needs its own switch on in **Manual Buttons
 Settings** (the two from `MergePerformerTagsToScenes` need that plugin's **Show Manual Buttons**),
 and every one is hidden when clicking it would add nothing — see "When a button appears" above.
 
 Within a row the order is fixed: `Save · …this plugin's buttons… · MPTTS's button · Delete`.
-Group's Edit tab has no Delete, so everything there appends after Save.
+Group's Edit tab has no Delete, so everything there lands before Save.
 
 | Page | View | Button | Plugin | Path |
 |---|---|---|---|---|
@@ -455,12 +478,12 @@ Group's Edit tab has no Delete, so everything there appends after Save.
 | `/groups/<id>` | Edit tab | Add all Tags from all Performers | this | `tags:performer>group` |
 | `/groups/<id>` | Edit tab | Add all Tags from all Markers | this | `tags:marker>group` |
 | `/groups/<id>` | Edit tab | Add *all\|common* Tags from all Sub-groups | this | `tags:subgroup>group` |
-| `/studios/<id>` | Edit tab | Add common Tags from all Scenes | this | `tags:scene>studio` |
 | `/groups/<id>` | Detail | Add Tags to all Scenes | this | `tags:group>scene` |
 | `/groups/<id>` | Detail | Add *all\|common* Tags to all Containing Groups from their Sub-groups | this | `tags:subgroup>group` |
 | `/performers/<id>` | Detail | Add Tags to all Scenes | this | `tags:performer>scene` — **hidden when MPTTS shows its own** |
 | `/performers/<id>` | Detail | Add Tags to all Groups | this | `tags:performer>group` |
 | `/performers/<id>` | Detail | Add Tags to all Scenes | MPTTS | its only performer button |
+| `/studios/<id>` | Edit tab | Add common Tags from all Scenes | this | `tags:scene>studio` |
 | `/studios/<id>` | Detail | Add Tags to all Scenes | this | `tags:studio>scene` |
 | `/studios/<id>` | Detail | Add Tags to all Groups | this | `tags:studio>group` |
 
@@ -469,21 +492,21 @@ changes with it. The captions above are the base text: a button whose click open
 also shows a trailing **"..."** — every Detail-view (source-side) button always, and every Edit-tab
 button while **Save Immediately** is on or staging is unavailable.
 
-**Source buttons sit in one of two places, and the page decides which.** Performer and Group show a
+**Source buttons sit in one of two places, and the page decides which.** Performer, Studio and Group show a
 row of actions on their detail view (beside Delete), and the button joins it. Scene and Gallery show
 no such row at all — just a tab strip (Details / File Info / Chapters / Edit) — so the
-button gets a small row of its own directly under that strip. Image follows whichever shape it turns
-out to have.
+button gets a small row of its own directly under that strip. Image follows whichever shape its
+page has: the row of actions where there is one, the row under the strip where there is not.
 
 A button in that row **appears only while the tab showing its targets is open** — the
 Groups tab for "…to all Groups", the Images tab for "…to all Images". Where a page has no tab for
 that type, the button shows on every tab rather than disappearing; a missing button is the worse
-mistake. Buttons in a detail action row (Performer, Group) are not affected.
+mistake. Buttons in a detail action row (Performer, Studio, Group) are not affected.
 
-**Anything this plugin writes outside the task dialog refreshes what it wrote.** The groups (or
+**Anything this plugin writes refreshes what it wrote.** The groups (or
 images, or scenes) it updated are dropped from Stash's client-side cache, so the panel you are
-looking at redraws with the new tag counts instead of the ones it loaded before. No page reload —
-a staging button keeps its "+N". This covers **both auto-modes** as well as both buttons, so an
+looking at redraws with the new tag counts instead of the ones it loaded before, with no page
+reload. This covers **both auto-modes** and the Depropagate assist as well as the dialog, so an
 auto-propagation never leaves the page you have just saved showing what it read a moment
 earlier. Only entities actually written are dropped: refetching a panel a run did not change is the
 one cost this has.
@@ -507,7 +530,6 @@ tooltip says so.
 
 There are no buttons on tag pages or on scene markers — a marker has no page of its own, which is
 why `tags:marker>scene` and `tags:marker>group` are the two paths with no source-side button.
-`NormalizeParentTags` adds no entity-page button at all.
 
 ### From a list's selection
 
@@ -518,7 +540,7 @@ opens a chooser of those paths, captioned as the detail pages' buttons are — *
 Scenes...* on performers, *Add all Tags from all Performers...* on scenes — and a choice opens the
 usual review over the ticked entities: as sources, whatever they reach, each target rebuilt from all
 of its own sources as above; as targets, each ticked entity itself. Nothing is written until
-Proceed. The ids are the ticked cards, never the list's filter re-read. Stash keeps a card ticked on another page or hidden by a filter; while its count of the selection is higher than the cards ticked on the page, the item is grayed out and does nothing, its tooltip saying why - tick them on one page. The Manual Buttons settings
+Apply N Changes. The ids are the ticked cards, never the list's filter re-read. Stash keeps a card ticked on another page or hidden by a filter; while its count of the selection is higher than the cards ticked on the page, the item is grayed out and does nothing, its tooltip saying why - tick them on one page. The Manual Buttons settings
 do not hide it.
 
 ## Settings
@@ -597,13 +619,19 @@ Where `ᝯㄝₓ Custom Fields Bulk Editor` describes the field, a **ⓕ** appea
 
 If a value is adopted from `MergePerformerTagsToScenes` on that first load, it replaces the default
 — the field is theirs, and you have already answered this question over there. The description filed
-for the default is then an orphan: it shows as `[orphan]` in **Manage Custom Field Descriptions and [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locks</abbr>](../GLOSSARY.md#lock)...**
+for the default is then an orphan: it shows as `[orphan]` in **Manage Custom Field Descriptions and [<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locks</abbr>](../GLOSSARY.md#lock)...**
 and **Prune orphans** clears it.
 
 **Exclude Tags Whose Name Contains** — one or more substrings,
 separated by spaces; a tag whose name contains any of them is never copied. Matched anywhere in
 the name, case-sensitive, and any Unicode character can be used, which is what makes it handy for
 [<abbr title="A character put in the names of the tags that only group other tags - the headings of a tag tree, never put on an entity - so one assigned by mistake stands out wherever it lands. A naming convention the name filters here make easy to use; Stash itself has no such notion.">namespace-markers</abbr>](../GLOSSARY.md#namespace-marker). A substring cannot itself contain a space unless the next box sets a separator.
+
+**A tag no entity carries** is never copied either, with nothing to set here: a namespace tag - by its mark
+in the name, `ꗈ` by default, or by the custom field naming namespaces - and a tag holding the Do Not Use mark,
+`❌` by default, at either end of its name. Where the plugin keeping your tag marks is installed, it says which
+marks and which field, from its own settings, and the run's log lists the filter among those in force. Without
+it, nothing is skipped for it.
 
 **Separator for "Name Contains"** — empty, and the substrings above are separated on
 spaces. Any character — a comma, a pipe, anything you do not use in tag names — separates on that
@@ -620,12 +648,13 @@ tag it resolved to and how many tags the subtree holds.
 **Skip tags Normalize Parent Tags would prune again** is the eighth filter, and the only one whose
 rule belongs to another plugin — which is why it is a checkbox under the paths in the **Path
 Settings** dialog, beside what it is about. The dialog says on the line beneath the box whether that
-plugin is answering right now, and grays the box out when it is not. Ticking it and pressing **Save**
-stores it for every tab and both auto-modes.
+plugin is answering right now, and grays the box out when it is not. It is ticked by default; what
+the box shows when you press **Save** is stored for every tab and both auto-modes.
 `ᝯㄝₓ Normalize Parent Tags`' automatic **Prune** removes a tag from
 an entity when a more specific tag on the same entity already implies it. So a scene already tagged
 *Platinum* that gains *Hair Color* from its studio loses it again on the very save this plugin
-makes — work done, logged, and undone, every run. Tick this and such a tag is never copied at all:
+makes — work done, logged, and undone, every run, and in auto-mode the two plugins then answer each
+other without end. Ticked, such a tag is never copied at all:
 the plan reports how many were skipped, and a button whose only additions would have been those
 hides.
 
@@ -635,11 +664,21 @@ type, because that is how Prune is configured over there. And **[<abbr title="No
 mode *adds* ancestors, so a tag copied here is one it would have added anyway.
 
 It needs ᝯㄝₓ Normalize Parent Tags 3.2.0 or newer, installed and enabled — the release that lets
-another plugin ask it. With the box ticked and nobody answering, the plan says so in as many words and copies
+another plugin ask it. With the box ticked and nobody answering, the plan copies
 everything as usual, and the dialog's own checkbox is disabled with the same explanation beside it —
 still showing what you have stored, so a tick does not read as having been lost. One tag can still slip through: where a later path in the same run adds
 something more specific than a tag copied earlier by another path. **Rescan** sees it, and the other
 plugin removes it on its next pass.
+
+**Settings that would loop with that plugin are not saved.** With the box unticked, a tag path that
+is on and writes to a type ᝯㄝₓ Normalize Parent Tags prunes on every save is a loop: the path
+copies a parent tag, Prune takes it off on that very save, and the next pass - a reaction, or the
+button lit again - copies it once more, without end. **Save** goes off and a line under the box
+names the path and what stops it, the best first: tick the box; or switch the path off; or set that
+type to Roll-Up or Off over there. Its Auto-Mode Settings dialog refuses the same from its side.
+Where such settings are already stored, both plugins say so under their heading in **Settings →
+Plugins**, with a **Path Settings...** button, until one of the three changes; nothing is held back
+meanwhile.
 
 The **Paths** row leaves a value it cannot read exactly as it is, and says so in red rather than
 reporting "No paths enabled" — the two look the same from the list and are not the same thing. A
@@ -648,7 +687,7 @@ only what it understands completely is ever tidied into canonical form. Pressing
 dialog replaces the whole setting with what the selectors show, which the dialog says before you do
 it.
 
-If you also run `MergePerformerTagsToScenes`, the first four of these are the same four questions it asks, worded for
+If you also run `MergePerformerTagsToScenes`, the first four exclusion filters are the same four questions it asks, worded for
 a wider set of entities — so any of them you have **never set here** takes that plugin's answer the
 first time this one loads, and is saved here as yours. It is asked once. From then on this is where
 you change it, and a value you have set is never replaced — including a toggle you have switched
@@ -665,7 +704,7 @@ they write without showing you a plan first; **Silent Auto-propagation** in red,
 no dialog at all; the paths, the exclusion filters, **Skip tags ᝯㄝₓ Normalize Parent Tags would
 prune again** and Depropagate assist paler, since they decide what those writes touch or offer to
 take back. The manual buttons stay plain. A row's summary shows a setting in its shade while it is on. In **Settings → Tasks → Plugin Tasks** the one task, **Propagate All...**, is orange for the
-same reason. **Path Settings...** in the run dialog and **System view** in the paths dialog are
+same reason. **Path Settings...** in the run dialog and **System View** in the paths dialog are
 Stash's blue: they write a setting, or nothing, never your library. On their rows under
 **Settings → Plugins**, **Path Settings**, **Manual Buttons Settings**, **Auto-Propagation and
 Depropagate Assist** and **Exclusion Filters** look like Stash's own Edit buttons, but orange, and
@@ -698,6 +737,10 @@ each row's heading takes the strongest shade of the settings inside it.
   shows a description. Nothing is written to your library for it: if there is no description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store)
   yet, the sentence waits until you next open **Manage Custom Field Descriptions and Locks...** and press
   Apply.
+- **`StashBoxSync`** asks this plugin which of its paths onto scenes are on, whether its tag filters let a tag
+  through and whether a scene is one it skips, by this plugin's own settings - so a tag only on a scene that a
+  performer, the studio, a group or a marker carried there by one of those paths has its Keep Tag ticked, the
+  reason naming where it came from. This plugin answers with what auto-mode would read; it writes nothing for it.
 
 ## What a run costs in memory
 
@@ -705,11 +748,11 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Propagate All | 1163 MB | 1051 MB | 1034 MB |
+| Propagate All | 1009 MB | 1236 MB | 1236 MB |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole.
@@ -737,20 +780,21 @@ Settings):
   yourself. Nothing is saved until you press Stash's own **Save** button, so you can review or
   remove any of them first. Clicking the same button again only adds what is still missing — tags
   you have since removed by hand are not put back, and a click that finds nothing reports "No
-  changes" instead of restaging the same tags.
-- **On — reviews in a dialog.** The caption gains a trailing **"..."** to say so. The click opens
+  change" instead of restaging the same tags.
+- **On — reviews in a dialog.** The caption gains a trailing **"..."** to say so. The dialog writes this entity, so the
+  button is grayed out while the edit form holds unsaved edits - a Save after it would put them back - until you save or cancel. The click opens
   the same dialog the library-wide task uses, scoped to this one entity and this one path: it lists
-  every change, writes nothing until you press **Proceed**, and offers **Undo**, **Rescan** and
-  **Copy log** afterwards. **Rescan keeps the log** — it writes a `--- Rescan ---` line and carries
+  every change, writes nothing until you press **Apply N Changes**, and offers **Undo**, **Rescan** and
+  **Copy Log** afterwards. **Rescan keeps the log** — it writes a `--- Rescan ---` line and carries
   on below it, rather than clearing the view for the next pass. While the dialog is working —
   scanning, applying or undoing — a cursor cycles under the last line: the counters say how far it
   has got, the cursor says it is still going. Nothing in this plugin writes from a
   click without either staging it or showing it to you first. The dialog's heading names what it is
-  scoped to — *Add Tags to all Scenes - from Performer "Jane" (100)* — so a dialog opened from a
+  scoped to — *Add Tags to all Scenes - from Performer "Jane" [100]* — so a dialog opened from a
   button says which entity it is about, by the name you know it by.
 
 A button that cannot find the tag or performer box — the Edit tab was never opened, or a fresh
-Stash version has changed markup this plugin has not seen yet — reports the problem in an alert
+Stash version has changed markup this plugin has not seen yet — reports the problem in a notice at the bottom right of the page
 rather than silently doing nothing. On a Stash too old to let a plugin observe those boxes at all,
 staging is impossible rather than merely failing, so the buttons **review in the dialog** there
 instead, say so in their tooltip, and warn once in the browser console.
@@ -773,9 +817,9 @@ button — see [the stale-script banner and the Reload UI button](../GTTx-Core/R
 - **Settings → Plugins → ᝯㄝₓ Propagate Tags and Performers to Related Entities**, at the top of the
   group and above the description, so it shows even with the group collapsed. It disappears once the
   two agree.
-- **The dialog**, in a box of its own under the title. **Proceed stays disabled** while they
+- **The dialog**, in a box of its own under the title. **Apply N Changes stays disabled** while they
   disagree, since the plan would otherwise be computed by the code you replaced, and the warning
-  goes into the log so **Copy log** carries it.
+  goes into the log so **Copy Log** carries it.
 
 The console prints the version it is actually running at every page load
 (`[ptp2re] PropagateTagsAndPerformers.js <version> loaded`), which is the one number a cached script
@@ -788,7 +832,7 @@ is nothing to compare.
 
 ## Installing
 
-Copy the `PropagateTagsAndPerformers` folder into your Stash plugins directory (next to your
+Copy the `GTTx-PropagateTagsAndPerformers` folder - and `GTTx-Core` beside it - into your Stash plugins directory (next to your
 `config.yml`, usually `~/.stash/plugins/`) so that you have:
 
 ```

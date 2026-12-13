@@ -1,0 +1,13 @@
+id: GTTx-FindDuplicateUrls
+name: ᝯㄝₓ Find Duplicate URLs
+metadata:
+  description: "Which scenes, galleries, images, performers, studios and groups hold the same URL? Two of them holding one URL may be one thing entered twice. This plugin lists every URL more than one of them holds, each opening to its holders, and offers a merge where Stash can merge two.\n\nRun it from Settings - Tasks - Plugin Tasks. URLs are compared without their case, the http or https before them, a leading www., a #fragment and a last slash. The scan reads Stash alone, and opens and checks no URL. Nothing is written before the Merge or Apply of a plan, but for the two buttons on the line of a URL: Accept Duplicates, which records on each entity holding it that the URL is rightly shared, so it is not listed again, and the trash can, which deletes it from every entity holding it."
+version: 1.0.0
+date: "2026-12-11 21:48:27"
+requires:
+- GTTx-Core
+files:
+- screenshots/find.png
+- FindDuplicateUrls.js
+- FindDuplicateUrls.yml
+- README.md

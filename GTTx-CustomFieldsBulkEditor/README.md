@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console. `custom_fields` on the [<abbr title="Which kind of entity an item is - scene, image, gallery, performer, studio, group, tag or scene marker. Much here is set, searched or run per entity-type.">entity-types</abbr>](../GLOSSARY.md#entity-type), and
 `CustomFieldsInput` on their update mutations, are what this plugin is built on.
 
@@ -64,7 +64,7 @@ Each of those colored boxes is a **pill**, and clicking one does something:
 
 | Pill | Click |
 | --- | --- |
-| `"Beach Day" (412)` | Opens that entity's page in a **new tab** — or in this one, if ᝯㄝₓ Core's **Open Links in the Same Tab** is on. Hovering it opens a card: the entity's picture and the handful of fields it is recognized by — its studio, performers, tags, date and rating, or for a tag its aliases, parents, children and description. It is read on the first hover, never while the list is drawn. |
+| `"Beach Day" [412]` | Opens that entity's page in a **new tab**. Hovering it opens a card: the entity's picture and the handful of fields it is recognized by — its studio, performers, tags, date and rating, or for a tag its aliases, parents, children and description. It is read on the first hover, never while the list is drawn. |
 | `shoot`, `2019-07` | **Copies** that text to the clipboard. The pill flashes green (ᝯㄝₓ Core's Match Background Color), or red if the copy failed (its Error Message Background Color). |
 | `Added`, `Replaced`, `Deleted` *(after Apply)* | Nothing. It is a label. |
 
@@ -90,13 +90,13 @@ with no colors to paste into anything.
   (case-insensitive substring, all of them applied together) — in that order, which is the order a
   line reads: which entity, then which field on it, then what it holds.
 - **Filter by Entity** matches the entity as the line shows it — name, a space, then the id in
-  brackets — so `Beach Day (412)`, `Beach Day` and `(412)` all reach that entity's fields.
+  brackets — so `Beach Day [412]`, `Beach Day` and `[412]` all reach that entity's fields.
 - Each of the three has a mode beside it: **contains**, or **omits** for its exact complement. An
   empty box filters nothing in either mode.
 - Each also has a **×** at the right-hand end of its box, showing only while there is something
   to empty.
-- Each also **remembers the last ten things typed into it** and offers them back as you type, as
-  the browser's own autocomplete. Each box keeps its own list — an entity name, a field name and a
+- Each also **remembers the last ten things typed into it** and offers them back in a list under the box: a press on
+  the box, or the down arrow, shows them all, and typing narrows them. Each box keeps its own list — an entity name, a field name and a
   value are three different vocabularies — and an entry is kept when you leave the box, not on
   every keystroke. The lists live in this browser, not in your library or in the plugin settings.
 - The dropdown beside **Filter by Value** also offers three modes that are the whole query on
@@ -110,6 +110,8 @@ with no colors to paste into anything.
 
   Whatever they leave showing is exactly what **Apply** writes to.
 - Scroll it, select it, copy it — there is no export button because there does not need to be one.
+- A performer linked to a [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">stash-box</abbr>](../GLOSSARY.md#stash-box) has ᝯㄝₓ Core's [SB over ID mark](../GTTx-Core/README.md#linked-to-a-stash-box) after its name, its links in the mark's
+  tooltip. The mark is no part of a line selected or copied.
 - Very long listings stop at **as many lines on screen as ᝯㄝₓ Core's Lines Drawn at Once says** (1,000 by default), with a last line saying how many are not
   shown. Only the display is capped: the counters, Apply and Undo all still cover everything you
   selected. Use the filters to see the rest.
@@ -127,8 +129,8 @@ with no colors to paste into anything.
   155,000 lines cannot answer by being scrolled. Every name in it **copies itself when
   clicked**, like the names in the listing. Messages sit in the same box as the listing,
   in the order they happened, and nothing is cleared until you close the dialog.
-- **Copy log** copies the counters and then the whole log in that same order — every message
-  and every listing, including the lines that cap leaves off the screen. **Save log** downloads
+- **Copy Log** copies the counters and then the whole log in that same order — every message
+  and every listing, including the lines that cap leaves off the screen. **Save Log** downloads
   the same text as a file.
 - Entities carrying **no** custom fields get **one line each**, marked `␀`, so the filters reach
   them and so does **Apply**. Setting a field on exactly those is **Fields → Without fields**
@@ -201,8 +203,8 @@ Exactly what changed is listed under what was there, one line per entity, with w
 front and `␀` for the side where there is nothing:
 
 ```
-Replaced Scene "Beach Day" (412): source🟰dvd ⇒ source🟰bluray
-Added    Scene "Rooftop" (417): ␀ ⇒ source🟰bluray
+Replaced Scene "Beach Day" [412]: source🟰dvd ⇒ source🟰bluray
+Added    Scene "Rooftop" [417]: ␀ ⇒ source🟰bluray
 ```
 
 A **Remove** reads the other way round — `Deleted … source🟰dvd ⇒ ␀` — and after an **Undo** the
@@ -220,8 +222,8 @@ screen.
 was one, and removing the field again where there was not. It is a field-by-field inverse, not a
 restore of the whole record, so an unrelated edit made in between is not reverted.
 
-It asks first: the first click arms the button and shows the count (*Undo 37 changes?*), the second
-performs it. The arming lapses after a few seconds.
+One press performs it. Where ᝯㄝₓ Core's **Ask Twice: Other Writes** is on it [asks twice](../GTTx-Core/README.md#asking-twice): the first press shows the
+count (*Press again to undo 37 changes*), the second performs it, and the question lapses after four seconds.
 
 It only reaches **this dialog's own writes**, and only **while the dialog stays open**. Closing the
 dialog ends it — after that, ᝯㄝₓ Core's Undo History takes an Apply back. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo). Nothing else ends it: Undo stays in the footer after you have used it (pressing it
@@ -247,7 +249,7 @@ schema fact, not a gap in this plugin.
 
 ## Custom field descriptions
 
-Settings → Tasks → **Manage Custom Field Descriptions and [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locks</abbr>](../GLOSSARY.md#lock)...** scans the library and shows every custom
+Settings → Tasks → **Manage Custom Field Descriptions and [<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locks</abbr>](../GLOSSARY.md#lock)...** scans the library and shows every custom
 field it found on the left, with how many entities carry each. Pick one and you get a box to
 describe it in, a lock to protect it with (see [Locked custom fields](#locked-custom-fields)) and a
 list of exactly what carries it; the description then shows as a tooltip on
@@ -275,7 +277,7 @@ plugin to do, and it only ever touches fields this store already knows about.
 Some details worth knowing:
 
 - **Nothing is written until Apply**, including the tag itself. A field marked `*` in the left pane
-  has an unsaved edit; `•` means it already has a description.
+  has an unsaved edit; `•` means it already has a description. Its tooltip and the legend say so too.
 - **The pane reads Name, then Description.** The field's name is in an editable box on the first
   line, the description box is under a heading of its own, and the read-only list of what carries
   the field is under that. That list marks a value that is not text — `num`, `bool` or `null` —
@@ -284,27 +286,48 @@ Some details worth knowing:
 - **Changing the name renames the field.** Type a new one in that box and leave it — press Enter,
   or click elsewhere — and the rename is staged. An **Undo Rename** button then appears beside the
   box; pressing it puts the library's own name back and takes the staged rename off. The box is
-  live as soon as a field is picked, whether or not the description has been touched. It **[<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply or Proceed.">stages</abbr>](../GLOSSARY.md#staging)** the
+  live as soon as a field is picked, whether or not the description has been touched. It **[<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply N Changes.">stages</abbr>](../GLOSSARY.md#staging)** the
   rename, like everything else here: the left pane shows the new name at once, and **Apply** is what
   writes it across every entity carrying the field — with its description — while **Undo** puts the
   old name back. Typing the library's own name back in takes a staged rename off too. **Rescan** is held back while one is staged, since it would re-read a library the rename has
   not reached yet; Apply, or close the dialog to discard it.
   - A name another custom field already has is **refused** — that is a merge, not a rename, and it
     would overwrite the values already under that name.
-  - The **Hide from Add Lists** field cannot be renamed here: its name is a setting, and this
-    dialog already handles the other direction (change the setting, then **Migrate**). Renaming it
-    from the list would leave the setting pointing at a name nothing carries.
+  - The **Hide from Add Lists** field is renamed as any other field a setting names: its setting goes with it.
   - One rename at a time. A second is refused until the first is applied.
+  - **A field a ᝯㄝₓ setting names takes its setting with it.** Rename one here and **Apply** writes the new name into
+    that setting first, then renames the field across the library; **Undo** puts both back. The log names the setting. A name
+    the setting could not take - one another ᝯㄝₓ field goes by, or over 64 bytes - is refused before it stages. The page
+    then asks for a reload, since the plugins on it still hold the old name.
+- **What is edited and not yet applied shows where it is.** Its row in the list is bold behind a bar, with a `*` before the
+  name, and the box holding the edit - the name or the description - is outlined. **Apply**'s tooltip lists each thing a
+  press would write: a rename with its count, each description added, changed or deleted.
+- **A rename a setting asks for.** When a ᝯㄝₓ plugin's setting gives one of its custom fields a new name - in
+  [Core](../GTTx-Core/README.md)'s **Custom Field Names...**, or a field-name box of a plugin's own settings - the
+  **Rename N from "old"...** button beside that box opens this dialog on the rename, staged: the log says how many entities move.
+  Opened any other way, this dialog offers the same rename itself once its scan finds the old name still carried: a
+  **Rename N to "new"** button, one field at a time. Either way the field is selected in the list. Its row reads `old → new`, the arrow in the highlight color, as the row of a
+  rename typed by hand does; the name box holds the new name, outlined, and is not typed in - the setting gives that name.
+  A locked field is shown **unlocked once** for this rename: Apply moves its lock to the new name. A description a plugin
+  already wrote for the new name, while nothing carries that name yet, is shown on the field being renamed and goes with it.
+  **Apply** writes it and **Undo** puts the old name back. Three things differ from a rename typed here, since the plugins
+  already write under the new name: an entity holding both names keeps both, and the log counts them; a description the new
+  name already has is kept; and a **lock does not stop it** - the lock moves to the new name, and stays on the old one too
+  while anything still carries it.
 - **`[orphan]`** is a description whose custom field no entity carries any more. It is kept rather
-  than dropped — a field you cleared today may come back tomorrow — and **Prune orphans** clears
+  than dropped — a field you cleared today may come back tomorrow — and **Prune Orphans** clears
   them all in one press, staged like everything else. The rows go with them: an orphan row is a
   description with no field behind it, so once the description is gone there is nothing left to
   show. The log lists what was pruned, and Apply writes it. With no orphan to clear, the button is
-  grayed out.
+  grayed out. A locked orphan is kept: unlock it first. Its `[orphan]` mark keeps the highlight
+  color under the lock's red, so every orphan shows at a glance.
+- **The trash after an orphan's name** deletes that one description, staged the same way: pick the
+  `[orphan]` row, press the trash, then Apply. On a locked orphan it is grayed out, and its tooltip
+  says to unlock it first with the lock before its name.
 - **`[store tag] x1`** is a field carried only by the tag the descriptions themselves live on — in
   practice the **Hide from Add Lists** field, which that tag wears to hide itself. The scan leaves
   that tag out, so this is what would otherwise read as an orphan; picking it names the tag, and
-  **Prune orphans** leaves it alone. The count is always one: that tag.
+  **Prune Orphans** leaves it alone. The count is always one: that tag.
 - **Apply does not close the editing.** It writes, reports what changed in the log, and leaves the
   box and the field list exactly where they were, so the next description can be typed straight
   away — Apply grays out again until there is something new to write.
@@ -346,13 +369,13 @@ still lists what it finds but writes nothing, and says so: its defaults are not 
 | **Skip Images in the Whole-Library Task** | off | Leaves Images out of the library-wide task, so it covers the other six types only. Images are usually the most numerous type by a wide margin, and reading them can be most of the wait. The dialog says in an `[INFO]` line when it is on. It applies to the descriptions task too, where a field only images carry will then read as an orphan. |
 | **Description Store Tag Name** | `ᱜ╦╦🞮 🗃️🔌 🛂🧲 🛠🛈🖫 ❌∙` | The name of the tag that holds every custom field's description. Changing it **renames the existing tag** rather than starting a second store — the tag is found by a marker custom field (`ᱜ╦╦🞮_🛂🧲_🛠🛈🖫_desc_store`), not by its name. Leave it empty to go back to the default. Once a store exists, a **🔗** appears on the value's own line, left of **Edit**, linking to the tag the descriptions are actually on — found by that marker, so it is right even before a rename has been applied. Hover it for what that tag is: its picture, its aliases, its [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">parents</abbr>](../GLOSSARY.md#parent), its children and its description. |
 | **Hide from Add Lists - Custom Field Name** | `ᱜ╦╦🞮_exclude_from_add_list` | Entities carrying this custom field are hidden from Stash's add/select dropdowns. Any value other than empty, `0` or `false` counts as marked. Clear the setting to switch the filtering off. Renaming that field with the dialog's **Rename** mode on every entity carrying it moves this setting with it; a rename of only some of them leaves the setting on the old name, which the rest still carry, so the renamed ones are no longer hidden. A **ⓕ** beside the value hovers to the field's own description, how many entities carry it and the first ten of them — read on hover, never on the page's own redraw ([the custom-field mark](../GTTx-Core/README.md#links-cards-and-tooltips)). |
-| **Locked Custom Fields** | empty | Custom fields no bulk edit, and no edit on Stash's own forms, may change, as exact names separated by commas — for example `ᱜ╦╦🞮_Original_Filename, ᱜ╦╦🞮_Variant_Base_Name`. Shown on the settings page, each name with a ⓕ to hover for its description and what carries it; changed only by the lock in front of a field's name in the descriptions dialog, since Stash's own Edit box would not see that write until a reload. See [Locked custom fields](#locked-custom-fields). |
+| **Locked Custom Fields** | `ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan`, the field [Orphan Cleanup](../GTTx-OrphanCleanup/README.md#protecting-what-you-keep) protects orphans with, and `ᱜ╦╦🞮_Perf_Auto_Tag_Perf_Ignore`, `ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Kept` and `ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Keep_Off`, the fields [Performer Auto-Tag](../GTTx-PerformerAutoTag/README.md) marks performers with, and `ᱜ╦╦🞮_StashBox_Official_Names` and `ᱜ╦╦🞮_StashBox_Reviewed`, where [Stash-Box Sync](../GTTx-StashBoxSync/README.md) keeps a stash-box's names and the URLs checked against it, and `ᱜ╦╦🞮_Annotations` and `ᱜ╦╦🞮_Notes`, where ᝯㄝₓ Annotator keeps your annotations - the name it has by default, and the one it had before - and `ᱜ╦╦🞮_Do_Not_Propagate_Tag`, which keeps a tag out of [Propagate Tags and Performers to Related Entities](../GTTx-PropagateTagsAndPerformers/README.md), `ᱜ╦╦🞮_Original_Filename`, where [Scene Filename Manager](../GTTx-SceneFilenameManager/README.md) keeps a file's first name, and `ᱜ╦╦🞮_Do_Not_Auto_Rename`, `ᱜ╦╦🞮_Variant_Base_Name` and `ᱜ╦╦🞮_Variant_Stash_ID`, which [Scene Variants](../GTTx-SceneVariants/README.md) reads and keeps, so no edit by hand takes a mark off; empty it to lock nothing. A list you already keep gets each added once, after what it holds; taken off again, it is never added back. Another plugin may ask for its own field the same way, once | Custom fields no bulk edit, and no edit on Stash's own forms, may change, as exact names separated by commas — for example `Rating_Source, Checked_By`. Shown on the settings page, each name with a ⓕ to hover for its description and what carries it; changed only by the lock in front of a field's name in the descriptions dialog - the row's **Manage Custom Field Descriptions and Locks...** button opens it - since Stash's own Edit box would not see that write until a reload. See [Locked custom fields](#locked-custom-fields). |
 
 The settings are read when you press a task button or open the **"..."** dialog, so changing one and
 running the task in the same session does what it says. **Skip Images** does not affect a selection — the **"..."** menu acts
 on exactly what you selected, image lists included.
 
-**The two names are written into your settings the first time the plugin loads**, since Stash has no
+**The two names and the lock list are written into your settings the first time the plugin loads**, since Stash has no
 default value for a plugin setting and the boxes would otherwise read as empty while the plugin used
 the defaults above. Whatever you have put there is never written over — including a box you have
 **cleared on purpose**, which is a different thing from one that was never set: an empty **Hide from
@@ -365,37 +388,53 @@ custom field names its entities hold ([ᝯㄝₓ Core](../GTTx-Core/README.md#li
 ## Locked custom fields
 
 A locked field's **name**, **description** and **values** cannot change, and it cannot be
-**removed** from an entity. It can still be **added** where an entity does not have it. In detail:
+**removed** from an entity. It can still be **added** where an entity does not have it. That holds for edits by hand -
+on Stash's form and in this plugin - and for the presses that rewrite text across the library. A ᝯㄝₓ plugin that keeps a field
+of its own writes it all the same, locked or not: Performer Auto-Tag its marks and reasons, Scene Filename Manager its archive,
+Scene Variants its [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) field, Orphan Cleanup its protection. In detail:
 
 - **On Stash's own edit form** a locked field's value box is read-only — the same color as the
-  others, with a no-entry cursor — and its remove button gone, with a 🔒 tooltip saying why; and a save from Stash's page that would still change or remove its value
-  is refused before it reaches Stash, with a message saying which field and that nothing was written.
-  Adding it where the entity does not have it is allowed.
+  others, with a no-entry cursor — and its remove button gone, with a 🔒 tooltip saying why. Stash's page saves every field
+  it holds, so when another write changed a locked field after the page was read, the stored value is kept in place
+  of the page's older one and the rest of the save goes through — a rename, say — with a notice naming the field.
+  Any other save that would change or remove a locked value is refused before it reaches Stash, with a message
+  saying which field and that nothing was written. Adding it where the entity does not have it is allowed.
 - **Overwrite** and **Remove** on a locked field, and a **Rename** away from one, are refused: Apply
   is disabled and its tooltip says why. **Add** stays open, because it never overwrites — it only
   sets the field on entities that do not carry it — and so does a Rename *onto* a locked name, which
   already refuses every entity carrying that name.
 - The descriptions dialog refuses to rename a locked field, and **Migrate** does not write a rename
-  to or from one. **Undo** puts back the rest, but never removes a locked field: an entity that got
-  it from an Add (or a Rename onto it) keeps it, and the log says so.
+  to or from one. **Undo** takes back all of it, a locked field an Add (or a Rename
+  onto it) gave an entity too: a lock stops edits by hand, not the undo of this dialog's own write.
+  The log names the locked fields it takes off.
 - In the descriptions dialog a locked field is **red** in the list, the lock in front of its name is
   closed (🔒) and the heading reads **Name (Read-only)**; an unlocked one has an open lock (🔓). **The
-  lock is a switch**: pressing it writes the field into, or out of, the **Locked Custom Fields**
-  setting at once, and the log says so. It is a setting, not the library, so Apply has no part in
-  it. A field with a rename staged is not locked until the rename is undone.
+  lock is a switch with three states**, a press going from one to the next:
+  - **Locked** (🔒).
+  - **Unlocked once** (🔓 with a highlighted **1**): the field can be edited and renamed in this dialog until its next
+    **Apply**, which locks it again - on its new name, if it was renamed. Nothing is written by the press: the field stays in
+    the **Locked Custom Fields** setting, so every other dialog still holds it locked, and closing this one leaves it locked.
+  - **Unlocked** (🔓): the press takes the field out of the **Locked Custom Fields** setting at once, and the log says so;
+    one more press writes it back in. That is a setting, not the library, so Apply has no part in it.
+
+  A field with a rename staged is not locked until the rename is undone.
 - A locked field's **description** is locked with it: read-only in the descriptions dialog, kept by
   **Prune**, and skipped when another plugin (ᝯㄝₓ Entity Name Maintainer) updates descriptions. A
-  plugin documenting its own field where there is no description yet can still add one.
+  plugin documenting its own field where there is no description yet can still add one, and one
+  whose field this plugin locks by default can bring its own older text up to date: only while the
+  stored text is, word for word, the one that plugin filed - a description you wrote is never
+  touched.
 - [ᝯㄝₓ Find & Replace Entities by Text Content](../GTTx-FindEntitiesByTextContent/README.md)'s **Replace**
   leaves a locked field's name and value alone, and never renames a field onto a locked name.
 
 It is for the fields you or another plugin keep by hand — an archived filename, a pinned [<abbr title="The title a variant set's partials are named after.">base-title</abbr>](../GLOSSARY.md#base-title) —
 that one bulk press could otherwise rewrite across the library. [ᝯㄝₓ Entity Name
-Maintainer](../GTTx-EntityNameMaintainer/README.md), [ᝯㄝₓ Find & Replace](../GTTx-FindEntitiesByTextContent/README.md),
-[ᝯㄝₓ De-Spicer](../GTTx-DeSpicer/README.md), [ᝯㄝₓ Scene Variants](../GTTx-SceneVariants/README.md) and
-[ᝯㄝₓ Scene Filename Manager](../GTTx-SceneFilenameManager/README.md) honor the same list. On Stash's own edit
+Maintainer](../GTTx-EntityNameMaintainer/README.md), [ᝯㄝₓ Find & Replace](../GTTx-FindEntitiesByTextContent/README.md) and
+[ᝯㄝₓ De-Spicer](../GTTx-DeSpicer/README.md) honor the same list. On Stash's own edit
 form a locked field's value box is read-only and its remove button gone, and a save that would still
-change or remove its value is refused before it reaches Stash. Names are matched exactly, case included.
+change or remove its value is refused before it reaches Stash. The exception is a sibling's own editor
+that sends its field inside Stash's save - [ᝯㄝₓ Alternate Titles & Studios](../GTTx-AlternateTitlesAndStudios/README.md#alternate-titles)'
+two lists, [ᝯㄝₓ Annotator](../GTTx-Annotator/README.md)'s annotations - whose value goes through, that value alone. Names are matched exactly, case included.
 
 ## Relationship to the other plugins in this repo
 
@@ -407,10 +446,11 @@ and it will not refuse.
 
 Several of them work with custom fields, and this plugin is where they look:
 
-- **Locked Custom Fields** is asked through ᝯㄝₓ Core before any of them writes a custom field.
-  `ᝯㄝₓ Scene Filename Manager`, `ᝯㄝₓ Scene Variants`, `ᝯㄝₓ Entity Name Maintainer`,
-  `ᝯㄝₓ Find & Replace Entities by Text Content` and Core's own Undo History never change or remove
-  a locked field ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
+- **Locked Custom Fields** is asked through ᝯㄝₓ Core by the plugins that rewrite text across the library:
+  `ᝯㄝₓ Entity Name Maintainer`, `ᝯㄝₓ De-Spicer` and `ᝯㄝₓ Find & Replace Entities by Text Content` never change
+  or remove a locked field. A plugin that keeps a field of its own - `ᝯㄝₓ Scene Filename Manager`,
+  `ᝯㄝₓ Scene Variants` - writes it locked or not. An undo - Core's Undo History, or a plugin's own Undo -
+  still takes back what its own write did to one, and says so.
 - **Descriptions**: `ᝯㄝₓ Scene Filename Manager`, `ᝯㄝₓ Scene Variants` and
   `ᝯㄝₓ Propagate Tags and Performers to Related Entities` file a description for the fields they use in this plugin's
   store, never over one you wrote. The ⓕ Core puts beside a setting, in the Highlighted Text Color, naming a custom field reads
@@ -426,8 +466,8 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Edit Custom Fields Across the Whole Library | 552 MB | 1150 MB | 1150 MB |
-| Manage Custom Field Descriptions and Locks | 277 MB | 318 MB | 317 MB |
+| Edit Custom Fields Across the Whole Library | 580 MB | 1209 MB | 1209 MB |
+| Manage Custom Field Descriptions and Locks | 304 MB | 334 MB | 334 MB |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
@@ -479,8 +519,8 @@ edited in place without a version bump looks current to this check.
 
 ## Installing
 
-Copy the `CustomFieldsBulkEditor` folder into your Stash plugins directory
-(`<stash-config-dir>/plugins/`), then **Settings → Plugins → Reload Plugins**, and reload the page.
+Copy the `GTTx-CustomFieldsBulkEditor/` folder and `GTTx-Core/` into your Stash `plugins/` directory, press
+**Reload plugins** in Settings → Plugins, and reload the page.
 
 ## License
 

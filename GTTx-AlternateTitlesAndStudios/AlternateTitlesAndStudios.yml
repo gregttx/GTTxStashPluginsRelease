@@ -1,0 +1,18 @@
+name: ᝯㄝₓ Alternate Titles & Studios
+description: "A scene is often known by more than one title, and released by more than one studio: a title it had before, the one under \"Also Known As:\" in its details, a stash-box's own; a studio that took over, bought or republished it. This plugin keeps them in two custom fields, one per line: Alternate Titles, and Alternate Studios as \"Name [id]\".\n\nA scene's Edit tab gets a list under Title and one under Studio: type in the empty box that ends it, take off with the bin, and Save writes them with the rest of the form, even where the field is locked. Saving a new title asks whether to keep the old one. Hover a scene's title, on its page or its card, or its studio, to see them; a studio's page links to the scenes that name it.\n\nTwo tasks fill them from what the library already holds. Collect Alternate Titles takes the \"Also Known As:\" blocks and the stash-box titles ᝯㄝₓ Stash-Box Sync recorded; Collect Alternate Studios takes the recorded studios and, with ᝯㄝₓ Scene Variants installed, each variant's studio. Every change is listed first, nothing is written until you approve, and Undo works while the dialog stays open.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-AlternateTitlesAndStudios/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it. `plugins.tsx` topologically
+  # sorts on this and `useScript` sets `async = false`, so ᝯㄝₓ Core has finished
+  # running before this file begins - which is what lets the shared blocks be bound
+  # at load rather than looked up on every call.
+  requires:
+    - GTTxCore
+  javascript:
+    - AlternateTitlesAndStudios.js
+tasks:
+  - name: Collect Alternate Titles...
+    description: Put in the Alternate Titles field the titles a scene was known by before it - those under "Also Known As:" in its details, and a stash-box's recorded title where it is not the scene's - and offer to take each block out of the details once its titles are in the field, and to take off a title that repeats another or the scene's own. A line ending in a bare number is kept as written and listed apart for review. Nothing is written until you tick and press Apply N Changes.
+  - name: Collect Alternate Studios...
+    description: Put in the Alternate Studios field the studios a scene was also released by - each of its variants' studios, and a stash-box's studio recorded by Stash-Box Sync where it names one studio here - and offer to take off a line whose studio was deleted or merged since. One studio per line as "Name [id]"; the scene's own studio stays Stash's. Opens a dialog listing what would change, and nothing is written until Apply N Changes.

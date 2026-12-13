@@ -7,8 +7,9 @@
 // Copies tags and performers along Stash's own entity relationships - a scene's
 // performers' tags onto the scene, a gallery's images' performers onto the gallery,
 // a group's scenes' tags onto the group. It is always a *copy*: nothing is ever
-// removed from the source, and the only code here that removes anything at all is
-// the task dialog's Undo, taking back what that same dialog wrote.
+// removed from the source. The only code here that removes anything is the task
+// dialog's Undo, taking back what that same dialog wrote, and the Depropagate assist,
+// taking off the tags the user ticks.
 //
 // The design notes, and the reasoning behind the parts that look arbitrary, are in
 // AGENTS.md next to this file.
@@ -17,17 +18,13 @@
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
   //
-  // These used to be copies in this file, pinned byte-identical by a test that could
-  // prove the copies agreed and never that this plugin could run one. They are bound
-  // here instead: `ui: requires:` in the .yml is topologically sorted by Stash and
+  // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
-  // Binding rather than looking up per call is what keeps every call site below
-  // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.26.0 or newer, told by the newest export it binds (`styleOnce`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.styleOnce !== 'function') {
-    var NAME = 'ᝯㄝₓ Propagate Tags and Performers to Related Entities', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.26.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Propagate Tags and Performers to Related Entities', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[ptp2re] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -52,13 +49,15 @@
     mark();
     return;
   }
-  // Every plugin's settings through Core's one shared read.
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idCut = C.idCut || function (t) { return t; }, idMarks = C.idMarks || function (n) { return n; };
   // Shared with every ᝯㄝₓ plugin, from Core.
+  var tagQuoted = C.tagQuoted, quotedLink = C.quotedLink;
   var button = C.button, pickTagByNameOrAlias = C.pickTagByNameOrAlias, nptApi = C.nptApi, hide = C.hide;
   var pluginConfig = C.pluginConfig;
   var showDefaults = C.showDefaults, stripEllipsis = C.stripEllipsis, pickControl = C.pickControl,
     coopObject = C.coopObject, coop = C.coop, settle = C.settle, waitingOn = C.waitingOn,
-    domBus = C.domBus, plural = C.plural, linkTarget = C.linkTarget,
+    plural = C.plural, linkTarget = C.linkTarget,
     copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, droppedLine = C.droppedLine,
     holdWidth = C.holdWidth, tagTip = C.tagTip, tagLinkTitle = C.tagLinkTitle, entityTip = C.entityTip,
     splitTerms = C.splitTerms, nameMatchesAny = C.nameMatchesAny, cfTipMark = C.cfTipMark, settingsDialog = C.settingsDialog, logsToConsole = C.logsToConsole,
@@ -75,6 +74,9 @@
   var runLog = C.runLog, linesDrawn = C.linesDrawn;   // log lines kept in the DOM; all stay in `lines`
 
   var PLUGIN_ID   = 'PropagateTagsAndPerformers';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return ['f1ExcludeTargetWithTagName', 'f8ExcludeTagSubtreeName'].indexOf(key) !== -1; } });
   var PLUGIN_NAME = 'ᝯㄝₓ Propagate Tags and Performers to Related Entities';
   // The name the dialog wears. `PLUGIN_NAME` is the manifest's, and it has to stay
   // byte-identical to the `.yml` because Core's `settingsPage` finds this plugin's block
@@ -97,11 +99,11 @@
   // The one version that proves anything. The settings page reads the manifest over
   // GraphQL and goes current the moment plugins are reloaded, while the browser can
   // still be running a script it cached before the edit - so a heading reading one
-  // version over the previous one's behaviour is the normal look of a stale script,
+  // version over the previous one's behavior is the normal look of a stale script,
   // not a contradiction.
   // This constant travels inside the file. Bump it with the manifest and the yml;
   // the `version` suite fails if the three disagree.
-  var PLUGIN_VERSION = '7.0.0';
+  var PLUGIN_VERSION = '8.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is
   // told apart from one that never loaded at all: banner plus error means the new
@@ -134,7 +136,7 @@
   // Tasks, but run in the browser: this plugin has no exec, so a queued job could
   // only fail.
   var TASK_PROPAGATE_ALL = 'Propagate All...';
-  // The editor for the one setting the path block is now. It writes a setting rather
+  // The editor for the one setting the path block is. It writes a setting rather
   // than the library, and it is **not** a task: Stash's task list is for things that
   // act on the library, and this one only changes which paths are enabled. It opens
   // from the run dialog's own footer and from the button that takes over the Paths
@@ -146,21 +148,20 @@
   var SEL_ITEM_LABEL = 'Propagate...';
   // On a constant because `setState` swaps it for the reason the button is unavailable
   // and has to be able to put it back.
-  var PATHS_BTN_TIP = 'Choose which of the fourteen paths run. Saving there changes ' +
-    'nothing already planned above - press Rescan to plan with the paths you have just set.';
+  var PATHS_BTN_TIP = '# Choose which of the fourteen paths run\nSaving there changes ' +
+    'nothing already planned above - press **Rescan** to plan with the paths you have just set.';
   var TASKS = [TASK_PROPAGATE_ALL];
 
   var PAGE_SIZE      = 500;    // targets per page while walking the library
   var CHUNK_SIZE     = 100;    // target ids per bulk mutation
   var PROGRESS_TIP =
-    'Each segment is one pass: the entity-type it walks, then the pipeline stage it ' +
-    'runs in, then how many of that pass\u2019s entities have been read out of how ' +
-    'many it found. Stages run in order and a later one sees what an earlier one ' +
-    'added \u2014 markers put tags on a scene in stage 2, and stage 4 carries that ' +
-    'scene\u2019s tags on to its groups \u2014 so one type can appear more than once ' +
-    'with a different stage each time. A segment appears only once its pass has ' +
+    '# Each segment is one pass\nThe entity-type it walks, then the pipeline stage it ' +
+    'runs in, then how many of that pass\'s entities have been read out of how ' +
+    'many it found.\n\nStages run in order and a later one sees what an earlier one ' +
+    'added - markers put tags on a scene in stage 2, and stage 4 carries that ' +
+    'scene\'s tags on to its groups - so one type can appear more than once ' +
+    'with a different stage each time.\n\nA segment appears only once its pass has ' +
     'started.';
-  var UNDO_ARM_MS    = 4000;   // how long Undo stays armed for its second click
 
   // Auto-mode. The lease it takes is measured in the seconds one reaction lasts, not
   // the minutes a library-wide task does, so it gets its own much shorter TTL - a
@@ -174,18 +175,18 @@
   //
   // The five entities anything is ever written to. Everything a write needs hangs
   // off this table so a path only has to name its target - `bulk` for the task,
-  // `single` for auto-mode to watch, `route` for the manual buttons to recognise a
+  // `single` for auto-mode to watch, `route` for the manual buttons to recognize a
   // page, `fields` for the log to name the entity.
   //
   // `organized` records which of them actually have the flag - in Stash 0.31 that
-  // is scenes, galleries and images, but not groups. Flipping one entry here is all
+  // is scenes, galleries, images and studios, but not groups. Flipping one entry here is all
   // it takes if a later Stash adds it.
   //
   // The display name is `title` everywhere but groups, and `title` is *optional* on
   // all three, so each carries its own fallback: a scene falls back to its file, a
   // gallery to its file and then its folder (a gallery is a zip or a folder, and a
   // folder gallery has no file at all), an image to `visual_files` - `Image.files`
-  // is deprecated in favour of a union, so the concrete types have to be named.
+  // is deprecated in favor of a union, so the concrete types have to be named.
   var TARGETS = {
     scene: {
       key: 'scene', label: 'Scene', plural: 'Scenes',
@@ -233,7 +234,7 @@
 
   // ── Paths ─────────────────────────────────────────────────────────────────
   //
-  // The thirteen things this plugin can do, and the spine of everything below: the
+  // The fourteen things this plugin can do, and the spine of everything below: the
   // task, the auto-modes, the manual buttons and the cross-plugin declaration all
   // read this one table rather than each carrying their own list.
   //
@@ -372,13 +373,13 @@
   // which performer, which is the thing they have to open to understand or undo a copy
   // by hand. So each source carries the fields its own label needs.
   //
-  // The four that are also targets reuse the target's field list rather than repeating
+  // The five that are also targets reuse the target's field list rather than repeating
   // it: two lists describing one entity are two lists that can drift, and the fallback
   // chain reads whichever of them is present.
   // `one` is the by-id query field, needed by the source-side button probe to read a
-  // source's own payload. The four that reuse a `TARGETS` entry get it from there;
-  // these three carry their own, since nothing else in the plugin ever fetches a
-  // Performer, a Studio or a SceneMarker by id on its own.
+  // source's own payload. The five that reuse a `TARGETS` entry get it from there;
+  // these two carry their own, since nothing else in the plugin ever fetches a
+  // Performer or a SceneMarker by id on its own.
   var SOURCES = {
     performer: { label: 'Performer', fields: 'id name', one: 'findPerformer' },
     // A marker's title is optional and usually blank. `sourceLabel` falls back to the
@@ -451,33 +452,33 @@
   }
 
   // What a path's name says when hovered, built from the table rather than written
-  // out thirteen times: a row renamed or re-routed there cannot leave a tooltip
+  // out fourteen times: a row renamed or re-routed there cannot leave a tooltip
   // describing what it used to do. The two sentences after the first are the two
   // things `pathLabel` cannot fit - what the third mode means, and that a path has a
   // reverse in the table which, run together, drives both sides to one set.
-  function pathTip(path) {
+  // `laid`: for a tooltip, laid out (ᝯㄝₓ Core's `# `) - what it adds the lead, the rest under it.
+  function pathTip(path, laid) {
     var t = TARGETS[path.target].label;
     var what = path.kind === 'performers' ? 'performers' : 'tags';
-    var tip = 'Adds the ' + what + ' of each ' + t + '\u2019s ' + path.source.toLowerCase() +
-      (path.hops === 2 ? ', reached through its scenes,' : '') + ' onto the ' + t + '.';
+    var lead = 'Adds the ' + what + ' of each ' + t + '\'s ' + path.source.toLowerCase() +
+      (path.hops === 2 ? ', reached through its scenes,' : '') + ' onto the ' + t, tip = lead + '.';
     if (path.common) {
       tip += ' Common tags only adds a tag when every one of them carries it.';
     }
     if (path.commonOnly) {
       tip += ' Only the tags every one of them carries: one ' + path.source.toLowerCase().replace(/s$/, '') +
-        '\u2019s tag would otherwise reach the ' + t + ', and through it every other.';
+        '\'s tag would otherwise reach the ' + t + ', and through it every other.';
     }
     if (path.pair && pathById(path.pair)) {
       tip += ' Runs opposite to ' + pathLabel(pathById(path.pair)) +
         '; with both on, the two converge on one set of tags.';
     }
-    return tip;
+    return laid ? '# ' + lead + (tip.length > lead.length + 1 ? '\n' + tip.slice(lead.length + 2) : '') : tip;
   }
 
   // How the paths are laid out wherever they are shown together - the dialog's three
   // columns, and the settings row's listing. It is the user's own grouping, not
-  // pipeline order: performer-carrying paths, then the two-way image/studio ones,
-  // then the two aggregations into a Group that carry a mode.
+  // pipeline order.
   //
   // **Presentation only.** `PATHS` is still the order a run walks, the order
   // `formatPaths` writes and the order the dialog's head says matters; this decides
@@ -558,7 +559,7 @@
   // **A reverse pair takes the same `off`, not opposite ones.** The perpendicular is
   // taken from each arrow's own direction, which is already reversed, so equal offsets
   // put the two curves on opposite sides of the line - and opposite offsets put them
-  // on the same side, which is what the first draft of this did.
+  // on the same side.
   //
   // Anything a layout stored in the browser says replaces the entry here; see
   // `storedLayout`.
@@ -593,7 +594,7 @@
     };
   }
 
-  // Where the ray from `p` towards `q` leaves `p`'s box. `p` is a chip centre, so it
+  // Where the ray from `p` towards `q` leaves `p`'s box. `p` is a chip center, so it
   // is inside the box by construction and the near side is whichever of the two
   // slabs it reaches first.
   function diaExit(p, q, box) {
@@ -740,10 +741,9 @@
     return PATHS.filter(function (p) { return pathOn(s, p); });
   }
 
-  // A manual button's caption: "Copy [all|common] [Tags|Perfs] [to|from] all
-  // <plural>". Only the two paths carrying a "common tags only" toggle (`e1`'s
-  // `tags:scene>group`, `e6`'s `tags:subgroup>group`) have a `{mode}` token to fill in
-  // - every other path's `button` is already the final string, same as it always was.
+  // A manual button's caption: "Add [all|common] [Tags|Perfs] [to|from] all
+  // <plural>". Only the paths with a "common tags only" mode have a `{mode}` token to
+  // fill in - every other path's `button` is already the final string.
   // Reads whichever mode is currently configured, so the two buttons whose meaning
   // depends on it never show a caption the setting has moved past.
   function buttonLabel(path, s) {
@@ -779,19 +779,14 @@
   // the declaration order is gone by the time Stash has parsed it, and the settings
   // page renders the keys sorted alphabetically. The blocks are
   //
-  //   a1-a3  what starts a run: the buttons, the staging flag (dialog-only, set
-  //          where the buttons are), then the two auto-modes as one line
-  //   b1-b5  paths into Scenes
-  //   c1-c2  paths into Galleries
-  //   d1     paths into Images
-  //   e1-e7  paths into Groups, each "common tags only" mode directly under the
-  //          path it modifies
-  //   f1-f4  the exclusion filters
-  //   g1     logging, last - it changes no behaviour
+  //   a1-a3  what starts a run: the manual buttons as one line, the staging flag
+  //          (dialog-only, set where the buttons are), then the auto-modes as one line
+  //   b1     the fourteen paths as one line
+  //   f1-f8  the exclusion filters
   //
-  // The suffixes are kept recognisable against the two sibling plugins
+  // The suffixes are kept recognizable against the two sibling plugins
   // (`ExcludeTagWithIgnoreAutoTag` is the same words in all three); only the letter
-  // differs, because this plugin has five blocks of paths that they do not.
+  // differs.
   //
   // A key is also the **storage key** Stash saves the value under, so renaming one
   // silently resets it for every install and strands the old value in the config.
@@ -808,7 +803,7 @@
     // `a1ShowManualButtons`, the one switch this replaced, is read only by the
     // migration in `settingsFrom` and retired by the buttons dialog's first Save.
     a1ManualButtons: '',
-    // Inverted on purpose, the one setting here that is. The behaviour we want by
+    // Inverted on purpose, the one setting here that is. The behavior we want by
     // default is staging, so it has to be what "off" selects - otherwise the box
     // would read off while acting on, and the first click on it would send true
     // rather than false. Any new boolean whose desired default is "on" needs the
@@ -821,8 +816,8 @@
     // the migration in `settingsFrom` and retired by the auto dialog's first Save.
     a3AutoPropagation: '',
 
-    // The thirteen path toggles and the two "common tags only" modifiers, as one
-    // line. See the block below for why they are a string rather than fifteen rows.
+    // The fourteen paths, each with its mode, as one line. See the block below for
+    // why they are a string.
     b1Paths: '',
 
     f1ExcludeTargetWithTagName: '',
@@ -837,23 +832,29 @@
     f4ExcludeTagWithCustomFieldName: 'ᱜ╦╦🞮_Do_Not_Propagate_Tag',
     // The one filter here whose rule belongs to another plugin, which is why it is
     // asked rather than copied. See `nptPruners`.
-    f5SkipTagsNormalizeWouldPrune: false,
+    f5SkipTagsNormalizeWouldPrune: true,
     f6ExcludeTagNameContains: '',
     f7TagNameSeparator: '',
     f8ExcludeTagSubtreeName: '',
 
   };
+  // Every setting's default, for Core's Reset to Default Settings . The old keys a
+  // setting is still read from while it is empty go with it (`_drop`), or the reset would not stick.
+  C.settingDefaults(PLUGIN_ID, function () {
+    var out = {}, k, paths = [];
+    for (k in DEFAULTS) if (hasOwn(DEFAULTS, k)) out[k] = DEFAULTS[k];
+    for (k in LEGACY_PATH) if (hasOwn(LEGACY_PATH, k)) paths.push(LEGACY_PATH[k]);
+    out._drop = { b1Paths: paths, a1ManualButtons: ['a1ShowManualButtons'], a3AutoPropagation: ['a3AutoOnTargetUpdate', 'a4AutoOnSourceUpdate'] };
+    return out;
+  });
 
   // ── The path setting string ───────────────────────────────────────────────
   //
   // One STRING setting holds all fourteen paths: `tags:performer>scene=ON,
-  // tags:scene>group=COMMON`. It replaced thirteen "Tags - ... to ..." booleans plus
-  // the two "common tags only" modifiers that qualified two of them - fifteen rows,
-  // five alphabetical blocks deep, in which the pair a modifier belonged to could
-  // only be inferred from the wording of its name.
+  // tags:scene>group=COMMON`.
   //
-  // A path is off, on, or - for the two that carry `common` - on for the tags every
-  // source shares. That is three states for two of them, and a Stash plugin setting
+  // A path is off, on, or - for those that carry `common` - on for the tags every
+  // source shares. That is three states for some of them, and a Stash plugin setting
   // is BOOLEAN, NUMBER or STRING with no tri-state and no repeated group, which is
   // the same wall `NormalizeParentTags` hit with its seven per-type modes. The answer
   // is the same too: one line, and the "Path Settings..." task is the editor for it.
@@ -869,8 +870,8 @@
   // `<path id>=<mode>` is picked out wherever it sits, in any order, in any case,
   // with any separators between the pairs; everything else is ignored, and a path
   // nobody mentioned is off. What is written back is the enabled paths only, in
-  // `PATHS` order - unlike the sibling's seven pairs, thirteen `=OFF` entries would
-  // be a line nobody could read for the two that matter, and an absent path already
+  // `PATHS` order - unlike the sibling's seven pairs, fourteen `=OFF` entries would
+  // be a line nobody could read for the few that matter, and an absent path already
   // means off.
   var PATH_OFF = 'off', PATH_ON = 'on', PATH_COMMON = 'common';
   var PATH_TOKEN = { on: 'ON', common: 'COMMON' };
@@ -888,7 +889,7 @@
     return path.common ? [PATH_OFF, PATH_ON, PATH_COMMON] : [PATH_OFF, PATH_ON];
   }
 
-  // ALL is accepted as a synonym of ON because that is the word the two mode-carrying
+  // ALL is accepted as a synonym of ON because that is the word the mode-carrying
   // paths' own selector shows, and someone typing the line by hand reads it there.
   // COMMON on a path that has no common mode is just "on": the path is enabled, and
   // the qualifier it does not have is dropped rather than the pair being ignored.
@@ -912,7 +913,7 @@
   }
 
   // How many `<something>=<something>` pairs the string holds that this script did
-  // *not* recognise. Neither a path id nor a mode contains an `=`, so the count of
+  // *not* recognize. Neither a path id nor a mode contains an `=`, so the count of
   // `=` is how many pairs were meant, and anything left over is a pair this copy
   // cannot read - a hand edit, or a path id a newer release knows and this one does
   // not. It is what stands between "rewrite this in canonical form" and "delete the
@@ -1065,13 +1066,13 @@
     // until asked for and grayed out while there is no reaction for it to silence.
     ['silent', 'Silent Auto-propagation',
       'On: a reaction writes the moment Stash saves. Off: a dialog lists what the ' +
-      'save would add - every line ticked - and nothing is written until you press OK.', 'strong'],
+      'save would add - every line ticked - and nothing is written until you press Apply N Changes.', 'strong'],
     ['depropagate', 'Suggest Tag Auto-removal - Depropagate assist',
       'When a save takes away something tags came from along an active path - a scene\'s ' +
       'performer, studio or group, an image\'s gallery, a group\'s studio or sub-group, or a ' +
       'scene, image, group or marker leaving what it belonged to - offer to remove the tags it ' +
       'brought that nothing still related carries. Listed unticked; only what you tick is ' +
-      'removed, and only on OK.', 'semi'],
+      'removed, and only on Apply N Changes.', 'semi'],
   ];
 
   function parseAuto(raw) {
@@ -1089,17 +1090,15 @@
   // The setting in words rather than in tokens, for the settings row: `Tags:
   // Performers → Scenes (Common tags only)`, one entry per enabled path and every one
   // of them highlighted - a path that is on is one this plugin writes along. Nothing is
-  // listed for a path that is off; thirteen grayed-out entries would bury the two
+  // listed for a path that is off; grayed-out entries would bury the ones
   // that are not.
   //
   // **Three columns, filled top to bottom, in `PATH_COLUMNS` order** - the same
   // order and the same grouping the dialog lays out, so a path is in the same place
-  // wherever it is shown. Thirteen stacked lines was a column of text taller than
-  // every other row on the settings page put together, and the grouping is what keeps
-  // three columns cheap: the two entries carrying a mode are half as long again as
-  // the rest and share the last column, so the other two stay narrow.
+  // wherever it is shown. One stacked column would be taller than every other row on
+  // the settings page put together.
   //
-  // Not pipeline order, and that is deliberate on both sides now: what a run walks is
+  // Not pipeline order, and that is deliberate on both sides: what a run walks is
   // `PATHS`, which is what `formatPaths` writes and what the dialog's head describes.
   // This lists which paths are on.
   //
@@ -1123,7 +1122,7 @@
     // the rest is not. Without it the row is a short list with nothing to explain why.
     // `!on.length` is the other half of the same question: a stored value that yields
     // no paths at all is unread whether or not it contains anything pair-shaped, and
-    // a string with no `=` in it counts no unrecognised pairs by construction.
+    // a string with no `=` in it counts no unrecognized pairs by construction.
     if (text && (unrecognisedPairs(raw) > 0 || !on.length)) {
       box.appendChild(el('div', 'ptp2re-pathstring-warn', '\u26a0 Part of the stored ' +
         'value is not something this script understands, so it is left exactly as it ' +
@@ -1209,13 +1208,6 @@
   // upstream. A mutation naming only the keys it changes therefore **deletes every
   // other setting this plugin has**.
   //
-  // That is not a hypothetical: it is what took a user's thirteen enabled paths, their
-  // manual-button toggle and their console toggle, twice - once when the path
-  // migration wrote `b1Paths` on its own, and again when the exclusion import
-  // wrote two keys and left a config holding exactly those two. `CustomFieldsBulkEditor`
-  // had already found this and says so beside `followHideRename`; the knowledge stayed
-  // in one plugin while two others copied the broken shape.
-  //
   // So: read the stored map, apply the patch to a copy, send the whole thing - Core's
   // `writePluginSettings`, which reads per write rather than off the settings cache: a
   // value another tab changed is a value we would otherwise write back over.
@@ -1255,9 +1247,9 @@
   // PropagateTagsAndPerformers 3.0.0); remove when `LEGACY_PATH` goes.
   var _migrated = false;
 
-  // Behind the page's initial write when there is one: both send the whole map, and the
-  // seed's is built from the read that still holds the old booleans, so whichever landed
-  // second would drop the other's keys.
+  // Behind the page's initial write when there is one: each reads the stored map and sends
+  // it back whole, so two at once would have the second read a map the first had not
+  // landed in yet.
   function migrateLegacyPaths(text) {
     if (_migrated) return;
     _migrated = true;
@@ -1283,7 +1275,8 @@
 
   // ── Button gating diagnostics ────────────────────────────────────────────
   //
-  // Off unless `__GTTx__.StashPluginCoop.logButtonVisInfo = true` (or Dev Mods' Log Button Visibility switch), which is typed into the browser console: no setting, no reload, no file edit, and the flag is read at call time so
+  // Off unless `__GTTx__.StashPluginCoop.logButtonVisInfo = true` is typed into the browser console, or Dev Mods' Log
+  // Button Visibility switch is on: no reload, no file edit, and the flag is read at call time so
   // it takes effect on the next tick. On the shared object rather than a global of our
   // own because both plugins that draw buttons into these rows answer to it, and "why
   // is this button missing" is rarely a question about only one of them.
@@ -1303,13 +1296,13 @@
   var gate = C.gate('ptp2re');
 
   // Registered at load, unconditionally rather than only while an auto-mode is
-  // enabled: the flag says this copy honours the protocol, which is true whatever
+  // enabled: the flag says this copy honors the protocol, which is true whatever
   // the settings happen to be. It is what lets another plugin's bulk run tell "will
   // stand down" apart from "too old to know about leases".
   coop().respecters[PLUGIN_ID] = true;
 
-  // A fixed, agreed priority for the deterministic-ordering protocol below
-  // (`insertOrdered`) - not a capability like `respecters`, but a number both sides
+  // A fixed, agreed priority for Core's deterministic-ordering protocol
+  // (its `insertOrdered`) - not a capability like `respecters`, but a number both sides
   // have to pick once and keep consistent, the same way the two plugins pin their
   // overlapping CSS byte-identical. Lower sits further from Save/Delete;
   // MergePerformerTagsToScenes registers 20, so this plugin's own buttons land to its
@@ -1327,11 +1320,47 @@
     coop().declares[PLUGIN_ID] = enabledPaths(settings).map(function (p) { return p.id; });
   }
 
+  // What another plugin may ask: whether a tag came by one of these paths is this plugin's to answer, never a copy of its rules
+  // elsewhere (Stash-Box Sync's assist on a scene's tags only here; the user, 2026-11-11: "if the propagation path is enabled by
+  // PTP2RE"). `prepare()` resolves to the paths on (`paths`, ids as `PATHS` has them), whether the tag filters let a tag through
+  // (`carries(tagId)`) and whether the entity filters skip a target (`excludes(target, ent)`, `ent` with `organized` and `tags`) - by
+  // the settings and filters auto-mode reads, the tag list read afresh. It rejects as a run stops: an exclusion or subtree tag naming
+  // none. `declares` is no answer: it is filled only once the settings are read, which a page view need not do.
+  // shortcut: `carries` leaves out Skip Tags Normalize Would Prune, which turns on the target's other tags; ask per target if a caller needs it.
+  var API_VERSION = 1;
+  coop().api[PLUGIN_ID] = {
+    version: API_VERSION,
+    prepare: function () {
+      return autoSettings().then(function (s) {
+        return autoContext(s).then(function (ctx) {
+          return {
+            paths: enabledPaths(s).map(function (p) { return p.id; }),
+            carries: function (id) { return !ctx.filters.tagBlocked(String(id)); },
+            excludes: function (target, ent) { return !!ctx.filters.entityBlocked(target, ent || {}); },
+          };
+        });
+      });
+    },
+    // The tag paths that would loop were a sibling to prune `targets` (singular type names) on every save: `{ id, label, onto }`
+    // each, none while the prune filter is ticked. What Normalize Parent Tags' Auto-Mode Settings asks before a save.
+    loops: function (targets) {
+      var pruned = {};
+      (targets || []).forEach(function (t) { pruned[String(t)] = true; });
+      return autoSettings().then(function (s) {
+        return loopPaths(function (p) { return pathOn(s, p); }, s.f5SkipTagsNormalizeWouldPrune, pruned).map(function (p) {
+          return { id: p.id, label: pathLabel(p), onto: TARGETS[p.target].plural.toLowerCase() };
+        });
+      });
+    },
+    // Path Settings, opened over whatever is showing: where that filter's box is.
+    openPaths: function () { startRun(TASK_PATHS); },
+  };
+
   var _standDownAnnounced = false;
   function autoSuppressed() {
     var c = coop();
     var now = Date.now();
-    // Expired leases are dropped rather than honoured: a tab that crashed mid-run
+    // Expired leases are dropped rather than honored: a tab that crashed mid-run
     // must not disable auto-mode until the next page reload.
     for (var i = c.leases.length - 1; i >= 0; i--) {
       if (!c.leases[i] || !(c.leases[i].until > now)) c.leases.splice(i, 1);
@@ -1345,34 +1374,13 @@
     return true;
   }
 
-  // Depth of write work in flight. A counter rather than a boolean because flows
-  // overlap - a task apply racing an auto reaction, two auto reactions from one
-  // bulk edit - and the first to finish must not re-open interception while the
-  // others are still writing. Strictly internal: suppressing *other* plugins is
-  // what the lease is for.
-  var _writeDepth = 0;
-
-  function guarded(fn) {
-    _writeDepth++;
-    var p;
-    try {
-      p = fn();
-    } catch (e) {
-      _writeDepth--;
-      throw e;
-    }
-    return p.then(
-      function (v) { _writeDepth--; return v; },
-      function (e) { _writeDepth--; throw e; }
-    );
-  }
-
-  // Core's one shared read (`pluginConfig`) brings the other ᝯㄝₓ plugins' settings in
-  // the same response - which is what the sibling checks read, for free.
+  // This plugin's own writes are each a `mutation PTP_<bulk>` (`bulkMutation`), and the fetch wrapper lets them by on
+  // that name alone: a counter held for a whole reaction once let every other save in the tab by too, while it planned
+  // (review 2026-11-02: a performer in 2,000 scenes saved, and a scene saved meanwhile went unseen).
 
   // ── Adopting MergePerformerTagsToScenes' exclusion filters ────────────────
   //
-  // The four exclusion settings here are the same four that plugin has, worded for a
+  // Four of the exclusion settings here are the same four that plugin has, worded for a
   // wider set of entities - `ExcludeTagWithIgnoreAutoTag` is the same words in both,
   // and the repo's own settings convention is that only the letter differs. Somebody
   // running both has already answered these four questions once, and answering them
@@ -1430,11 +1438,11 @@
   //
   // Stash has no `default:` for a plugin setting - the panel renders whatever is in
   // `config.yml`, which is nothing until the user types in a box - so a default that is
-  // meant to be *visible* has to be written in once. `CustomFieldsBulkEditor` learnt
+  // meant to be *visible* has to be written in once. `CustomFieldsBulkEditor` learned
   // this the same way and `seedDefaults` is the same shape; the difference is that this
   // plugin has exactly one setting with a non-empty default, so this seeds that one.
   //
-  // Three rules, and the first two are the ones that were got wrong first:
+  // Three rules:
   //
   //  - **Absent is seeded; empty is left empty.** A box the user has cleared is a filter
   //    they have switched off, which is the reading every other string setting here
@@ -1472,20 +1480,18 @@
     return out;
   }
 
-  // One `configurePlugin` for both, once per page. The whole stored map goes back, not
-  // the keys named: `configurePlugin` replaces `plugins.<id>` rather than merging into
-  // it. Built from the `raw` this same read produced rather than through
-  // `writeOwnSettings`, which re-reads first - right for a write the user asks for
-  // minutes later, and asking the same question twice inside the read that answered it.
+  // One write for both, once per page, through Core's `writePluginSettings`: the stored
+  // map is read for the write and sent back whole with these keys in it - `configurePlugin`
+  // replaces `plugins.<id>` rather than merging into it, and the shared read the page's
+  // settings came from may be seconds old.
   var _initialWrite = null;
 
-  function saveInitialSettings(raw, seeded, adopted, s) {
+  function saveInitialSettings(seeded, adopted, s) {
     if (_wroteInitial || (!seeded && !adopted)) return;
     _wroteInitial = true;
-    var input = {}, k;
-    for (k in raw) if (hasOwn(raw, k)) input[k] = raw[k];
-    for (k in seeded || {}) if (hasOwn(seeded, k)) input[k] = seeded[k];
-    for (k in adopted || {}) if (hasOwn(adopted, k)) input[k] = adopted[k];   // the import wins
+    var patch = {}, k;
+    for (k in seeded || {}) if (hasOwn(seeded, k)) patch[k] = seeded[k];
+    for (k in adopted || {}) if (hasOwn(adopted, k)) patch[k] = adopted[k];   // the import wins
     if (adopted) {
       var names = [];
       for (k in adopted) if (hasOwn(adopted, k)) names.push(k);
@@ -1499,12 +1505,7 @@
     // Unmarked, a fresh install pays for a wasted read of the whole tag library on its
     // first page. A name we choose beats anything inferred from the body, and
     // `CustomFieldsBulkEditor`'s `CFBE_SeedSettings` is the same idea.
-    _initialWrite = gqlRequest(
-      'mutation PTPSeedSettings($plugin_id: ID!, $input: Map!) {' +
-      '  configurePlugin(plugin_id: $plugin_id, input: $input)' +
-      '}',
-      { plugin_id: PLUGIN_ID, input: input }
-    ).then(null, function (e) {
+    _initialWrite = writePluginSettings(PLUGIN_ID, patch, 'PTPSeedSettings').then(null, function (e) {
       _wroteInitial = false;
       console.info('[ptp2re] the initial settings could not be saved (' +
         (e && e.message ? e.message : e) + '). They are in force for this page all the same.');
@@ -1538,10 +1539,10 @@
     api.describeField(F4_DEFAULT, F4_DESCRIPTION).then(function (outcome) {
       if (outcome === 'added') {
         console.info('[ptp2re] described the custom field "' + F4_DEFAULT + '" in ' + CFBE_ID +
-          '\u2019s description store.');
+          '\'s description store.');
       } else if (outcome === 'queued') {
         console.info('[ptp2re] a description for "' + F4_DEFAULT + '" is waiting for ' + CFBE_ID +
-          '\u2019s description store - open "Manage Custom Field Descriptions and Locks..." and ' +
+          '\'s description store - open "Manage Custom Field Descriptions and Locks..." and ' +
           'press Apply to file it.');
       }
     }, function () { /* a sentence is not worth an error */ });
@@ -1555,7 +1556,8 @@
     var s = {};
     for (var k in DEFAULTS) {
       if (!hasOwn(DEFAULTS, k)) continue;
-      s[k] = typeof DEFAULTS[k] === 'boolean' ? !!raw[k] : (raw[k] || '');
+      // A switch never stored reads as its default: the prune filter is on until it is unticked.
+      s[k] = typeof DEFAULTS[k] === 'boolean' ? (hasOwn(raw, k) ? !!raw[k] : DEFAULTS[k]) : (raw[k] || '');
     }
     // COMPAT: the per-path booleans before `b1Paths` (since PropagateTagsAndPerformers 3.0.0);
     // remove when `LEGACY_PATH` goes. Written back after the initial write is sent.
@@ -1593,7 +1595,7 @@
     // first had not landed in yet, and drop it.
     var seeded = seedExclusionField(raw, s);
     var adopted = importSiblingExclusions(s, raw, sibling);
-    saveInitialSettings(raw, seeded, adopted, s);
+    saveInitialSettings(seeded, adopted, s);
     if (migrate) migrateLegacyPaths(s.b1Paths);
     return s;
   }
@@ -1613,11 +1615,10 @@
     // Kept literally identical to NormalizeParentTags' CSS and
     // MergePerformerTagsToScenes' TASK_CSS wherever the three dialogs overlap, down
     // to the hex values. They are separate strings because the plugins share no
-    // module, not because they are meant to look different - and two of them did
-    // drift, from #202b33 to #30404d, because nothing compared them. `style` pins
-    // the overlap now, across all three. #202b33 is Blueprint's dark-gray2, the step
+    // module, not because they are meant to look different; `style` pins the overlap
+    // across all three. #202b33 is Blueprint's dark-gray2, the step
     // Stash's own page uses; every dim gray in these dialogs was chosen against it -
-    // the log's #a7b6c2 and #7d8f9c - and they separate better on it than on the
+    // the log's #a7b6c2 and #a0b0bc - and they separate better on it than on the
     // lighter #30404d.
     '.ptp2re-backdrop{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);' +
     'z-index:1600;display:flex;align-items:center;justify-content:center;}' +
@@ -1630,25 +1631,20 @@
     // select further from the label it belongs to.
     '.ptp2re-modal.ptp2re-narrow{width:min(58rem,94vw);}' +
     '.ptp2re-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.ptp2re-title{font-size:1.1rem;font-weight:600;}' +
+    '.ptp2re-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.ptp2re-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.ptp2re-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.ptp2re-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.ptp2re-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.ptp2re-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
     '.ptp2re-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;' +
-    'font-size:.8rem;line-height:1.35;min-height:14rem;}' +
+    'font-size:var(--gttx-fs-body,.8rem);line-height:1.35;min-height:14rem;}' +
     '.ptp2re-line{white-space:pre-wrap;word-break:break-word;}' +
     // An entity named in the log is a link to it. The same blue the siblings' result
     // lines use, underlined only on hover so a log full of them does not read as a
     // page of underlines.
     '.ptp2re-elink{text-decoration:none;}' +
     '.ptp2re-elink:hover{text-decoration:underline;}' +
-    // A tag or performer named in the log opens a card on hover. The shared `.tipbox`
-    // rule cannot do this job: it is absolutely positioned inside its trigger, and the
-    // log is an `overflow:auto` box that would clip it against its own top edge. This
-    // one is `position:fixed` and placed from the pointer, so it is never clipped -
-    // and it holds an image, which a `title` cannot.
     // A name in the log that opens a card says so with the cursor. The card itself is
     // the shared `.gttx-tipbox`, which is why nothing else about it is styled here.
     '.ptp2re-hover{cursor:help;}' +
@@ -1659,17 +1655,16 @@
     // row's two cells are its own column's.
     //
     // `max-content` on both, not `1fr auto`: a flexing label column stretches to the
-    // panel and leaves the select stranded at the far side of the modal, which is
-    // exactly what the first version of this did.
+    // panel and leaves the select stranded at the far side of the modal.
     '.ptp2re-paths{display:flex;flex-wrap:wrap;gap:0 2rem;margin:.5rem 0;}' +
     // The three bulk buttons, at the far end of the footer from Save and Cancel.
     // `margin-left:auto` in a flex row is what puts them there, so the shared `.foot`
     // rule is untouched; the inner `margin-right` is the same rule's spacing, which
     // would otherwise hang off the last button past the modal's padding.
-    '.ptp2re-paths-bulk{display:flex;flex-wrap:wrap;gap:.4rem;margin-left:auto;}' +
+    '.ptp2re-paths-bulk{display:flex;flex-wrap:wrap;gap:.35rem;margin-left:auto;}' +
     '.ptp2re-paths-bulk button{margin-right:0;}' +
     '.ptp2re-paths-col{display:grid;grid-template-columns:max-content max-content;' +
-    'gap:.3rem .6rem;align-items:center;align-content:start;}' +
+    'gap:.35rem .5rem;align-items:center;align-content:start;}' +
     '.ptp2re-path-row{display:contents;}' +
     // A `null` in a column: a blank row separating two groups of paths. It spans both
     // of the column's tracks, since a row here is two cells and half a gap would sit
@@ -1683,10 +1678,10 @@
     '.ptp2re-btncols{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem;margin:.5rem 0;}' +
     '.ptp2re-btncol{min-width:0;}' +
     '.ptp2re-btncol+.ptp2re-btncol{border-left:1px solid var(--gttx-border,#394b59);padding-left:1rem;}' +
-    '.ptp2re-btncol-head{color:var(--gttx-fg2,#d6dee4);font-size:1rem;font-weight:600;margin-bottom:.5rem;' +
+    '.ptp2re-btncol-head{color:var(--gttx-fg2,#d6dee4);font-size:var(--gttx-fs-sub,.95rem);font-weight:600;margin-bottom:.5rem;' +
     'text-align:center;}' +
     '.ptp2re-btngroup{border-top:1px solid var(--gttx-border,#394b59);padding:.4rem 0 .5rem;}' +
-    '.ptp2re-btngroup-head{color:var(--gttx-fg2,#c9d3db);font-size:.95rem;font-weight:600;margin-bottom:.3rem;}' +
+    '.ptp2re-btngroup-head{color:var(--gttx-fg2,#d6dee4);font-size:var(--gttx-fs-sub,.95rem);font-weight:600;margin-bottom:.3rem;}' +
     // Inside a box the caption column takes what is left and wraps - the longest
     // caption is two lines in the narrow modal - and the toggle column is at the
     // column's right edge, so every On/Off lines up down the column rather than
@@ -1694,13 +1689,13 @@
     // head reads as the head and the rows as its rows.
     '.ptp2re-btngroup .ptp2re-paths-col{grid-template-columns:minmax(0,1fr) max-content;' +
     'padding-left:.6rem;}' +
-    '.ptp2re-path-name{color:var(--gttx-fg2,#d6dee4);font-size:.9rem;}' +
+    '.ptp2re-path-name{color:var(--gttx-fg2,#d6dee4);font-size:var(--gttx-fs-strong,.85rem);}' +
     // The per-path toggle. Everything visual comes from Bootstrap's own `btn btn-sm`
-    // plus the variant the paint swaps, so this rule only has to stop thirteen buttons
-    // of five different caption widths from looking ragged: the grid column is already
+    // plus the variant the paint swaps, so this rule only has to stop buttons
+    // of several caption widths from looking ragged: the grid column is already
     // `max-content`, and stretching each button across it lines their edges up.
     '.ptp2re-toggle{justify-self:stretch;white-space:nowrap;}' +
-    // The two paths that can be `common` are the only ones whose caption changes
+    // The paths that can be `common` are the only ones whose caption changes
     // width with its state, and a `max-content` column resizes under the pointer when
     // one does. A floor wide enough for the longest of the three captions holds them
     // still. A floor rather than a fixed width: it can only stop the button shrinking,
@@ -1716,18 +1711,25 @@
     // owns, and the only one whose answer changes with what that plugin is set to
     // right now. Highlighted on the box for the reason the row it replaced was highlighted -
     // marking a control as ours, not as one that writes.
-    '.ptp2re-opt{display:flex;align-items:flex-start;gap:.45rem;margin:.75rem 0 .25rem;' +
-    'color:var(--gttx-fg2,#d6dee4);font-size:.9rem;cursor:pointer;}' +
+    '.ptp2re-opt{display:flex;align-items:flex-start;gap:.5rem;margin:.75rem 0 .25rem;' +
+    'color:var(--gttx-fg2,#d6dee4);font-size:var(--gttx-fs-strong,.85rem);cursor:pointer;}' +
     '.ptp2re-opt input{margin-top:.2rem;flex:0 0 auto;}' +
-    '.ptp2re-opt-off{opacity:.6;cursor:default;}' +
-    '.ptp2re-optnote{color:var(--gttx-dim,#7d8f9c);font-size:.8rem;margin:0 0 .25rem 1.4rem;}' +
+    'label.ptp2re-opt.ptp2re-opt-off{opacity:.3;cursor:default;}' +
+    // A loop with the sibling's Auto-Prune, named: on the settings group, and under the box in Path Settings.
+    '.ptp2re-loop{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-highlight,#ffc107);background:rgba(255,193,7,.12);' +
+    'color:var(--gttx-highlight,#ffc107);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;font-weight:600;}' +
+    '.ptp2re-loop span{font-weight:400;}.ptp2re-loop .btn{margin-left:.6rem;}' +
+    // The one box here that decides whether two plugins answer each other: a size up from an option's (the user, 2026-11-28).
+    'label.ptp2re-opt.ptp2re-opt-big{font-size:var(--gttx-fs-sub,.95rem);}' +
+    '.ptp2re-opt-big input{width:1.05rem;height:1.05rem;margin-top:.15rem;}' +
+    '.ptp2re-optnote{color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-body,.8rem);margin:0 0 .25rem 1.4rem;}' +
     // The pick dialog's lines: a box and a plan line, the line in the log's own face.
     // Between the settings dialogs' width and the run dialog's: a line here names an
     // entity, a tag and where it came from, and a few of them should not wrap.
     '.ptp2re-modal.ptp2re-mid{width:min(76rem,94vw);}' +
     '.ptp2re-pick{display:flex;flex-direction:column;gap:2px;min-height:8rem;}' +
     '.ptp2re-pick-row{display:flex;align-items:flex-start;gap:7px;margin:0;' +
-    'font-family:monospace;font-size:.8rem;line-height:18px;cursor:pointer;}' +
+    'font-family:monospace;font-size:var(--gttx-fs-body,.8rem);line-height:18px;cursor:pointer;}' +
     '.ptp2re-pick-row input{accent-color:var(--gttx-highlight,#ffc107);width:13px;height:13px;margin:3px 0 0;flex:0 0 auto;}' +
     // ── The diagram view ────────────────────────────────────────────────────
     //
@@ -1740,11 +1742,11 @@
     // for it to wrap into; `.ptp2re-pathsbody` already scrolls, which is what a window
     // too narrow for it gets.
     '.ptp2re-dia{margin:.5rem 0;}' +
-    '.ptp2re-dia-legend{color:var(--gttx-dim,#7d8f9c);font-size:.8rem;margin:0 0 .6rem;}' +
-    // Centred: the canvas is exactly as big as the picture on it, so `auto` margins
+    '.ptp2re-dia-legend{color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-body,.8rem);margin:0 0 .6rem;}' +
+    // Centered: the canvas is exactly as big as the picture on it, so `auto` margins
     // put it in the middle of a dialog wider than that. While arranging too, with room
     // all round (`DIA_EDIT_ROOM`); the canvas holds its size through a drag, since a
-    // centred canvas that grew would move everything by half the growth, under the
+    // centered canvas that grew would move everything by half the growth, under the
     // pointer, and settles when the drag ends. The SVG draws past its edge meanwhile.
     '.ptp2re-dia-canvas{position:relative;margin:0 auto;}' +
     '.ptp2re-dia-canvas svg{overflow:visible;}' +
@@ -1762,12 +1764,12 @@
     '.ptp2re-dia-live{border-color:#ffb648 !important;}' +
     '.ptp2re-dia-gives{border-color:#48aff0 !important;}' +
     '.ptp2re-dia-idle{border-color:#000 !important;}' +
-    '.ptp2re-dia-name{padding:.25rem .55rem;font-weight:600;font-size:.9rem;}' +
+    '.ptp2re-dia-name{padding:.25rem .55rem;font-weight:600;font-size:var(--gttx-fs-strong,.85rem);}' +
     // The two chips are the arrows' anchors as well as the box's contents, so they
     // carry the arrow colors: what a line moves is readable at both ends of it.
     '.ptp2re-dia-chip{position:absolute;box-sizing:border-box;pointer-events:none;' +
     'border:1px solid;' +
-    'border-radius:10px;background:var(--gttx-bg,#202b33);font-size:.75rem;line-height:18px;' +
+    'border-radius:10px;background:var(--gttx-bg,#202b33);font-size:var(--gttx-fs-small,.75rem);line-height:18px;' +
     'text-align:center;}' +
     '.ptp2re-dia-tags{color:#84d68a;border-color:#84d68a;}' +
     '.ptp2re-dia-performers{color:var(--gttx-accent,#7cc4ff);border-color:var(--gttx-accent,#7cc4ff);}' +
@@ -1786,10 +1788,10 @@
     '{cursor:move;touch-action:none;pointer-events:auto;}' +
     '.ptp2re-dia-editing .ptp2re-dia-box{border-style:dashed;}' +
     '.ptp2re-dia-editing .ptp2re-dia-slot>button{pointer-events:none;}' +
-    '.ptp2re-dia-edit{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;' +
+    '.ptp2re-dia-edit{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;' +
     'margin:0 0 .6rem;}' +
     '.ptp2re-dia-edit button{margin-right:0;}' +
-    '.ptp2re-dia-edithint{color:var(--gttx-highlight,#ffc107);font-size:.8rem;margin-right:.4rem;}' +
+    '.ptp2re-dia-edithint{color:var(--gttx-highlight,#ffc107);font-size:var(--gttx-fs-body,.8rem);margin-right:.4rem;}' +
     '.ptp2re-dia-edit .ptp2re-hidden{display:none;}' +
     // The enabled paths as the settings row shows them. Prose rather than the
     // sibling's monospace: what is rendered here is `pathLabel`, the same sentence
@@ -1799,32 +1801,30 @@
     // `renderPathString` sets, since the stylesheet cannot know how many paths are on.
     // `max-content` columns and `justify-content: start` so the block is only as wide
     // as the entries in it: with equal columns the longest entry would set all three.
-    '.ptp2re-pathstring{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));font-size:.85rem;color:var(--gttx-muted,#a7b6c2);margin:.25rem 0 .5rem;}' +
+    '.ptp2re-pathstring{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));font-size:var(--gttx-fs-strong,.85rem);color:var(--gttx-muted,#a7b6c2);margin:.25rem 0 .5rem;}' +
     '.ptp2re-pathstring-list{display:grid;grid-auto-flow:column;' +
     'grid-auto-columns:max-content;justify-content:start;gap:.1rem 1.5rem;}' +
-    // Highlighted for the same reason the selectors are: a path that is on is one this
-    // plugin writes along. The mode in brackets stays gray - it qualifies the line
-    // rather than being a second thing that is on.
-
     // The buttons row: a column per side, each a line per page, wrapping rather than
-    // growing - the three-column list overflowed the row with twenty-four captions, as it would with twenty-six.
+    // growing - a three-column list overflows the row with twenty-six captions.
     '.ptp2re-btnstring{display:grid;grid-template-columns:1fr 1fr;gap:.1rem 1.5rem;}' +
     '.ptp2re-btnstring>div{min-width:0;}' +
-    '.ptp2re-btnstring-head{color:var(--gttx-dim,#7d8f9c);font-size:.8rem;}' +
-    '.ptp2re-pathstring-mode{color:var(--gttx-muted,#a7b6c2);font-size:.8rem;}' +
+    '.ptp2re-btnstring-head{color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-body,.8rem);}' +
+    // The mode in brackets stays gray - it qualifies the line rather than being a second thing that is on.
+    '.ptp2re-pathstring-mode{color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-body,.8rem);}' +
     // The row's own "I could not read this" line. The stale banner's red, because it
     // is the same kind of message: something is configured and not in force.
-    '.ptp2re-pathstring-warn{color:#ff7373;}' +
-    '.ptp2re-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.ptp2re-pathstring-warn{color:var(--gttx-error,#ff7373);}' +
+    '.ptp2re-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
     // The log's own line kinds, which the siblings do not share: this plugin adds
     // both tags and performers, so ADD alone would not say which.
-    '.ptp2re-ERROR{color:#ff7373;} .ptp2re-WARN{color:var(--gttx-highlight,#ffc107);} .ptp2re-TAG{color:#84d68a;}' +
+    '.ptp2re-ERROR{color:var(--gttx-error,#ff7373);} .ptp2re-WARN{color:var(--gttx-highlight,#ffc107);} .ptp2re-TAG{color:var(--gttx-good,#84d68a);}' +
     '.ptp2re-PERF{color:var(--gttx-accent,#7cc4ff);} .ptp2re-INFO{color:var(--gttx-muted,#a7b6c2);}' +
+    '.ptp2re-keepview{display:inline-flex;align-items:center;gap:.35rem;font-size:var(--gttx-fs-body,.8rem);cursor:pointer;}' +
     '.ptp2re-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
-    '.ptp2re-foot button{margin-right:.5rem;}' +
+    '.ptp2re-foot button{margin-right:.5rem;}.ptp2re-foot .ptp2re-unselall{margin-left:auto;}' +
     // **`!important`, because a hidden utility that loses a cascade is not one.** Every
     // one of these rules is a single class, so the last one written wins - and this one
     // is written before the strips and rows that set their own `display`. A `-hidden` on
@@ -1874,7 +1874,7 @@
     '.ptp2re-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.ptp2re-tipped.ptp2re-tip-open .ptp2re-tipbox{display:block;}' +
     // The group description sits in the group header, outside the <Collapse>, so it
@@ -1882,31 +1882,27 @@
     // but the first paragraph is the only thing that shortens it.
     '.ptp2re-desc-collapsed .ptp2re-p:not(:first-child){display:none;}' +
     '.ptp2re-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The box a tag's tooltip opens instead of the browser's own, which cannot hold a
     // picture. Fixed to the viewport and placed from the node, because the logs these
     // open over are `overflow:auto` boxes that would clip a positioned child against
     // their own top edge. `pointer-events:none` is load-bearing: a box that took the
     // pointer would fire mouseleave on the node, close, hand the pointer back and
-    // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
-    // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    // reopen. Unprefixed, like the Reload UI button's id - every plugin that names an
+    // entity draws this one box and it belongs to none of them.
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
     '.gttx-tipbox img{display:block;width:100%;max-height:14rem;object-fit:contain;' +
     'margin-bottom:.4rem;border-radius:3px;background:var(--gttx-sunken,#111a20);}' +
-    // The exclusion tag's own row, when the name in it names something. A link, so
-    // the tag is one click away and the name beside it can be selected; the same blue
-    // the dialog's own entity links use, which is the only other place this plugin
-    // links out of.
     // The mark beside a setting that names a custom field. Gray and `cursor:help`,
-    // not the tag links' blue: it opens a tooltip and goes nowhere. The one shared,
-    // unprefixed class in this repo besides the Reload UI button's id, and for the
-    // same reason - five plugins draw the identical mark.
+    // not the tag links' blue: it opens a tooltip and goes nowhere. Shared and
+    // unprefixed like the tip box above, and for the same reason - every plugin that
+    // names a custom field draws the identical mark.
     '.gttx-cftip{margin-left:.2em;font-family:monospace,monospace;font-size:1.25em;line-height:1;' +
     'color:var(--gttx-highlight,#ffc107);cursor:help;}' +
     // **A box of ours, not a native `title`, and the cursor is why.** A `title` opens
@@ -1928,12 +1924,13 @@
     '.gttx-cftipbox{display:none;position:fixed;left:0;top:0;' +
     'z-index:1600;width:max-content;max-width:min(48rem,60vw);padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-cftipped.gttx-cftip-open .gttx-cftipbox{display:block;}' +
+    // The 🔗 beside a box naming a tag, and in its row's summary: a link to the tag the name resolves to.
     '.ptp2re-tagicon{margin-left:.9rem;text-decoration:none;}' +
     '.ptp2re-tagicon:hover{text-decoration:underline;}' +
-    '.ptp2re-choices{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;padding:.75rem 1rem;}';
+    '.ptp2re-choices{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;padding:.75rem 1rem;}';
 
   function injectStyle() { C.styleOnce(STYLE_ID, CSS); }
 
@@ -1964,6 +1961,7 @@
   }
 
   function dialogClose(dlg) {
+    if (dlg.guard) dlg.guard.off();
     unwireEscape(dlg);
     if (dlg.backdrop && dlg.backdrop.parentNode) dlg.backdrop.parentNode.removeChild(dlg.backdrop);
   }
@@ -1976,17 +1974,32 @@
     var head = dialogShell(dlg, 'ptp2re-narrow', dlg.taskName);
     head.appendChild(el('div', 'ptp2re-warn', warn));
     head.appendChild(el('div', 'ptp2re-legend', legend));
-    dlg.noteEl = el('div', 'ptp2re-note', 'Reading the current setting...');
+    dlg.noteEl = el('div', 'ptp2re-note', 'Reading the current setting…');
     head.appendChild(dlg.noteEl);
     dlg.body = el('div', 'ptp2re-pathsbody');
     dlg.modal.appendChild(dlg.body);
     var foot = el('div', 'ptp2re-foot');
-    dlg.saveBtn = button('Save', 'ptp2re-proceed');
+    dlg.saveBtn = button('Save' + C.pressDots('write'), 'ptp2re-proceed');
     dlg.saveBtn.className = dlg.saveBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     dlg.cancelBtn = button('Cancel', 'ptp2re-cancel');
     dlg.saveBtn.disabled = true;
-    dlg.saveBtn.addEventListener('click', function () { dlg.save(); });
-    dlg.cancelBtn.addEventListener('click', function () { dlg.close(); });
+    dlg.saveBtn.addEventListener('click', function () { if (C.pressTwice(dlg, dlg.saveBtn, 'write', 'save')) dlg.save(); });
+    // The way out says what it declines and asks before it discards (the UI audit's F17 and A3; the user, 2026-11-23: "4. yes." then "Go ahead" for a plugin's hand-built settings dialogs):
+    // Cancel once Save is live, Close otherwise; with Core's `leaveGuard`, a first press of Cancel - or Escape - asks.
+    dlg.exitSync = function () {
+      if (dlg.guard && dlg.guard.armed()) return;
+      var word = dlg.saveBtn.disabled ? 'Close' : 'Cancel';
+      if (dlg.cancelBtn.textContent !== word) dlg.cancelBtn.textContent = word;
+      dlg.cancelBtn.title = word === 'Cancel' ? '# Close without saving\nWhat was changed here is not kept, so the first press asks.'
+        : 'Close. Nothing here differs from what is stored.';
+    };
+    dlg.guard = typeof C.leaveGuard === 'function' ? C.leaveGuard(dlg.cancelBtn, {
+      dirty: function () { return !dlg.saveBtn.disabled; },
+      close: function () { dlg.close(); },
+      rest: function () { dlg.exitSync(); },
+    }) : null;
+    dlg.cancelBtn.addEventListener('click', function () { if (dlg.guard) dlg.guard.press(); else dlg.close(); });
+    dlg.exitSync();
     foot.appendChild(dlg.saveBtn);
     foot.appendChild(dlg.cancelBtn);
     dlg.modal.appendChild(foot);
@@ -2003,7 +2016,7 @@
     dlg.saveBtn.disabled = true;
     dlg.cancelBtn.disabled = true;
     dlg.enable(false);
-    dlg.noteEl.textContent = 'Saving...';
+    dlg.noteEl.textContent = 'Saving…';
     write().then(function () {
       if (!live()) return;
       if (onSaved) onSaved();
@@ -2102,14 +2115,14 @@
   //
   // `custom_fields` is requested only when that filter is configured - it is a free
   // JSON map per tag and dead weight otherwise.
-  function tagQuery(s) {
+  function tagQuery(s, never) {
     var fields = 'id name sort_name ignore_auto_tag';
     // Only when the exclusion box holds something: `aliases` is a list per tag, and
     // asking for it across the whole library to answer a question nobody has posed
     // is the same dead weight `custom_fields` is below.
     var under = (s.f8ExcludeTagSubtreeName || '').trim();
     if ((s.f1ExcludeTargetWithTagName || '').trim() || under) fields += ' aliases';
-    if ((s.f4ExcludeTagWithCustomFieldName || '').trim()) fields += ' custom_fields';
+    if ((s.f4ExcludeTagWithCustomFieldName || '').trim() || (never && never.field)) fields += ' custom_fields';
     // The subtree filter walks the hierarchy, and only it does.
     if (under) fields += ' parents { id }';
     return 'query PTPTags { findTags(filter: { per_page: -1 }) { tags { ' + fields + ' } } }';
@@ -2127,7 +2140,12 @@
   // back to whichever of the file fields the query asked for - read off what is present
   // rather than switched on the target type.
   function entityLabel(target, ent) {
-    return TARGETS[target].label + ' "' + (displayName(ent) || 'untitled') + '" (' + ent.id + ')';
+    return nameOf(TARGETS[target].label, ent) + ' [' + ent.id + ']';
+  }
+  // Its type's word and its name quoted; with no title "Untitled Scene beach.mp4" (Core's `entityText`; (the user, 2026-11-20: "Every plugin, through Core")).
+  function nameOf(label, ent, own) {
+    own = own || (ent && (ent.title || ent.name)) || '';
+    return C.entityText(label, own, own ? '' : C.entityFile(ent));
   }
 
   // Where an entity of each type lives in Stash's UI. `TARGETS[].route` is a regex for
@@ -2150,31 +2168,19 @@
   function tipType(type) { return ROUTES[type] ? ROUTES[type].slice(1, -1) : null; }
 
   // The entity a copy came *from*, for the log line. Same shape as a target's label so
-  // the two read as one sentence, and same fallback chain, since four of the seven
+  // the two read as one sentence, and same fallback chain, since five of the seven
   // source types are targets.
   function sourceLabel(tagMap, src, path) {
     var s = SOURCES[path.sourceType];
-    var name = displayName(src);
+    var name = src.title || src.name;
     // Stash shows a titleless marker by its primary tag, which is the name the user
-    // will recognise on the scene. Only the marker paths select it.
+    // will recognize on the scene. Only the marker paths select it.
     if (!name && src.primary_tag && src.primary_tag.id != null) {
       name = tagName(tagMap, src.primary_tag.id);
     }
-    return (s ? s.label : 'Source') + ' "' + (name || 'untitled') + '" (' + src.id + ')';
+    return nameOf(s ? s.label : 'Source', src, name) + ' [' + src.id + ']';
   }
 
-  // What a scoped run's title calls the entity the click was made on. `entityLabel`'s
-  // shape, keyed off whichever table knows the type - three source types are not
-  // targets, and the four that are share one entry, so `SOURCES` first covers all
-  // seven without a branch.
-  //
-  // A query for a title, and it earns it: the dialog used to say "Group 57", which
-  // names the one thing about that group the user cannot recognise and would have to
-  // navigate away to look up. It is the same by-id lookup the source probe already
-  // makes, and it is asked while a dialog opens on a scan that will make dozens.
-  //
-  // Falls back to the bare label and id on a failure, rather than rejecting: a dialog
-  // that cannot name its scope should still open. It is a title.
   // One entity by id. Every type has a single-entity query but a scene marker: Stash names
   // that one `findSceneMarkers`, a list filtered by `ids` - there is no `findSceneMarker`.
   // So the query is written, and its answer read back, in one place.
@@ -2186,6 +2192,18 @@
     return 'query ' + opName + '($id: ID!) { ' + one + '(id: $id) { ' + sel + ' } }';
   }
 
+  // Many by id in one read - every find in Stash's schema takes `ids` - with `per_page: -1`, so no page cuts the list.
+  var PLURAL = { findScene: ['findScenes', 'scenes'], findGallery: ['findGalleries', 'galleries'], findImage: ['findImages', 'images'],
+    findGroup: ['findGroups', 'groups'], findStudio: ['findStudios', 'studios'], findSceneMarker: ['findSceneMarkers', 'scene_markers'] };
+  function byIdsQuery(opName, one, sel) {
+    return 'query ' + opName + '($ids: [ID!]) { ' + PLURAL[one][0] + '(ids: $ids, filter: { per_page: -1 }) { ' + PLURAL[one][1] + ' { ' +
+      sel + ' } } }';
+  }
+
+  // Through Core's `readByIds` (the user, 2026-11-09): a marker - read by `findSceneMarkers(ids:)` - deleted since is gone, never a
+  // refused lookup; one entity by `(id:)` answers null by itself. `readIds`, many by `$ids`, the same.
+  function byIdAsk(q, id) { return C.readByIds([String(id)], function (some) { return gqlRequest(q, { id: some[0] }); }); }
+  function readIds(q, ids) { return C.readByIds(ids, function (some) { return gqlRequest(q, { ids: some }); }); }
   function byIdResult(data, one) {
     if (one === 'findSceneMarker') {
       return ((((data || {}).findSceneMarkers) || {}).scene_markers || [])[0] || null;
@@ -2193,15 +2211,24 @@
     return (data || {})[one] || null;
   }
 
+  // What a scoped run's title calls the entity the click was made on. `entityLabel`'s
+  // shape, keyed off whichever table knows the type - `SOURCES` first covers all
+  // seven without a branch.
+  //
+  // A query for a title, and it earns it: a bare id names the one thing about that
+  // group the user cannot recognize and would have to navigate away to look up. It is the same by-id lookup the source probe already
+  // makes, and it is asked while a dialog opens on a scan that will make dozens.
+  //
+  // Falls back to the bare label and id on a failure, rather than rejecting: a dialog
+  // that cannot name its scope should still open. It is a title.
   function scopeLabel(type, id) {
     var d = SOURCES[type] || TARGETS[type];
-    if (!d) return Promise.resolve(type + ' ' + id);
-    return gqlRequest(byIdQuery('PTP_scopename', d.one, d.fields), { id: String(id) }
-    ).then(function (data) {
+    if (!d) return Promise.resolve(type + ' [' + id + ']');
+    return byIdAsk(byIdQuery('PTP_scopename', d.one, d.fields), id).then(function (data) {
       var ent = byIdResult(data, d.one);
-      return d.label + ' "' + ((ent && displayName(ent)) || 'untitled') + '" (' + id + ')';
+      return nameOf(d.label, ent) + ' [' + id + ']';
     }, function () {
-      return d.label + ' ' + id;
+      return d.label + ' [' + id + ']';
     });
   }
 
@@ -2211,7 +2238,7 @@
   // path reached it, and counting across paths would mean holding attribution for
   // additions that were never made.
   //
-  // Three fields rather than the one string this was, because the log links the named
+  // Three fields, because the log links the named
   // entity: the link covers `label`, and `more` stays outside it - ", +2 more" names no
   // page, and a link that swallowed it would promise one. `href` is null for a Marker,
   // which has no page at all, and the line then reads as plain text with nothing else
@@ -2222,10 +2249,11 @@
       href: src.href,
       ent: src.ent,
       more: sources > 1 ? ', +' + (sources - 1) + ' more' : '',
+      n: sources,
     };
   }
 
-  // The whole attribution as text, for a console line and for Copy log.
+  // The whole attribution as text, for a console line and for Copy Log.
   function fromText(from) { return from.label + from.more; }
 
   function tagName(tagMap, id) {
@@ -2233,12 +2261,14 @@
     return t ? t.name : null;
   }
 
-  function tagLabel(tagMap, id) {
-    return 'Tag "' + (tagName(tagMap, id) || 'unknown') + '" (' + id + ')';
+  // `text`: for a line of text alone, the tag's synthetic marks written in; a link gets them drawn (`entityTip`).
+  function tagLabel(tagMap, id, text) {
+    var name = tagName(tagMap, id);
+    return 'Tag ' + (name == null ? '"unknown"' : text ? tagQuoted(name, id) : '"' + name + '"') + ' [' + id + ']';
   }
 
   function performerLabel(names, id) {
-    return 'Performer "' + (names[String(id)] || 'unknown') + '" (' + id + ')';
+    return 'Performer "' + (names[String(id)] || 'unknown') + '" [' + id + ']';
   }
 
   // Stash orders tags by COALESCE(sort_name, name) under NATURAL_CI, so the recap
@@ -2284,7 +2314,7 @@
   // and no custom fields on the relationship, so the two performer paths are
   // governed by the entity-level filters alone. The settings say "tags" for that
   // reason.
-  function makeFilters(s, tagMap, excludeTagId, under) {
+  function makeFilters(s, tagMap, excludeTagId, under, never) {
     var wantCustom = (s.f4ExcludeTagWithCustomFieldName || '').trim();
     var ignoreAuto = !!s.f3ExcludeTagWithIgnoreAutoTag;
     var terms = splitTerms(s.f6ExcludeTagNameContains, (s.f7TagNameSeparator || '').trim());
@@ -2293,6 +2323,7 @@
       // Why a tag was refused, or null. A reason rather than a boolean so the log
       // can say which filter did it - and so nothing has to re-implement the rules
       // to explain them.
+      tagKnown: function (id) { return hasOwn(tagMap, String(id)); },
       tagBlocked: function (id) {
         if (excludeTagId && String(id) === String(excludeTagId)) {
           // Copying the "skip this entity" tag onto things would permanently exclude
@@ -2300,13 +2331,17 @@
           return 'it is the exclusion tag';
         }
         var t = tagMap[String(id)];
-        if (!t) return null;
+        // A tag the run's list does not have - made since it was read - is refused: no filter could be checked on it,
+        // and the next run decides (review 2026-11-02).
+        if (!t) return 'it was not in the tag list this run read';
         if (ignoreAuto && t.ignore_auto_tag) return 'Ignore Auto Tag is set';
         if (wantCustom && t.custom_fields && hasOwn(t.custom_fields, wantCustom)) {
           return 'it carries the custom field "' + wantCustom + '"';
         }
         var term = terms.length ? nameMatchesAny(t.name || '', terms) : null;
         if (term) return 'its name contains "' + term + '"';
+        var why = never && never.test(t);
+        if (why) return why === 'namespace' ? 'it is a namespace, which no entity carries' : 'its name holds the Do Not Use mark';
         if (under && under.ids[String(id)]) {
           return 'it is "' + tagName(tagMap, under.rootId) + '" or a tag under it';
         }
@@ -2445,9 +2480,6 @@
       ' count ' + t.node + ' { ' + parts.join(' ') + ' } } }';
   }
 
-  // One query per page of targets, carrying the target's own state and every
-  // enabled path's traversal at once. Repeating a field is legal GraphQL and the
-  // server merges the selections, so two paths sharing a walk prefix cost nothing.
   // What a pass reads off one target, independent of how the targets were found.
   // Extracted so the library walk and auto-mode's single-entity fetch cannot come to
   // disagree about it: a field missing from one of two copies is a path that silently
@@ -2472,6 +2504,9 @@
     return parts;
   }
 
+  // One query per page of targets, carrying the target's own state and every
+  // enabled path's traversal at once. Repeating a field is legal GraphQL and the
+  // server merges the selections, so two paths sharing a walk prefix cost nothing.
   function passQuery(pass) {
     var t = TARGETS[pass.target];
     var parts = targetParts(pass);
@@ -2480,6 +2515,32 @@
       ' count ' + t.node + ' { ' + parts.join(' ') + ' } } }';
   }
 
+  // A listing read a page at a time from page 1, the one walk every paged read here shares (review 2026-11-02 #28: it was
+  // written five times). `ask(n)` resolves to `{ list, count }` (`count` absent where a query has none); `each(list, n)`
+  // takes a page and returns true to stop there. The last page is an empty one, the one reaching `count`, or - for a query
+  // with no count - one shorter than `size`: each rule as the five walks had it. `o.stop()` is asked
+  // before each page (a cancel); `o.fail(e, n)`, if given, takes a failed page and ends the walk, which otherwise rejects.
+  function pageAll(ask, size, each, o) {
+    o = o || {};
+    var seen = 0;
+    function page(n) {
+      if (o.stop && o.stop()) return Promise.resolve();
+      return ask(n).then(function (r) {
+        seen += r.list.length;
+        if (each(r.list, n) === true || !r.list.length || (r.count != null ? seen >= r.count : r.list.length < size)) return null;
+        return page(n + 1);
+      }, o.fail ? function (e) { o.fail(e, n); return null; } : null);
+    }
+    return page(1);
+  }
+
+  // Many targets by id, for a scoped run without a reverse path: one request a chunk, not one a target.
+  var PLAN_CHUNK = 500;
+  function idsQuery(pass) {
+    var t = TARGETS[pass.target];
+    return 'query PTP_ids_' + t.find + '($ids: [ID!]) {' +
+      ' ' + t.find + '(ids: $ids, filter: { per_page: -1 }) { ' + t.node + ' { ' + targetParts(pass).join(' ') + ' } } }';
+  }
   // One named target, for auto-mode. The task walks the library and never needs this;
   // a reaction knows exactly which entity was saved and must not page past everything
   // else to reach it.
@@ -2541,7 +2602,7 @@
   }
 
   // What one source entity contributes. Ids as strings throughout: Stash's ids are
-  // `ID!`, which serialises as a string, but a hand-built fixture or a future schema
+  // `ID!`, which serializes as a string, but a hand-built fixture or a future schema
   // change could hand back a number, and a Set keyed on both would hold duplicates.
   function payloadOf(src, path) {
     var out = [];
@@ -2618,10 +2679,13 @@
     if (!pass) return;
     var type = TARGETS[batch.target].plural.toLowerCase();
     var field = batch.kind === 'performers' ? 'performer_ids' : 'tag_ids';
+    // With no title the label is `Untitled Scene clip.mp4 [id]` (Core's `nameLead`): named by its file, and marked so.
+    var lead = C.nameLead(TARGETS[batch.target].label, '');
     pass.entries(batch.entries.map(function (entry) {
-      // The label is `Scene "name" (id)`; the history names the type and id itself.
-      var m = /"(.*)" \(\d+\)$/.exec(String(entry.label || ''));
-      return { type: type, id: String(entry.id), name: m ? m[1] : '', field: field,
+      // The label is `Scene "name" [id]`; the history names the type and id itself.
+      var label = String(entry.label || ''), m = /"(.*)" \[\d+\]$/.exec(label);
+      var file = !m && label.indexOf(lead) === 0 ? label.slice(lead.length).replace(/ ?\[\d+\]$/, '') : '';
+      return { type: type, id: String(entry.id), name: m ? m[1] : file, file: file ? true : undefined, field: field,
         before: mode === 'ADD' ? [] : batch.ids.slice(), after: mode === 'ADD' ? batch.ids.slice() : [] };
     }));
   }
@@ -2632,9 +2696,123 @@
     return n;
   }
 
+  // ── Annotating what was added ─────────────────────────────────────────────
+  //
+  // Each tag or performer a batch added gets a note in its entity's Annotations field saying where it came from (the user,
+  // 2026-12-01: "I would like to see propagation reasons added when no other reason provided, on all path"; the wording "Use
+  // 'Inherited from Performer "Name" [12]' everywhere"): Core's notes, `tag:12 "Inherited from Performer ""Jane"" [7]" 2026-12-01
+  // "Tag Name"`. ᝯㄝₓ Stash-Box Sync reads such a note as keeping the value, and lists it stale once no source carries it. After the
+  // additions, never before; only on a value with no note; a failure is a warning, the additions staying (plan
+  // "inherited-annotations", H1-H13).
+  var NOTE_HEAD = 'Inherited from ', NOTE_CHUNK = 100;
+  var NOTE_INPUT = { scene: 'SceneUpdateInput', gallery: 'GalleryUpdateInput', image: 'ImageUpdateInput', group: 'GroupUpdateInput', studio: 'StudioUpdateInput' };
+  function noteDay() {
+    var d = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }
+  // The first source named, the others counted - the plan's own attribution.
+  function inheritedNote(from) { var n = from.n || 1; return NOTE_HEAD + from.label + (n > 1 ? ' and ' + (n - 1) + ' more' : ''); }
+  // What a batch's entities gain, from each as read (`by` its id): `{ id, label, had, text, set }` an entity with a note to write,
+  // `set` the notes put in. An entity not read is left out - unknown is not "no note" - and so is a value holding a note already.
+  function noteWrites(batch, by, field, nameOfId, day) {
+    var kind = batch.kind === 'performers' ? 'performer' : 'tag', out = [];
+    batch.entries.forEach(function (entry) {
+      var o = by[String(entry.id)];
+      if (!o) return;
+      var had = (o.custom_fields || {})[field], N = C.notesOf(had), list = N.list, set = [];
+      batch.ids.forEach(function (id) {
+        var key = C.noteKey(kind, id), from = fromOf(entry, id);
+        if (!from || list.some(function (n) { return n.key === key; })) return;
+        var note = inheritedNote(from);
+        list = C.noteSet(list, key, note, day, nameOfId(id) || '');
+        set.push({ key: key, note: note });
+      });
+      if (set.length) out.push({ id: String(entry.id), label: entry.label, had: had == null ? null : String(had), text: C.notesText(list, N.rest), set: set });
+    });
+    return out;
+  }
+  // The reverse, for Undo: the notes of `writes` taken off where they still read as written - one edited since stays.
+  function noteUnwrites(writes, by, field) {
+    var out = [];
+    writes.forEach(function (w) {
+      var o = by[w.id];
+      if (!o) return;
+      var had = (o.custom_fields || {})[field], N = C.notesOf(had), list = N.list, n0 = list.length;
+      w.set.forEach(function (s) {
+        if (list.some(function (n) { return n.key === s.key && n.note === s.note; })) list = C.noteSet(list, s.key, '');
+      });
+      if (list.length !== n0) out.push({ id: w.id, label: w.label, had: String(had), text: C.notesText(list, N.rest), set: [] });
+    });
+    return out;
+  }
+  function noteRead(target, ids) {
+    var t = TARGETS[target];
+    return readIds(byIdsQuery('PTP_notes_' + t.one, t.one, 'id custom_fields'), ids).then(function (data) {
+      var by = {};
+      ((((data || {})[PLURAL[t.one][0]]) || {})[PLURAL[t.one][1]] || []).forEach(function (o) { by[String(o.id)] = o; });
+      return by;
+    });
+  }
+  // The writes, a hundred single updates a request; each recorded in `pass` as a custom-field change. Named `PTP_`, so this
+  // plugin's own automatic mode passes it by. Resolves to how many landed. `undoOf`: the run whose notes these writes take off - each
+  // is recorded as the reversal of that run's entry of the field, so the run reads as undone in Undo History, its notes too
+  // (the user, 2026-12-11: "66. Go ahead"). One call a write: an entity two batches annotated has two entries, undone one a batch.
+  function noteSend(target, field, writes, pass, undoOf) {
+    var t = TARGETS[target], type = t.plural.toLowerCase(), chain = Promise.resolve(), done = 0;
+    var send = function (some) {
+      var vars = {}, q = 'mutation PTP_notes(' + some.map(function (w, k) { return '$i' + k + ': ' + NOTE_INPUT[target] + '!'; }).join(', ') + ') { ' +
+        some.map(function (w, k) { return 'n' + k + ': ' + t.single + '(input: $i' + k + ') { id }'; }).join(' ') + ' }';
+      some.forEach(function (w, k) {
+        var cf = {};
+        if (w.text) { cf.partial = {}; cf.partial[field] = w.text; } else cf.remove = [field];
+        vars['i' + k] = { id: w.id, custom_fields: cf };
+      });
+      return gqlRequest(q, vars).then(function () {
+        done += some.length;
+        if (!pass) return;
+        some.forEach(function (w, k) {
+          if (undoOf) { pass.reverse(undoOf, type, String(w.id), 'custom_fields.' + field); return; }
+          var back = {}, m = /"(.*)" \[\d+\]$/.exec(String(w.label || ''));
+          if (w.had == null) back.remove = [field]; else { back.partial = {}; back.partial[field] = w.had; }
+          pass.add(type, w.id, m ? m[1] : '', vars['i' + k], { id: w.id, custom_fields: back });
+        });
+      });
+    };
+    for (var i = 0; i < writes.length; i += NOTE_CHUNK) chain = chain.then(send.bind(null, writes.slice(i, i + NOTE_CHUNK)));
+    return chain.then(function () { return done; });
+  }
+  // After a batch's additions landed: `{ wrote, writes, failed }`, never a rejection - a note not written leaves the addition as it is.
+  function annotateBatch(batch, pass, nameOfId) {
+    var field = C.fieldNamesNow().notes;
+    return Promise.resolve().then(function () { return noteRead(batch.target, batch.entries.map(function (e) { return String(e.id); })); }).then(function (by) {
+      var writes = noteWrites(batch, by, field, nameOfId, noteDay());
+      return noteSend(batch.target, field, writes, pass).then(function (n) { return { wrote: n, writes: writes }; });
+    }).then(null, function (e) { return { wrote: 0, writes: [], failed: (e && e.message) || String(e) }; });
+  }
+  // What a batch keeps of its notes for Undo: what `noteUnwrites` reads, and no more - it reads the field again for the rest.
+  // The field's whole new text and its old one, kept for every entity of a library-wide run, held 420 MB (2026-12-03).
+  // Equal keys and note texts are one string each through `shared`, the run's Map: every entity's own copy of `tag:12` and of
+  // its source's line held 26 of the 57 MB the notes cost at a tenth of the memory tool's library (2026-12-03).
+  function notesForUndo(writes, shared) {
+    var one = function (s) { if (!shared) return s; var h = shared.get(s); if (h === undefined) { shared.set(s, s); h = s; } return h; };
+    return writes.map(function (w) {
+      return { id: w.id, label: w.label, set: w.set.map(function (s) { return { key: one(s.key), note: one(s.note) }; }) };
+    });
+  }
+  // The notes a batch's Undo takes back: those `annotateBatch` wrote for the entities it reverses.
+  function unannotateBatch(batch, pass) {
+    var of = batch.of || batch, ids = {}, field = C.fieldNamesNow().notes;
+    batch.entries.forEach(function (e) { ids[String(e.id)] = true; });
+    var writes = (of.notes || []).filter(function (w) { return ids[w.id]; });
+    if (!writes.length) return Promise.resolve({ wrote: 0 });
+    return Promise.resolve().then(function () { return noteRead(batch.target, writes.map(function (w) { return w.id; })); }).then(function (by) {
+      return noteSend(batch.target, field, noteUnwrites(writes, by, field), pass, of.run).then(function (n) { return { wrote: n }; });
+    }).then(null, function (e) { return { wrote: 0, failed: (e && e.message) || String(e) }; });
+  }
+
   var _active = null;
   // The path editor gets a slot of its own rather than sharing `_active`, because it
-  // is now opened from *inside* the run dialog's footer: a run holding `_active` must
+  // is opened from *inside* the run dialog's footer: a run holding `_active` must
   // not stop the editor opening over it, and the editor closing must not clear the run.
   var _paths = null;
   // The buttons dialog and the auto dialog get one each, for the same reason.
@@ -2688,6 +2866,8 @@
 
   Run.prototype.reset = function () {
     this.plan = [];
+    // The tags of performers stage 1 plans onto scenes are read again on a Rescan: they may have changed since.
+    this.plannedPerf = null;
     // The same entries, keyed by target/kind/id. Two views of one list: `plan` is
     // the order things were found in and what the apply walks, `planIndex` is how a
     // later stage asks what an earlier one already decided.
@@ -2698,16 +2878,13 @@
     // Set by checkVersion when the running script is not the installed one. Per
     // pass, because a rescan re-checks - the user may have reloaded plugins since.
     this.stale = false;
-    // Counts the passes, so anything still in flight when Rescan is pressed can be
-    // dropped rather than landing in the middle of the next pass's log.
-    this.pass = (this.pass || 0) + 1;
     this.scanned = {};
     this.total = {};
     this.errors = 0;
     this.applied = 0;
     this.failed = 0;
     // Accumulated from the writes the server accepted, never from the plan, so the
-    // closing recap cannot summarise a failed batch or a Stop as though it landed.
+    // closing recap cannot summarize a failed batch or a Stop as though it landed.
     this.appliedCounts = emptyCounts();
     this.undoneCounts = emptyCounts();
     // What this dialog has written and can still take back: the batches the server
@@ -2725,17 +2902,21 @@
     this.wrote = {};
     this.cancelled = false;
     this.stopped = false;
-    // The plan on screen no longer describes what a Proceed would do - either the scan
+    // The plan on screen no longer describes what an Apply N Changes would do - either the scan
     // that built it was stopped half way, or the paths it was built from have since
-    // been changed. Proceed is withheld and Rescan is what settles it.
+    // been changed. Apply N Changes is withheld and Rescan is what settles it.
     this.planStale = false;
     this.prunedSkipped = 0;
+    this.unreadTags = 0;
+    // The plan's lines with a box each, once the scan has finished (`listPlan`); the additions the plan before this one
+    // had unticked, left out of this one (`leftOut`).
+    this.ticks = null;
+    this.leftOut = 0;
+    // `lines` is the export buffer and survives a Rescan, because Copy Log is meant
+    // to hand over the whole session. The rendered log survives a Rescan too, so
+    // `lines.length` is also what the progress line counts.
     this.lines = [];
     this.pending = [];
-    // `lines` is the export buffer and survives a Rescan, because Copy log is meant
-    // to hand over the whole session. The rendered log survives a Rescan too, so
-    // `lines.length` is also what the progress line counts; a separate pass-scoped
-    // counter existed only while a rescan emptied the view under it.
     this.state = 'scanning';
   };
 
@@ -2750,7 +2931,7 @@
     // banner uses, rather than a sentence appended to `noteEl` among the run's other
     // warnings. Every other note here is about the library or another plugin; this one
     // is about the dialog itself running code the user has already replaced, and it is
-    // the only one that disables Proceed. It reads as a different kind of thing because
+    // the only one that disables Apply N Changes. It reads as a different kind of thing because
     // it is one.
     this.staleEl = el('div', 'ptp2re-stale ptp2re-hidden', '');
     head.appendChild(this.staleEl);
@@ -2766,14 +2947,16 @@
     // id, never a count - the counts are written as `x250` or spelled out. Nothing
     // else in the dialog says so, and an id read as "250 of these" is the kind of
     // misreading that gets a library-wide write approved for the wrong reason.
-    head.appendChild(el('div', 'ptp2re-legend',
+    var foldPart1 = head.appendChild(el('div', 'ptp2re-legend',
       'Reading the log: the number in brackets after a name is that entity\'s, tag\'s or ' +
-      'performer\'s id - Scene "My Scene" (123) is the scene with id 123. Counts are ' +
+      'performer\'s id - Scene "My Scene" [123] is the scene with id 123. Counts are ' +
       'written as x250, never in brackets.'));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(head.firstChild, [foldPart1], 'ptp2re');
     this.noteEl = el('div', 'ptp2re-note', '');
     head.appendChild(this.noteEl);
 
-    this.progressEl = el('div', 'ptp2re-progress', 'Starting...');
+    this.progressEl = el('div', 'ptp2re-progress', 'Starting…');
     // The counters name a *pass*, and a pass is "<entity-type> <stage>", so the same
     // type appears more than once in one line and the bare number is the only thing
     // telling two of them apart. Nothing on the page says what it is, hence the title.
@@ -2785,12 +2968,12 @@
 
     var foot = el('div', 'ptp2re-foot');
     // Orange: the two buttons that write. See "one color for a plugin wrote this".
-    this.proceedBtn = button('Proceed', 'ptp2re-proceed');
+    this.proceedBtn = button('Apply', 'ptp2re-proceed');
     this.cancelBtn  = button('Cancel', 'ptp2re-cancel');
     this.stopBtn    = button('Stop', 'ptp2re-stop ptp2re-hidden');
-    this.copyBtn    = button('Copy log', 'ptp2re-copy');
-    this.saveLogBtn = button('Save log', 'ptp2re-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn    = button('Copy Log', 'ptp2re-copy');
+    this.saveLogBtn = button('Save Log', 'ptp2re-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.undoBtn    = button('Undo', 'ptp2re-undo ptp2re-hidden');
     [this.proceedBtn, this.undoBtn].forEach(function (b) {
@@ -2806,23 +2989,32 @@
     this.pathsBtn.className = this.pathsBtn.className.replace('btn-secondary', READONLY_BTN_VARIANT);
     this.pathsBtn.title = PATHS_BTN_TIP;
     this.proceedBtn.disabled = true;
-    this.undoBtn.title = 'Reverse every change this dialog has written, as an add/remove delta. ' +
+    this.undoBtn.title = '# Reverse every change this dialog has written, as an add/remove delta\n' +
       'Only what this dialog wrote, and only while it stays open.';
-    this.rescanBtn.title = 'Review again and replace the plan with whatever is left to copy. ' +
-      'The log is kept, and so is what Undo can still reverse.';
+    this.rescanBtn.title = '# Review again and replace the plan with whatever is left to copy\n' +
+      'The log is kept, and so is what **Undo** can still reverse.';
 
-    this.proceedBtn.addEventListener('click', function () { self.proceed(); });
+    // Apply, an other write (Core's `pressTwice`): where those ask, on as many lines as its first press found ticked.
+    this.proceedBtn.addEventListener('click', function () { if (C.pressTwice(self, self.proceedBtn, 'write', 'apply', self.ticks ? self.ticks.count() : 0)) self.proceed(); });
     this.cancelBtn.addEventListener('click', function () { self.cancel(); });
     this.stopBtn.addEventListener('click', function () { self.stop(); });
     this.copyBtn.addEventListener('click', function () { self.copy(); });
     this.saveLogBtn.addEventListener('click', function () { self.saveLog(); });
     this.undoBtn.addEventListener('click', function () { self.undo(); });
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
+    this.unselAllBtn = button('Unselect All', 'ptp2re-unselall ptp2re-hidden');
+    this.selAllBtn = button('Select All', 'ptp2re-selall ptp2re-hidden');
+    this.unselAllBtn.title = 'Untick every line of the plan, on every page.';
+    this.selAllBtn.title = 'Tick every line of the plan, on every page.';
+    this.unselAllBtn.addEventListener('click', function () { if (self.ticks && !self.unselAllBtn.disabled) self.ticks.set(false); });
+    this.selAllBtn.addEventListener('click', function () { if (self.ticks && !self.selAllBtn.disabled) self.ticks.set(true); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
     this.pathsBtn.addEventListener('click', function () { startRun(TASK_PATHS); });
 
-    [this.proceedBtn, this.cancelBtn, this.stopBtn, this.copyBtn, this.saveLogBtn, this.undoBtn,
-      this.rescanBtn, this.closeBtn, this.pathsBtn].forEach(function (b) { foot.appendChild(b); });
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.proceedBtn, this.cancelBtn, this.closeBtn, this.stopBtn, this.undoBtn, this.rescanBtn,
+      this.copyBtn, this.saveLogBtn, this.pathsBtn, this.unselAllBtn, this.selAllBtn].forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
     dialogOpen(this);
   };
@@ -2851,7 +3043,7 @@
     // nothing to abandon and "Cancel" would be answering a question nobody asked.
     // Close is the same act with the honest word on it.
     var nothingToDo = ready && !this.plan.length;
-    this.show(this.proceedBtn, scanning || ready);
+    this.show(this.proceedBtn, true);
     this.show(this.cancelBtn, (scanning || ready) && !nothingToDo);
     // Offered during the scan too: it is the longer phase, and stopping it is how a
     // user gets back to Path Settings without abandoning the dialog the way Cancel does.
@@ -2868,20 +3060,20 @@
     // Unavailable while anything is in flight: the paths it edits are the ones the pass
     // in flight is *using* - a save behind a running scan produces a plan built half
     // from each setting, and behind a write it describes something the batches are not
-    // doing. Disabled rather than hidden, which is the correction: it was hidden
-    // mid-write and left live through the scan, which is the longer phase and the one
-    // a user sits through. A grayed button beside Stop says why; a vanished one says
+    // doing. Disabled rather than hidden: a grayed button beside Stop says why; a vanished one says
     // nothing, and this is the button whose whole reason for being here is that the
     // dialog is where you find out a path you wanted is off.
     this.pathsBtn.disabled = scanning || applying || undoing;
     this.pathsBtn.title = this.pathsBtn.disabled
-      ? 'Not while this dialog is working - the paths it edits are the ones the pass in ' +
-        'flight is using. Let it finish, stop it, or Cancel it, and press this again.'
+      ? '# Not while this dialog is working\nThe paths it edits are the ones the pass in ' +
+        'flight is using. Let it finish, stop it, or **Cancel** it, and press this again.'
       : PATHS_BTN_TIP;
     // Undo is deliberately not gated on `stale`: it reverses writes this dialog has
     // already made, and stranding the user with changes they cannot take back would
     // be a worse outcome than the mismatch it is protecting them from.
-    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale || this.planStale;
+    this.show(this.unselAllBtn, ready && !!this.ticks);
+    this.show(this.selAllBtn, ready && !!this.ticks);
+    this.syncTicks();
     // Green when nothing is left to write: an empty plan, or a pass that has run. Undo
     // does not take the green away - it is an offer, not something waiting on the user.
     // Errors, a stopped pass, a plan the paths have moved under and a stale script stay
@@ -2891,12 +3083,63 @@
     this.spin(scanning || applying || undoing);
   };
 
+  // Apply N Changes, Select All and Unselect All, as the ticks stand: Apply N Changes needs a line ticked, each of the two a line it would change.
+  Run.prototype.syncTicks = function () {
+    var ready = this.state === 'ready', n = this.ticks ? this.ticks.count() : 0, all = this.ticks ? this.ticks.total() : 0;
+    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale || this.planStale || (!!this.ticks && !n);
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9; the user, 2026-11-23: "use Apply N Changes
+    // consistently everywhere"); always there, off with its reason when a press would do nothing (A5).
+    var writes = !ready ? 0 : this.ticks ? n : this.plan.length, caption = (writes ? 'Apply ' + plural(writes, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.proceedBtn.textContent !== caption) this.proceedBtn.textContent = caption;
+    var st = this.state, off = st === 'scanning' ? 'The plan is still being read.'
+      : st === 'applying' || st === 'undoing' ? 'Not while this dialog is writing.'
+        : st === 'done' ? 'Written. Rescan plans again from the library as it is now.'
+          : this.stale ? 'This page is running an older script than Stash has installed. Reload first.'
+            : this.planStale ? 'The plan on screen is out of date. Rescan first.'
+              : !this.plan.length ? 'Nothing to change.' : this.ticks && !n ? 'Nothing is ticked.' : '';
+    this.proceedBtn.title = off || (this.ticks && n < all
+      ? '# Write the ' + plural(n, 'line') + ' ticked of ' + all + '\nWhere this run carries what it adds on to further entities, it ' +
+        'plans again without the unticked first, and shows that plan to review.' : 'Write the ' + plural(writes, 'line') + ' listed.');
+    this.selAllBtn.disabled = !ready || !this.ticks || n === all;
+    this.unselAllBtn.disabled = !ready || !this.ticks || !n;
+    this.selAllBtn.title = this.selAllBtn.disabled && this.ticks && n === all ? 'Every line is ticked already.' : 'Tick every line of the plan, on every page.';
+    this.unselAllBtn.title = this.unselAllBtn.disabled && this.ticks && !n ? 'No line is ticked.' : 'Untick every line of the plan, on every page.';
+  };
+
+  // The plan's lines take the log's place, a box each (Core's `tickList`; the user, 2026-11-12: "PTP2RE: Does not support
+  // ticking actions, like most GTTx SP"): the ones drawn leave the log, and every one is reached a page at a time, ticked.
+  Run.prototype.listPlan = function () {
+    var self = this;
+    Array.prototype.slice.call(this.logEl.childNodes).forEach(function (n) {
+      if (/(^|\s)ptp2re-(TAG|PERF)(\s|$)/.test(String(n.className || ''))) self.logEl.removeChild(n);
+    });
+    this.ticks = C.tickList({ prefix: 'ptp2re', plan: this.plan,
+      size: function (entry) { return entry.add.length; },
+      key: function (entry, j) { return planKey(entry.target, entry.kind, entry.id) + ':' + entry.add[j]; },
+      fill: function (node, entry, j) {
+        var kind = entry.kind === 'performers' ? 'PERF' : 'TAG';
+        node.className += ' ptp2re-' + kind;
+        node.appendChild(el('span', null, '[' + kind + '] '));
+        appendParts(node, self.changeParts(entry, entry.kind, entry.add[j]));
+      },
+      change: function () { self.syncTicks(); } });
+    this.logEl.appendChild(this.ticks.el);
+  };
+
+  // Whether an addition can carry on to a further entity in this run: a later pass, or a path whose sources are its own
+  // targets (sub-groups), plans from what an earlier one planned (`plannedFor`).
+  Run.prototype.cascades = function () {
+    return this.passes.length > 1 || this.passes.some(function (pass) {
+      return pass.paths.some(function (path) { return path.sourceType === path.target; });
+    });
+  };
+
   // The log - its cursor, lines and the Undo button's disarm - is Core's `runLog`. `flush`
   // is this plugin's own: it redraws the progress line even with no line waiting, and
   // draws a line's parts through `appendParts`, as the pick dialogs do.
   runLog(Run.prototype, 'ptp2re', ['flush']);
 
-  // A run-level warning: into the log, where Copy log will carry it, and into the
+  // A run-level warning: into the log, where Copy Log will carry it, and into the
   // dialog head, where it stays visible after the log has scrolled past it. Appends
   // rather than assigns, so a second warning cannot silently replace the first;
   // begin() blanks the head on every pass, so a rescan re-derives both.
@@ -2906,30 +3149,33 @@
       ? this.noteEl.textContent + ' ' + msg : msg;
   };
 
-  // Only the tail is rendered: a first run on a large library can plan six figures
-  // of changes, and one node per change is a page that stops responding. The full
-  // log stays in `lines`, which is what Copy log exports.
   // A plan line's parts as nodes: a link where the part names a page, and the shared
   // card on every name - the entity a change lands on, the tag or performer, and the
   // entity it came from. Shared by the run log and the pick dialogs, so a line reads
   // the same wherever it is shown.
   function appendParts(node, parts) {
     parts.forEach(function (seg) {
-      var span;
+      var span, holder;
       if (seg.href) {
-        span = el('a', 'ptp2re-elink', seg.text);
+        span = el('a', 'ptp2re-elink');
         span.href = seg.href;
         span.target = linkTarget();
         span.rel = 'noopener noreferrer';
+        // The name alone the link: its quotes and the words around it plain (Core's `quotedLink`).
+        // A part naming an entity ends in its own id: drawn as Core's id switch says (`idCut`), the log's text whole.
+        holder = quotedLink(span, seg.ent ? idCut(seg.text, seg.ent.id) : seg.text);
       } else {
-        span = el('span', seg.ent ? 'ptp2re-hover' : null, seg.text);
+        span = holder = el('span', seg.ent ? 'ptp2re-hover' : null, seg.ent ? idCut(seg.text, seg.ent.id) : seg.text);
       }
       if (seg.title) span.title = seg.title;
       if (seg.ent) entityTip(span, seg.ent.type, seg.ent.id);
-      node.appendChild(span);
+      node.appendChild(holder);
     });
   }
 
+  // Only the tail is rendered: a first run on a large library can plan six figures
+  // of changes, and one node per change is a page that stops responding. The full
+  // log stays in `lines`, which is what Copy Log exports.
   // The progress line is redrawn even with no line waiting: a state change is written
   // with a flush behind it, and the recap before it has usually flushed the lines already.
   Run.prototype.flush = function () {
@@ -2940,7 +3186,7 @@
     // the render cap nor left in the middle of the log.
     if (this.spinEl && this.spinEl.parentNode) this.logEl.removeChild(this.spinEl);
     pending.forEach(function (p) {
-      var node = el('div', 'ptp2re-line ptp2re-' + p.kind, p.parts ? null : p.line);
+      var node = idMarks(el('div', 'ptp2re-line ptp2re-' + p.kind, p.parts ? null : p.line));
       // The line looks exactly like every other one: the spans exist to hang a title
       // on and carry no styling of their own, the same call the sibling settled on
       // after an underline and a help cursor read as decoration on a log that has
@@ -3026,7 +3272,7 @@
 
     // Not chained ahead of the scan: it is one small query against a pass that reads
     // the whole library, and holding the scan up for it would buy nothing. It lands
-    // long before Proceed is reachable, and setState is re-applied when it does.
+    // long before Apply N Changes is reachable, and setState is re-applied when it does.
     this.checkVersion();
 
     loadSettings(true).then(function (loaded) {
@@ -3078,12 +3324,15 @@
       self.checkDeclaredOverlap(paths);
       self.checkHierarchySibling(loaded.all[NPT_ID]);
 
-      var filters = describeFilters(self.settings);
-      self.log('INFO', filters.length
-        ? 'Exclusion filters in force: ' + filters.join('; ') + '.'
-        : 'No exclusion filters are configured; nothing is skipped.');
-
-      return self.scope ? self.scanScoped(paths) : self.scan(paths);
+      // The tag marks plugin's filter is in force too: never "nothing is skipped" while it is.
+      return neverCarriedTest(function (said) { self.log('WARN', said); }).then(function (never) {
+        var filters = describeFilters(self.settings);
+        if (never) filters.push('namespace tags and tags whose name holds the Do Not Use mark are never copied, as the tag marks plugin says');
+        self.log('INFO', filters.length
+          ? 'Exclusion filters in force: ' + filters.join('; ') + '.'
+          : 'No exclusion filters are configured; nothing is skipped.');
+        return self.scope ? self.scanScoped(paths) : self.scan(paths);
+      });
     }).then(function () {
       self.finishScan();
     }, function (e) {
@@ -3137,8 +3386,11 @@
   // can start without. Held apart from `scan` so the scoped run below reaches it
   // without reaching the library walk it sits in front of.
   Run.prototype.prepare = function () {
-    var self = this;
-    return gqlRequest(tagQuery(this.settings), null).then(function (data) {
+    var self = this, never = null;
+    return neverCarriedTest().then(function (r) {
+      never = r;
+      return gqlRequest(tagQuery(self.settings, never), null);
+    }).then(function (data) {
       self.tagMap = buildTagMap(((data.findTags || {}).tags) || []);
 
       var excludeTagId = resolveExclusionTagId(self.settings, self.tagMap);
@@ -3162,7 +3414,7 @@
           { text: ', ' + plural(n, 'tag') + ' including itself.' }];
         self.log('INFO', partsText(un), un);
       }
-      self.filters = makeFilters(self.settings, self.tagMap, excludeTagId, under);
+      self.filters = makeFilters(self.settings, self.tagMap, excludeTagId, under, never);
       return nptPruners(self.settings).then(function (npt) {
         self.npt = npt;
         self.logPruneFilter(npt);
@@ -3170,10 +3422,10 @@
     });
   };
 
-  // What the filter is actually doing this run, said once. Three outcomes and they
-  // are different facts: it is on and the sibling is pruning some types, it is on and
-  // there is nobody to ask, or it is off - in which case nothing is said, like every
-  // other filter that is not configured.
+  // What the filter is doing this run, said once, and only where it skips: the types the
+  // sibling prunes on its own. On by default, it says nothing where nothing is pruned -
+  // no sibling, or one pruning no type - so an install without that plugin never reads
+  // its name in a log; the Path Settings dialog says who is answering.
   Run.prototype.logPruneFilter = function (npt) {
     if (!this.settings.f5SkipTagsNormalizeWouldPrune) return;
     var types = [];
@@ -3181,15 +3433,7 @@
     if (types.length) {
       this.log('INFO', 'Skipping tags ' + NPT_NAME + ' would prune again, on ' +
         types.join(', ') + '.');
-      return;
     }
-    var api = nptApi();
-    this.log('INFO', api
-      ? 'Skipping tags ' + NPT_NAME + ' would prune again is on, but it has no entity-type set ' +
-        'to Auto-Prune, so nothing is skipped.'
-      : 'Skipping tags ' + NPT_NAME + ' would prune again is on, but that plugin is not ' +
-        'answering: it is absent, disabled, or not ' + NPT_API_MIN + ' or newer, which is the ' +
-        'release that lets another plugin ask it. Nothing is skipped.');
   };
 
   Run.prototype.scan = function (paths) {
@@ -3290,41 +3534,46 @@
       t.label.toLowerCase() + ' in the library is read once to gather them. On a large ' +
       'library this is the slowest part of the run.');
 
-    function page(n) {
-      if (self.cancelled) return Promise.resolve();
-      return gqlRequest(query, { page: n, per_page: t.pageSize || PAGE_SIZE })
-        .then(function (data) {
-          var res = data[t.find] || {};
-          var list = res[t.node] || [];
-          pass.sweep.total = res.count || pass.sweep.total;
-          pass.sweep.scanned += list.length;
-          list.forEach(function (src) {
-            // One source can name several targets - an image in two galleries counts
-            // for both - so it is added once per target rather than once.
-            [].concat(src[backRef] || []).forEach(function (ref) {
-              if (!ref || ref.id == null) return;
-              var key = String(ref.id);
-              paths.forEach(function (p) {
-                var index = pass.gathered[p.id];
-                if (!hasOwn(index, key)) index[key] = emptyAggregate();
-                self.addSource(index[key], src, p);
-              });
-            });
+    var size = t.pageSize || PAGE_SIZE;
+    return pageAll(function (n) {
+      return gqlRequest(query, { page: n, per_page: size }).then(function (data) {
+        var res = data[t.find] || {};
+        pass.sweep.total = res.count || pass.sweep.total;
+        return { list: res[t.node] || [], count: res.count };
+      });
+    }, size, function (list) {
+      pass.sweep.scanned += list.length;
+      list.forEach(function (src) {
+        // One source can name several targets - an image in two galleries counts
+        // for both - so it is added once per target rather than once.
+        [].concat(src[backRef] || []).forEach(function (ref) {
+          if (!ref || ref.id == null) return;
+          var key = String(ref.id);
+          paths.forEach(function (p) {
+            var index = pass.gathered[p.id];
+            if (!hasOwn(index, key)) index[key] = emptyAggregate();
+            self.addSource(index[key], src, p);
           });
-          self.flush();
-          if (!list.length || pass.sweep.scanned >= pass.sweep.total) return null;
-          return page(n + 1);
-        }, function (e) {
-          // Same rule as a target page: logged, and the pass carries on with what it
-          // has. The plan is then short rather than wrong - every target it does reach
-          // is planned from every source that was read.
-          self.log('ERROR', t.plural + ' sweep page ' + n + ' failed: ' +
-            (e && e.message ? e.message : String(e)));
-          self.errors++;
-          return null;
         });
-    }
-    return page(1).then(function () {
+      });
+      self.flush();
+    }, { stop: function () { return self.cancelled; }, fail: function (e, n) {
+      // Same rule as a target page: logged, and the pass carries on with what it
+      // has. The plan is then short rather than wrong - every target it does reach
+      // is planned from every source that was read.
+      self.log('ERROR', t.plural + ' sweep page ' + n + ' failed: ' +
+        (e && e.message ? e.message : String(e)));
+      self.errors++;
+      // Except a path copying what every source carries: fewer sources make that more, not less, so such a
+      // path plans nothing from this pass (review 2026-11-02).
+      paths.forEach(function (p) {
+        if (!p.commonOnly && !pathCommon(self.settings, p)) return;
+        pass.gathered[p.id] = {};
+        self.log('WARN', 'Nothing is planned for ' + p.kind + ' from ' + p.source + ' onto ' + TARGETS[p.target].plural +
+          ': it copies what every ' + t.label.toLowerCase() +
+          ' carries, and a page of them could not be read. Rescan to try again.');
+      });
+    } }).then(function () {
       var gathered = 0, index = pass.gathered[paths[0].id];
       for (var k in index) if (hasOwn(index, k)) gathered++;
       self.log('INFO', 'Stage ' + pass.stage + ': read ' + pass.sweep.scanned + ' ' +
@@ -3340,31 +3589,27 @@
     this.log('INFO', 'Stage ' + pass.stage + ': ' + t.plural + ' ← ' +
       pass.paths.map(function (p) { return p.source; }).join(', ') + '.');
 
-    function page(n) {
-      // Marked started here rather than at the top of the pass, so a sweep does not
-      // sit next to a target count of 0 / 0 for as long as it runs.
-      pass.started = true;
-      if (self.cancelled) return Promise.resolve();
-      return gqlRequest(query, { page: n, per_page: t.pageSize || PAGE_SIZE })
-        .then(function (data) {
+    var size = t.pageSize || PAGE_SIZE;
+    function page() {
+      return pageAll(function (n) {
+        return gqlRequest(query, { page: n, per_page: size }).then(function (data) {
           var res = data[t.find] || {};
-          var list = res[t.node] || [];
           pass.total = res.count || pass.total;
-          pass.scanned += list.length;
-          list.forEach(function (ent) { self.planTarget(pass, ent); });
-          self.flush();
-          // A page shorter than asked for is the last one. Trusting `count` alone
-          // would loop forever against a server that reports it differently.
-          if (!list.length || pass.scanned >= pass.total) return null;
-          return page(n + 1);
-        }, function (e) {
-          // A failed page is logged and the pass moves on: one bad page must not
-          // cancel a library-wide review, and the plan is honest about being partial.
-          self.log('ERROR', t.plural + ' page ' + n + ' failed: ' +
-            (e && e.message ? e.message : String(e)));
-          self.errors++;
-          return null;
+          return { list: res[t.node] || [], count: res.count };
         });
+      }, size, function (list) {
+        pass.scanned += list.length;
+        list.forEach(function (ent) { self.planTarget(pass, ent); });
+        self.flush();
+        // Marked started before each page rather than at the top of the pass, so a sweep does not
+        // sit next to a target count of 0 / 0 for as long as it runs.
+      }, { stop: function () { pass.started = true; return self.cancelled; }, fail: function (e, n) {
+        // A failed page is logged and the pass moves on: one bad page must not
+        // cancel a library-wide review, and the plan is honest about being partial.
+        self.log('ERROR', t.plural + ' page ' + n + ' failed: ' +
+          (e && e.message ? e.message : String(e)));
+        self.errors++;
+      } });
     }
     // The sweep first, and the targets only once it has finished: a target read before
     // its sources were gathered would be planned from an empty set and never revisited.
@@ -3501,10 +3746,10 @@
     for (var i = 0; i < want.length; i += PLANNED_PERF_CHUNK) {
       (function (ids) {
         chain = chain.then(function () {
-          return gqlRequest('query PTP_PlannedPerformers($ids: [ID!]) { findPerformers(ids: $ids, ' +
-            'filter: { per_page: -1 }) { performers { ' + SOURCES.performer.fields + ' tags { id } } } }', { ids: ids })
+          return readIds('query PTP_PlannedPerformers($ids: [ID!]) { findPerformers(ids: $ids, ' +
+            'filter: { per_page: -1 }) { performers { ' + SOURCES.performer.fields + ' tags { id } } } }', ids)
             .then(function (data) {
-              (((data.findPerformers || {}).performers) || []).forEach(function (p) { known[String(p.id)] = p; });
+              ((((data || {}).findPerformers || {}).performers) || []).forEach(function (p) { known[String(p.id)] = p; });
             }, function (e) {
               // Their tags then come on the next run, as before; the rest of the plan stands.
               self.log('WARN', 'The tags of ' + plural(ids.length, 'performer') + ' this run adds to scenes could not ' +
@@ -3540,7 +3785,7 @@
       var counts = agg.counts, first = agg.first;
 
       // Union, or only what every source carries. One source makes the two the same
-      // answer, which is the behaviour the setting's description promises.
+      // answer, which is the behavior the setting's description promises.
       var common = pathCommon(self.settings, path) || !!path.commonOnly;
       var wanted = agg.order.filter(function (id) {
         return common ? counts[id] === agg.n : true;
@@ -3563,6 +3808,8 @@
         if (existing[id]) return;
         if (path.kind === 'tags') {
           var why = self.filters.tagBlocked(id);
+          // A tag made since the run read the list: counted, said once at the end (review 2026-11-03).
+          if (why && !self.filters.tagKnown(id)) self.unreadTags++;
           if (why) return;
         }
         // Ahead of `recordAddable`, unlike the dedup below: an addition the sibling
@@ -3582,7 +3829,9 @@
         // from the far side of the dedup.
         if (self.recordAddable) self.recordAddable(path.id);
         // The entry is created lazily, so a target with nothing to add never enters
-        // the plan and never appears in the count Proceed is enabled on.
+        // the plan and never appears in the count Apply N Changes is enabled on.
+        // Unticked in the plan this one replaces (option A, the user, 2026-11-12): left out, and so is what it would carry on.
+        if (self.allow && !self.allow(planKey(pass.target, path.kind, ent.id) + ':' + id)) { self.leftOut++; return; }
         if (!entry) entry = self.planEntry(pass.target, path.kind, ent);
         if (entry.add.indexOf(id) !== -1) return;   // another path already asked for it
         entry.add.push(id);
@@ -3650,7 +3899,7 @@
   // The mirror of `MergePerformerTagsToScenes`' own check against the same sibling.
   // Unlike the overlap above, this is not "the same path" - it is prune/roll-up
   // along the tag *hierarchy* colliding with an addition along an entity
-  // *relationship*, which applies equally to any of this plugin's eleven tag paths
+  // *relationship*, which applies equally to any of this plugin's twelve tag paths
   // regardless of which one added the tag. That is why it stays a name-based check
   // reading NormalizeParentTags' own settings, rather than folding into `declares`:
   // there is no path id on either side for a generic scan to match.
@@ -3691,7 +3940,7 @@
   Run.prototype.checkVersion = function () {
     var self = this;
     // The plan below would be computed by code that is not what is installed, so
-    // Proceed is held back until the page is reloaded. This is the one warning in
+    // Apply N Changes is held back until the page is reloaded. This is the one warning in
     // this dialog that blocks, and the reason is that every other warning is about
     // the library or another plugin, where the user knows more than the dialog does -
     // here the dialog knows something the user cannot see.
@@ -3700,9 +3949,9 @@
       var msg = '\u26a0 This page is running ' + PLUGIN_SHORT_NAME + ' ' + PLUGIN_VERSION +
         ', but ' + installed + ' is installed. Reload the page (F5) and run the task again; ' +
         'if this warning comes back, hard-refresh with Ctrl+Shift+R (\u2318+Shift+R on a Mac). ' +
-        'Proceed stays disabled until the script matches, since the plan would be computed by ' +
+        'Apply N Changes stays disabled until the script matches, since the plan would be computed by ' +
         'the older code.';
-      // Into the log as well as the box: Copy log is how a user reports this, and a
+      // Into the log as well as the box: Copy Log is how a user reports this, and a
       // warning that only exists as chrome is one they cannot paste.
       self.log('WARN', msg);
       self.showStale(msg);
@@ -3732,16 +3981,10 @@
   // paths asked for the tag.
   //
   // Phase 2 passes counts accumulated from the **writes the server accepted**, not
-  // from the plan, so a failed batch or a Stop is never summarised as though it had
+  // from the plan, so a failed batch or a Stop is never summarized as though it had
   // landed. The two lines differing is meaningful rather than a fault.
   //
-  // The tag half hovers. `tagMap` carries names and sort names for every tag in the
-  // library, because the filters need them; aliases and descriptions are fetched here
-  // instead, for the handful of ids a recap actually mentions. A description can run
-  // to paragraphs, and putting that text on `tagQuery` would carry it for the whole
-  // library to name tens of tags. The performer half stays plain text: performers have
-  // no equivalent detail on the traversal, and fetching it would be a query for a
-  // tooltip.
+  // Both halves hover to the shared card (Core's `entityTip`), read when one is pointed at.
   Run.prototype.recap = function (source, verb) {
     var ids = {};
     ['tags', 'performers'].forEach(function (kind) {
@@ -3781,9 +4024,7 @@
         parts.push({
           text: name.replace(/^(Tag|Performer) /, ''),
           href: entityHref(kind === 'tags' ? 'tag' : 'performer', id),
-          // The recap hovers to the same card the change lines do. It had a tooltip of
-          // its own once: a second, poorer answer to the question the card answers,
-          // bought with a query per recap.
+          // The recap hovers to the same card the change lines do.
           ent: { type: kind === 'tags' ? 'tags' : 'performers', id: id },
         });
         // The count is written x250 and never in brackets - the head legend says
@@ -3800,24 +4041,33 @@
     if (this.cancelled) {
       // Cancel took the dialog away with it; Stop left it open on a partial plan.
       if (!this.stopped) return;
-      this.log('WARN', 'Review stopped. The plan above is incomplete, so Proceed stays ' +
+      this.log('WARN', 'Review stopped. The plan above is incomplete, so Apply N Changes stays ' +
         'disabled - change Path Settings if you need to, then press Rescan.');
       this.setState('ready');
       this.flush();
       return;
     }
+    if (this.unreadTags) {
+      this.log('INFO', plural(this.unreadTags, 'addition') + ' skipped: the tag was made after this run read the tag list, so ' +
+        'no filter could be checked on it. Rescan to include it.');
+    }
     if (this.prunedSkipped) {
       this.log('INFO', plural(this.prunedSkipped, 'addition') + ' skipped: ' + NPT_NAME +
         ' would prune ' + (this.prunedSkipped === 1 ? 'it' : 'them') + ' straight back off.');
     }
+    if (this.leftOut) {
+      this.log('INFO', plural(this.leftOut, 'addition') + ' left out: unticked in the plan before, or carried on from one that was. ' +
+        'Rescan plans them again.');
+    }
     if (!this.plan.length) {
       this.log('INFO', 'Nothing to change.');
     } else {
+      this.listPlan();
       var adds = 0;
       this.plan.forEach(function (e) { adds += e.add.length; });
       this.log('INFO', 'Review complete: ' + plural(adds, 'addition') + ' across ' + plural(this.plan.length, 'entity change') +
         ' in ' + plural(buildBatches(this.plan).length, 'request') + '. Nothing has been ' +
-        'written. Press Proceed to apply.');
+        'written. Untick what you do not want and press Apply N Changes.');
       this.recap(countsFromPlan(this.plan), 'to add');
     }
     this.setState('ready');
@@ -3832,7 +4082,7 @@
   //
   // As `parts` rather than one string: the entity is a link to its own page and the tag
   // or performer opens a hover card, and both are things a user reads a plan to decide
-  // about. `partsText` is what goes into `lines`, so Copy log is unchanged - a link and
+  // about. `partsText` is what goes into `lines`, so Copy Log is unchanged - a link and
   // a card are not text.
   Run.prototype.changeParts = function (entry, kind, id, prefix) {
     var parts = [];
@@ -3877,9 +4127,33 @@
     // hundred ids on one log line.
     this.log('ERROR', TARGETS[batch.target].plural + ' - ' + verb + ' ' +
       TARGETS[batch.target].bulk + ' failed for ' + ids.length + ' entities (ids ' +
-      ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', ...' : '') + '): ' +
+      ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', …' : '') + '): ' +
       (e && e.message ? e.message : String(e)));
     this.errors++;
+  };
+
+  // Stash runs a bulk update as one transaction, so one entity gone since the plan fails the whole batch (review 2026-11-02
+  // #29). Its entities are read again by id: the gone ones said in a line and counted as not done, the rest sent once more
+  // as a batch of their own, through `again`. A batch whose entities are all still there - the
+  // tag gone, say - or a read that fails, is `failed()`, the failure as it was.
+  Run.prototype.withoutGone = function (batch, verb, again, failed) {
+    var self = this, t = TARGETS[batch.target];
+    var ids = batch.entries.map(function (x) { return String(x.id); });
+    return readIds('query PTP_still_' + t.find + '($ids: [ID!]) { ' + t.find + '(ids: $ids, filter: { per_page: -1 }) { ' +
+      t.node + ' { id } } }', ids).then(function (data) {
+      var have = {};
+      ((((data || {})[t.find]) || {})[t.node] || []).forEach(function (x) { have[String(x.id)] = true; });
+      var left = batch.entries.filter(function (x) { return hasOwn(have, String(x.id)); });
+      if (left.length === batch.entries.length) return failed();
+      var gone = ids.filter(function (id) { return !hasOwn(have, id); });
+      self.log('WARN', t.plural + ' - ' + gone.length + ' of a batch to ' + verb + ' ' + (gone.length === 1 ? 'is' : 'are') +
+        ' gone since the plan (ids ' + gone.slice(0, 5).join(', ') + (gone.length > 5 ? ', …' : '') + ')' +
+        (left.length ? '; the other ' + left.length + ' sent again.' : '.'));
+      var next = {};
+      for (var k in batch) if (hasOwn(batch, k)) next[k] = batch[k];
+      next.entries = left;
+      return again(next, gone.length);
+    }, function () { return failed(); });
   };
 
   Run.prototype.applyBatch = function (batch) {
@@ -3890,6 +4164,8 @@
         // reverse a write that never landed.
         self.undoable.push(batch);
         self.noteWritten(batch);
+        // The run that wrote it, for Undo to reverse.
+        batch.run = self.journalRun ? self.journalRun.id : null;
         journalBatch(self.journalRun, batch, 'ADD');
         batch.entries.forEach(function (entry) {
           batch.ids.forEach(function (id) {
@@ -3900,11 +4176,24 @@
           });
           self.applied++;
         });
+        // Where each addition came from, noted on its entity - after the additions, which stay whatever becomes of the notes.
+        return annotateBatch(batch, self.journalRun, function (id) {
+          return batch.kind === 'performers' ? self.performerNames[String(id)] : tagName(self.tagMap, id);
+        }).then(function (r) {
+          batch.notes = notesForUndo(r.writes, self.sharedNotes || (self.sharedNotes = new Map()));
+          self.annotated = (self.annotated || 0) + r.wrote;
+          if (r.failed) self.log('WARN', 'The annotations saying where ' + plural(batch.entries.length, 'addition') + ' came from could not be written: ' + r.failed + '. The additions stay.');
+        });
       }, function (e) {
         // The whole batch failed, so none of its entities changed and none of them
         // are logged as changed.
-        self.batchFailed(batch, 'apply', e);
-        self.failed += batch.entries.length;
+        return self.withoutGone(batch, 'apply', function (left, gone) {
+          self.failed += gone;
+          return left.entries.length ? self.applyBatch(left) : null;
+        }, function () {
+          self.batchFailed(batch, 'apply', e);
+          self.failed += batch.entries.length;
+        });
       });
   };
 
@@ -3917,11 +4206,11 @@
   // down. The expiry is the backstop for the one outcome neither can catch: the tab
   // going away mid-run.
   //
-  // guarded() is the other half of that, pointed inwards: every batch here is a
+  // Its own name is the other half of that, pointed inwards: every batch here is a
   // bulk*Update, which is exactly what this plugin's own auto-mode watches for, so
-  // without it a run with an auto-mode enabled would re-plan each batch it had just
+  // without the wrapper passing `PTP_` writes by, a run with an auto-mode enabled would re-plan each batch it had just
   // written - and an Undo would have its reversal put straight back. The lease cannot
-  // do that job: it is advisory, and we honour our own leases no more than anyone
+  // do that job: it is advisory, and we honor our own leases no more than anyone
   // else's.
   Run.prototype.runBatches = function (batches, leaseLabel, step, verb, finish) {
     var self = this;
@@ -3943,7 +4232,7 @@
       });
     }
 
-    guarded(nextBatch).then(function () {
+    nextBatch().then(function () {
       lease.release();
       finish.call(self);
       recorded();
@@ -3957,15 +4246,30 @@
   };
 
   Run.prototype.proceed = function () {
-    // `setState` already disables Proceed on an empty plan and on a stale script;
+    // `setState` already disables Apply N Changes on an empty plan and on a stale script;
     // this is the second half of that, because a keyboard activation or a stale
     // reference must not reach a write.
     if (this.state !== 'ready' || !this.plan.length || this.stale) return;
-    var self = this;
+    var self = this, ticks = this.ticks, off = ticks ? ticks.total() - ticks.count() : 0;
+    if (ticks && !ticks.count()) return;
     this.disarmUndo();   // any other button takes back an armed Undo, as Rescan and Close do
+    if (off && this.cascades()) {
+      // Option A (the user, 2026-11-12): a later pass may have planned from an addition now unticked, so the plan is made
+      // again allowing only what was ticked - what an unticked one would have carried on goes with it - and reviewed again.
+      var before = this.allow, keep = ticks.tickedKey;
+      this.allow = function (key) { return (!before || before(key)) && keep(key); };
+      this.log('INFO', plural(off, 'addition') + ' unticked, and this run carries what it adds on to further entities: planning ' +
+        'again without ' + (off === 1 ? 'it' : 'them') + '. Review the new plan and press Apply N Changes.');
+      this.flush();   // drawn before the reset, which drops what is waiting
+      this.rescan(true);
+      return;
+    }
+    if (off) this.plan = cutPlan(this.plan, ticks);
+    if (ticks) ticks.freeze(true);
     this.setState('applying');
     this.applied = 0;
     this.failed = 0;
+    this.annotated = 0;
     this.appliedCounts = emptyCounts();
     this.stopped = false;
     this.log('INFO', 'Applying ' + plural(this.plan.length, 'entity change') + ' - ' +
@@ -3976,6 +4280,23 @@
       'Apply', Run.prototype.finishApply);
   };
 
+  // The plan as ticked: each entry a copy holding its ticked additions alone, an entry left with none dropped. Copies, so
+  // the list keeps showing every line as it was ticked.
+  function cutPlan(plan, ticks) {
+    var out = [];
+    plan.forEach(function (entry) {
+      var add = [], from = [];
+      entry.add.forEach(function (id, j) { if (ticks.ticked(entry, j)) { add.push(id); from.push(entry.from[j]); } });
+      if (!add.length) return;
+      var copy = {};
+      for (var k in entry) if (hasOwn(entry, k)) copy[k] = entry[k];
+      copy.add = add;
+      copy.from = from;
+      out.push(copy);
+    });
+    return out;
+  }
+
   Run.prototype.finishApply = function () {
     this.log('INFO', 'Finished. ' + plural(this.applied, 'entity change') + ' applied' +
       (this.failed ? ', ' + this.failed + ' failed' : '') +
@@ -3985,6 +4306,7 @@
       // another tab, a scan, a sibling plugin - is invisible to it. Rescanning until
       // the plan comes back empty is how a run converges.
       '. Press Rescan to review what is left.');
+    if (this.annotated) this.log('INFO', plural(this.annotated, 'entity', 'entities') + ' annotated: each addition with no note of its own now says where it came from.');
     this.recap(this.appliedCounts, 'added');
     this.setState('done');
     this.flush();
@@ -4009,18 +4331,25 @@
   // which is what lets it run over a library that has moved on - and equally what
   // stops it being a substitute for a backup.
   //
-  // **This is the only code in the plugin that removes anything.** §1's "copy, never
-  // move" is written around this exception rather than despite it.
+  // **With the Depropagate assist, this is the only code in the plugin that removes
+  // anything.** §1's "copy, never move" is written around these exceptions rather than
+  // despite them.
   Run.prototype.undoBatch = function (batch) {
     var self = this;
     return gqlRequest(bulkMutation(batch.target), { input: batchInput(batch, 'REMOVE') })
       .then(function () {
         // Dropped from the record as it is reversed, so a Stop halfway leaves behind
         // exactly the batches that are still applied.
-        var at = self.undoable.indexOf(batch);
+        var at = self.undoable.indexOf(batch.of || batch);
         if (at !== -1) self.undoable.splice(at, 1);
         self.noteWritten(batch);
-        journalBatch(self.journalRun, batch, 'REMOVE');
+        // Recorded as the reversal of the run that wrote it, so that run reads as undone in the history rather than
+        // staying live beside a second run cancelling it, which a later undo there would undo again (review 2026-11-02).
+        if (self.journalRun && batch.run) {
+          var type = TARGETS[batch.target].plural.toLowerCase(), field = batch.kind === 'performers' ? 'performer_ids' : 'tag_ids';
+          // With the batch's ids, as `journalBatch` recorded them: the entry of this batch, where the scene was in another too.
+          batch.entries.forEach(function (entry) { self.journalRun.reverse(batch.run, type, String(entry.id), field, batch.ids.slice()); });
+        }
         batch.entries.forEach(function (entry) {
           batch.ids.forEach(function (id) {
             var back = self.changeParts(entry, batch.kind, id, 'Undo - ');
@@ -4030,9 +4359,21 @@
           });
           self.undone++;
         });
+        return unannotateBatch(batch, self.journalRun).then(function (r) {
+          if (r.failed) self.log('WARN', 'The annotations of ' + plural(batch.entries.length, 'reversal') + ' could not be taken off: ' + r.failed + '. They stay, saying where a value came from that is gone.');
+        });
       }, function (e) {
-        self.batchFailed(batch, 'undo', e);
-        self.undoFailed += batch.entries.length;
+        return self.withoutGone(batch, 'undo', function (left, gone) {
+          self.undoFailed += gone;
+          // `of`: the batch Undo holds, which the narrower one takes off the list when it lands.
+          left.of = batch.of || batch;
+          if (left.entries.length) return self.undoBatch(left);
+          var at = self.undoable.indexOf(batch.of || batch);
+          if (at !== -1) self.undoable.splice(at, 1);
+        }, function () {
+          self.batchFailed(batch, 'undo', e);
+          self.undoFailed += batch.entries.length;
+        });
       });
   };
 
@@ -4045,16 +4386,11 @@
     var self = this;
 
     // One click here starts a library-wide write, in the state where the user is most
-    // likely to be clicking around - Copy log, Rescan and Close are its neighbours -
+    // likely to be clicking around - Copy Log, Rescan and Close are its neighbors -
     // so it arms and asks. The count is what makes the prompt worth reading: it
     // states the scope rather than asking a generic "are you sure".
-    if (!this.undoArmed) {
-      this.undoArmed = true;
-      this.undoBtn.textContent = 'Undo ' + plural(batchCount(this.undoable), 'change') + '?';
-      this.undoTimer = setTimeout(function () { self.disarmUndo(); }, UNDO_ARM_MS);
-      return;
-    }
-    this.disarmUndo();
+    // An other write (Core's `pressTwice`): where those ask, it asks with its count.
+    if (!C.pressTwice(this, this.undoBtn, 'write', 'undo ' + plural(batchCount(this.undoable), 'change'))) return;
 
     this.setState('undoing');
     this.stopped = false;
@@ -4069,7 +4405,7 @@
     // can write to one entity twice, and taking the second write back before the
     // first is the only sequence that lands where the run started. An undo is a bulk
     // write like any other, so it announces itself the same way - see runBatches, and
-    // note that guarded() matters more sharply here: an undo writes the inverse delta,
+    // note that the name matters more sharply here: an undo writes the inverse delta,
     // so an auto-mode reacting to it would put back exactly what the user just asked
     // to have taken away.
     this.runBatches(this.undoable.slice().reverse(), this.taskName + ' (undo)',
@@ -4082,12 +4418,12 @@
       (this.undoFailed ? ', ' + this.undoFailed + ' could not be' : '') +
       (this.stopped ? ' (stopped early; what was reversed stays reversed)' : '') +
       (this.undoable.length
-        ? '. ' + plural(batchCount(this.undoable), 'change') + ' are still applied.'
+        ? '. ' + plural(batchCount(this.undoable), 'change') + (batchCount(this.undoable) === 1 ? ' is' : ' are') + ' still applied.'
         : '. Everything this dialog wrote has been taken back.'));
     this.recap(this.undoneCounts, 'removed again');
     // Always finishes in `done`, even when it started from `ready`: a plan reviewed
     // against the library as it was no longer describes it, so Rescan is the honest
-    // next step rather than a Proceed left armed over ground that has moved.
+    // next step rather than an Apply N Changes left armed over ground that has moved.
     this.setState('done');
     this.flush();
     // Same reasoning as finishApply: an undo moved these entities too.
@@ -4100,18 +4436,18 @@
   Run.prototype.stop = function () {
     // A scan stops through `cancelled`, which is the flag every page and every pass
     // already checks. Unlike Cancel it leaves the dialog standing on whatever was
-    // planned so far - which is half a plan, so Proceed is withheld and Rescan is what
+    // planned so far - which is half a plan, so Apply N Changes is withheld and Rescan is what
     // the user presses once Path Settings say what they want them to say.
     if (this.state === 'scanning') {
       this.cancelled = true;
       this.stopped = true;
       this.planStale = true;
-      this.log('WARN', 'Stopping the review after the current request...');
+      this.log('WARN', 'Stopping the review after the current request…');
       return;
     }
     if (this.state !== 'applying' && this.state !== 'undoing') return;
     this.stopped = true;
-    this.log('WARN', 'Stopping after the current request...');
+    this.log('WARN', 'Stopping after the current request…');
   };
 
   Run.prototype.cancel = function () {
@@ -4126,9 +4462,12 @@
   //
   // The rendered log is kept rather than emptied: the "--- Rescan ---" marker
   // separates the passes, and a log that stays until the dialog closes is the whole
-  // session on screen - the same thing Copy log has always handed over.
-  Run.prototype.rescan = function () {
+  // session on screen - the same thing Copy Log has always handed over.
+  // `keep`: Apply N Changes's own plan again (option A), keeping what it allows; the Rescan button plans everything afresh.
+  Run.prototype.rescan = function (keep) {
     this.disarmUndo();
+    if (keep !== true) this.allow = null;
+    if (this.ticks) this.ticks.retire();   // kept in the log, as the lines a rescan follows are
     var lines = this.lines.slice();
     // Carried across the reset for the same reason `lines` is: both are the record
     // of what this dialog has already done, and a rescan starts a pass rather than a
@@ -4161,7 +4500,7 @@
   Run.prototype.copy = function () {
     this.disarmUndo();
     copyToClipboard(this.logLines(),
-      copyFeedback(this.copyBtn, 'Copy log'));
+      copyFeedback(this.copyBtn, 'Copy Log'));
   };
 
   Run.prototype.close = function () {
@@ -4179,17 +4518,16 @@
 
   // ── The path settings dialog ──────────────────────────────────────────────
   //
-  // The editor for the one setting this plugin's `b` block now holds. It exists
+  // The editor for the one setting this plugin's `b` block holds. It exists
   // because a tri-state is not something Stash's settings page can render - a plugin
-  // setting is BOOLEAN, NUMBER or STRING and nothing else - and because thirteen
-  // paths spread over five alphabetical blocks were a list nobody could see the shape
-  // of. Here they are in pipeline order, grouped by what they write into, which is
-  // how the task's own log is ordered too.
+  // setting is BOOLEAN, NUMBER or STRING and nothing else. The paths are laid out in
+  // `PATH_COLUMNS`' grouping, as a list or as a diagram.
   //
   // It writes a setting, not the library, so it carries no backup instruction: there
   // is nothing here for an Undo to reverse. What it does carry is what a path being
   // on actually means - the task covers it, the buttons appear for it, and the
   // auto-modes, if they are on, write along it with no dialog at all.
+
   // Which of the two views the dialog opens on, kept across close and reopen. In
   // localStorage rather than in the plugin settings, for the same reason
   // `NormalizeParentTags` keeps its run selection there: it is one browser's
@@ -4205,6 +4543,15 @@
     } catch (e) {
       return null;                         // storage disabled: it opens on the list
     }
+  }
+
+  // Whether a view is kept at all: the tick of the dialog's Remember Choices box (the UI audit's C1, 2026-11-23 - a
+  // dialog's choices stay while its one Remember Choices box is ticked).
+  function viewKept() {
+    try { var store = viewStore(); return !!store && store.getItem(VIEW_KEY) != null; } catch (e) { return false; }
+  }
+  function forgetView() {
+    try { var store = viewStore(); if (store) store.removeItem(VIEW_KEY); } catch (e) { /* nothing was kept */ }
   }
 
   function storedVisual() {
@@ -4297,7 +4644,7 @@
   // A console flag on the shared object rather than a setting or a permanent button,
   // for the reasons `logButtonVisInfo` is one: it is aimed at whoever is deliberately
   // authoring a layout, its natural lifetime is that session, and a stray drag on a
-  // dialog everyone else opens to set thirteen toggles would be a bug, not a feature.
+  // dialog everyone else opens to set fourteen toggles would be a bug, not a feature.
   function layoutEditing() {
     return !!coop().layoutEdit;
   }
@@ -4312,6 +4659,7 @@
     this.unread = false;  // ... and whether part of the stored string was not understood
     this.skip = false;        // the one filter this dialog owns, and what was stored
     this.storedSkip = false;  // ... so Save can tell whether it has moved
+    this.pruned = {};         // the types the sibling prunes on its own, once it has said
   }
 
   // Save is offered only once a toggle has actually moved. A write button that is
@@ -4323,25 +4671,45 @@
   // and Save is what replaces the whole of it with what is shown.
   PathsDialog.prototype.refreshSave = function () {
     if (!this.saveBtn) return;
+    this.saveBtn.textContent = 'Save' + C.pressDots('write');   // its dots while it asks, as Core's settings stand now
     this.saveBtn.disabled = this.saving || this.stale || this.stored === null ||
       (!this.unread && this.stored === formatPaths(this.modes) &&
         this.skip === this.storedSkip);
+    // Settings that would loop with the sibling's Auto-Prune are not saved: said on a line under the box that stops it.
+    var self = this;
+    var loop = this.stored === null ? [] : loopPaths(function (p) { var m = self.modes[p.id]; return !!m && m !== PATH_OFF; }, this.skip, this.pruned);
+    if (loop.length) {
+      this.saveBtn.disabled = true;
+      if (this.saveTip == null) this.saveTip = this.saveBtn.title || '';
+      this.saveBtn.title = '# Not saved while these settings would loop\nSee the line under the paths.';
+    } else if (this.saveTip != null) {
+      this.saveBtn.title = this.saveTip;
+      this.saveTip = null;
+    }
+    if (this.loopEl) {
+      var text = !loop.length ? '' : '\u26a0 Not saved while this would loop. ' + loopWords(loop) + ', and ' + NPT_NAME +
+        '\' Auto-Prune takes them off again, on every save, without end. Tick the box above to stop it - or switch ' +
+        (loop.length === 1 ? 'that path' : 'those paths') + ' off, or set ' + loopOnto(loop) + ' to Roll-Up or Off in that plugin\'s Auto-Mode Settings.';
+      if (this.loopEl.textContent !== text) this.loopEl.textContent = text;
+      this.loopEl.style.display = text ? '' : 'none';
+    }
+    if (this.exitSync) this.exitSync();
   };
 
   // ── One button per path, and it *is* the control ──────────────────────────
   //
   // A `<select>` costs two clicks to change anything: one to open the list, one to
-  // pick. Thirteen of them is twenty-six clicks to set up a library, for a control
+  // pick. Fourteen of them is twenty-eight clicks to set up a library, for a control
   // whose options are two thirds of the time just Off and On. A button that carries
   // the current state and takes the next one on click is one click.
   //
-  // **There is no tri-state button in HTML**, so the two paths that offer "common tags
+  // **There is no tri-state button in HTML**, so the paths that offer "common tags
   // only" get a *cycling* button - Off → All tags → Common tags only → Off - which is
   // never worse than the select it replaces (that cost two clicks for every change)
   // and is one click for the common case of turning a path on. The alternative, a
   // segmented group of three, is one click to *any* state and self-documenting, and
-  // was not taken: it is a second widget shape in a column of thirteen, three times
-  // the markup for two rows, and it widens the column for every other row with it.
+  // was not taken: it is a second widget shape in a column of fourteen, three times
+  // the markup for three rows, and it widens the column for every other row with it.
   // The cycle is named in the button's title instead, which is what a select's open
   // list was doing for discoverability.
   //
@@ -4354,21 +4722,12 @@
   // is what a path being on means. Off is `btn-secondary`, both on-states are orange;
   // which of the two an orange button is in is what its caption says.
   //
-  // In three columns filled top to bottom. The first two hold the eleven two-state
-  // paths in pipeline order - which the head states is semantics here, not
-  // presentation - and the third holds the two paths that can be `common`, together.
-  // They are the only buttons whose caption changes width as it changes state, and a
-  // column that resizes under the pointer is what pulled them out of the sequence;
-  // `.ptp2re-toggle-wide` then holds them at the width of their longest caption so
-  // even their own column stops moving. Pipeline order still reads down each column,
-  // which is what the order is for. The label is `pathLabel`, the same string the
-  // log and the dialog heads use, so there is no second naming of a path anywhere.
-  //
-  // Deliberately *not* grouped under an "Into <plural>" heading, which is what this
-  // shipped with and got wrong: pipeline order visits a target, leaves it and comes
-  // back, so a heading emitted at a target's first path collects later paths into
-  // whichever heading happened to precede them. The label already names the target,
-  // and the order is what the grouping would have had to break.
+  // In three columns filled top to bottom, in `PATH_COLUMNS`' grouping - presentation only:
+  // `PATHS` is the order a run walks. A button whose caption changes width with its state
+  // (`common`, `commonOnly`) is held at the width of its longest caption by
+  // `.ptp2re-toggle-wide`, so its column does not resize under the pointer. The label is
+  // `pathLabel`, the same string the log and the dialog heads use, so there is no second
+  // naming of a path anywhere.
   PathsDialog.prototype.panel = function () {
     var self = this;
     var wrap = el('div', 'ptp2re-paths');
@@ -4385,7 +4744,7 @@
         if (!p) return;
         var row = el('div', 'ptp2re-path-row');
         var name = C.markLevel(el('span', 'ptp2re-path-name', pathLabel(p)), 'semi');
-        name.title = pathTip(p);
+        name.title = pathTip(p, true);
         row.appendChild(name);
         var labels = pathLabels(p), states = pathStates(p);
         var cycle = 'Click to cycle: ' +
@@ -4407,9 +4766,9 @@
             (chain ? ' ptp2re-toggle-auto' : '') +
             ' ' + (mode === PATH_OFF ? 'btn-secondary' : PLUGIN_BTN_VARIANT);
           btn.title = chain
-            ? 'Off, and already happening: ' + chain.map(function (cid) {
+            ? '# Off, and already happening\n' + chain.map(function (cid) {
                 return pathLabel(pathById(cid));
-              }).join(', then ') + ' carries the same tags the whole way. ' + cycle
+              }).join(', then ') + ' carries the same tags the whole way.\n---\n' + cycle
             : cycle;
         }
         paint();
@@ -4436,7 +4795,7 @@
   // of it, black where neither. Painted from `repaint` rather than at build, so it
   // follows a toggle the moment it is pressed - which is what makes the diagram answer
   // "what is this configuration actually doing" at a glance, the one question a column
-  // of thirteen names cannot answer at all.
+  // of fourteen names cannot answer at all.
   //
   // **Orange wins where a box does both**, which Scene and Gallery both do the moment
   // more than a couple of paths are on. Being written into is the consequential half -
@@ -4461,8 +4820,8 @@
   };
 
   // One pass over the modes, then every button. The chains are computed once here
-  // rather than per button, which is also what keeps them consistent: thirteen
-  // buttons each deriving their own answer is thirteen chances to derive it from a
+  // rather than per button, which is also what keeps them consistent: fourteen
+  // buttons each deriving their own answer is fourteen chances to derive it from a
   // half-updated map.
   PathsDialog.prototype.repaint = function () {
     var self = this;
@@ -4481,13 +4840,13 @@
         return self.modes[p.id] === (pathStates(p).indexOf(b._mode) >= 0 ? b._mode : PATH_ON);
       });
       b.disabled = idle;
-      b.title = b._base + (idle ? ' Every path is already this way, so it has nothing to do.' : '');
+      b.title = idle ? '# Every path is already this way, so it has nothing to do\n#' + b._base : b._base;
     });
   };
 
   // ── The diagram view ──────────────────────────────────────────────────────
   //
-  // The same thirteen toggles, on the graph rather than in a column. `diagramGeometry`
+  // The same fourteen toggles, on the graph rather than in a column. `diagramGeometry`
   // has already decided where everything goes; this turns those numbers into nodes -
   // one absolutely-positioned div per box and per chip, one SVG curve per path, and
   // one slot per path for the button to sit in - and keeps a reference to each, so a
@@ -4504,7 +4863,7 @@
   // two boxes nudged into line actually line up.
   var DIA_SNAP = 5;
   // A box borrows Stash's own secondary button, the same two classes the dialog's
-  // Cancel and Copy layout wear, so the diagram is themed by whatever the user's
+  // Cancel and Copy Layout wear, so the diagram is themed by whatever the user's
   // Stash is themed by rather than by four hex values here.
   var DIA_BOX_CLASS = 'btn btn-secondary ptp2re-dia-box';
 
@@ -4545,7 +4904,7 @@
     wrap.appendChild(el('div', 'ptp2re-dia-legend',
       'One box per entity-type, with what it holds inside it, and one arrow per path ' +
       'from what that path reads to what it writes. Green carries tags, blue carries ' +
-      'performers, and a dashed arrow reaches its source through the target’s ' +
+      'performers, and a dashed arrow reaches its source through the target\'s ' +
       'scenes - a Group has no performers or markers of its own. Every button is the ' +
       'same toggle the list view shows, on the arrow it belongs to.'));
     if (editable) wrap.appendChild(this.editBar());
@@ -4613,10 +4972,14 @@
     return wrap;
   };
 
+  PathsDialog.prototype.diaPad = function () {
+    return DIA.pad + (this.editing ? DIA_EDIT_ROOM : 0);
+  };
+
   // The picture, moved so it starts at the padding - which, with a canvas sized to
-  // its contents and `margin:0 auto`, is what centres it in a dialog wider than it is.
+  // its contents and `margin:0 auto`, is what centers it in a dialog wider than it is.
   //
-  // **Once, when the dialog is built, and never during a drag.** Recentring on every
+  // **Once, when the dialog is built, and never during a drag.** Recentering on every
   // redraw would mean dragging the leftmost box further left moved everything else
   // right by the same amount, so the box would sit under the pointer without ever
   // appearing to move. The picture settles the next time the dialog is opened, which
@@ -4624,11 +4987,7 @@
   //
   // It writes into `this.layout` rather than into the tables, and does not save: an
   // arrangement nobody has dragged is not one to store, and the next drop stores the
-  // centred coordinates anyway.
-  PathsDialog.prototype.diaPad = function () {
-    return DIA.pad + (this.editing ? DIA_EDIT_ROOM : 0);
-  };
-
+  // centered coordinates anyway.
   PathsDialog.prototype.centreLayout = function () {
     var self = this, pad = this.diaPad();
     var g = diagramGeometry(this.layout, pad);
@@ -4684,7 +5043,7 @@
     }, function () { return self.editing; });
   };
 
-  // A drag ended: the picture re-centred in its room, the canvas sized to it, and kept.
+  // A drag ended: the picture re-centered in its room, the canvas sized to it, and kept.
   PathsDialog.prototype.settleDrag = function () {
     this.dragging = false;
     this.centreLayout();
@@ -4723,20 +5082,20 @@
     var hint = el('span', 'ptp2re-dia-edithint',
       'Layout editing is on: drag a box or a toggle. Changes are kept in this browser ' +
       'as you make them.');
-    var copy = button('Copy layout', 'ptp2re-dia-copy');
-    copy.title = 'Copy this arrangement as the two tables the plugin source holds, to paste in as its default.';
+    var copy = button('Copy Layout', 'ptp2re-dia-copy');
+    copy.title = '# Copy this arrangement as the two tables the plugin source holds\nTo paste in as its default.';
     copy.addEventListener('click', function () {
-      copyToClipboard(self.layoutText(), copyFeedback(copy, 'Copy layout'));
+      copyToClipboard(self.layoutText(), copyFeedback(copy, 'Copy Layout'));
     });
-    var reset = button('Reset layout', 'ptp2re-dia-reset');
-    reset.title = 'Forget the arrangement kept in this browser and go back to the one the plugin ships.';
+    var reset = button('Reset Layout', 'ptp2re-dia-reset');
+    reset.title = '# Forget the arrangement kept in this browser and go back to the one the plugin ships';
     var set = function (on) {
       self.editing = on;
       sw.textContent = 'Edit Layout: ' + (on ? 'On' : 'Off');
       sw.className = sw.className.replace(/\bbtn-(secondary|warning)\b/, on ? PLUGIN_BTN_VARIANT : 'btn-secondary');
       sw.title = on
-        ? 'On: boxes and toggles can be dragged, with room all round. Click to stop arranging.'
-        : 'Off: the diagram is only for setting paths. Click to drag its boxes and toggles into a new arrangement.';
+        ? '# On: boxes and toggles can be dragged, with room all round\nClick to stop arranging.'
+        : '# Off: the diagram is only for setting paths\nClick to drag its boxes and toggles into a new arrangement.';
       [hint, copy, reset].forEach(function (n) {
         n.className = n.className.replace(/\s*ptp2re-hidden\b/g, '') + (on ? '' : ' ptp2re-hidden');
       });
@@ -4752,7 +5111,7 @@
     reset.addEventListener('click', function () {
       self.layout = { nodes: {}, curves: {} };
       saveLayout(null);
-      // Re-centred here as well as at build: nothing is being dragged, so there is no
+      // Re-centered here as well as at build: nothing is being dragged, so there is no
       // pointer for a shift to surprise, and a Reset that left the picture hard against
       // one edge would look like a second thing had gone wrong.
       self.centreLayout();
@@ -4766,7 +5125,7 @@
   // The layout as the source would spell it. Whole tables rather than the differences:
   // what is pasted back replaces what is there, and a patch nobody can apply without
   // reading both is worse than eight lines of coordinates.
-  // Centred at the plain padding, whatever room editing has round it: the source's
+  // Centered at the plain padding, whatever room editing has round it: the source's
   // tables are the picture as it opens.
   PathsDialog.prototype.layoutText = function () {
     var self = this, g = diagramGeometry(this.layout);
@@ -4781,7 +5140,7 @@
     PATHS.forEach(function (p) {
       var c = self.layout.curves[p.id] || DIAGRAM_CURVE[p.id];
       // A path with no entry is a straight line with its toggle halfway along, which
-      // is what an absent entry already means - printing it would be thirteen lines
+      // is what an absent entry already means - printing it would be lines
       // saying nothing.
       if (!c) return;
       out.push("    '" + p.id + "': { along: " + Math.round(c.along * 1000) / 1000 +
@@ -4804,29 +5163,29 @@
     this.listPanel.className = 'ptp2re-paths' + (this.visual ? ' ptp2re-hidden' : '');
     this.diaPanel.className = 'ptp2re-dia' + (this.visual ? '' : ' ptp2re-hidden');
     this.modal.className = 'ptp2re-modal' + (this.visual ? '' : ' ptp2re-narrow');
-    this.viewBtn.textContent = this.visual ? 'List view' : 'System view';
+    this.viewBtn.textContent = this.visual ? 'List View' : 'System View';
     this.viewBtn.title = this.visual
-      ? 'Show the paths as a list of names, which is narrower and easier to read down.'
-      : 'Show the paths as a diagram: a box per entity-type and an arrow per path.';
-    rememberView(this.visual);
+      ? '# Show the paths as a list of names, which is narrower and easier to read down'
+      : '# Show the paths as a diagram\nA box per entity-type and an arrow per path.';
+    if (this.keepBox && this.keepBox.checked) rememberView(this.visual);
   };
 
-  // The three bulk buttons, in the footer opposite Save. Thirteen presses to turn everything on
+  // The three bulk buttons, in the footer opposite Save. Fourteen presses to turn everything on
   // is what they save, and they are the only place `common` can be asked for across
   // the board: a path that cannot take a mode takes the nearest one it can, which for
-  // both "All On" buttons is plain On. So "All On / Common Tags" is not a fourteenth
-  // state - it is "on everywhere, and common wherever common exists".
+  // both "All On" buttons is plain On. So "All On / Common Tags" is not a state of
+  // its own - it is "on everywhere, and common wherever common exists".
   PathsDialog.prototype.bulkRow = function () {
     var self = this;
     var row = el('div', 'ptp2re-paths-bulk');
     this.bulkBtns = [
       [PATH_OFF, 'All Off',
-        'Switch every path off. Nothing is stored until you press Save.'],
+        '# Switch every path off\n---\nNothing is stored until you press **Save**.'],
       [PATH_ON, 'All On / All Tags',
-        'Switch every path on, each copying every tag its sources carry.'],
+        '# Switch every path on, each copying every tag its sources carry'],
       [PATH_COMMON, 'All On / Common Tags Only',
-        'Switch every path on, and set the two that offer it to add a tag only when ' +
-        'every one of their sources carries it. The other eleven have no such mode ' +
+        '# Switch every path on\nAnd set those that offer it to add a tag only when ' +
+        'every one of their sources carries it. The others have no such mode ' +
         'and are simply on.'],
     ].map(function (pair) {
       var b = el('button', 'btn btn-sm ' +
@@ -4847,10 +5206,8 @@
 
   // ── The one exclusion filter that lives here ──────────────────────────────
   //
-  // `f5SkipTagsNormalizeWouldPrune` had a row on Stash's settings page beside the
-  // other seven filters, and it does not any more: it is declared in no `.yml`, so
-  // nothing renders it and this checkbox is the only editor it has. Two reasons, and
-  // the second is the one that made it worth moving:
+  // `f5SkipTagsNormalizeWouldPrune` is declared in no `.yml`, so nothing renders it and
+  // this checkbox is the only editor it has. Two reasons:
   //
   //   - **Its rule is another plugin's.** The other seven are answered by this
   //     plugin's own tables; this one is answered by asking `NormalizeParentTags`
@@ -4863,13 +5220,13 @@
   //
   // The value still lives in the plugin's stored settings, written by Save along with
   // the paths in one `configurePlugin`, so both auto-modes and every other tab
-  // read it exactly as they did when it had a row. Stash's own settings panel spreads
+  // read it as they read any other. Stash's own settings panel spreads
   // the whole stored map when it writes a setting of its own, so a key it does not
   // render is a key it does not drop.
   PathsDialog.prototype.skipRow = function () {
     var self = this;
     var api = nptApi();
-    var label = el('label', 'ptp2re-opt' + (api ? '' : ' ptp2re-opt-off'));
+    var label = el('label', 'ptp2re-opt ptp2re-opt-big gttx-opt' + (api ? '' : ' ptp2re-opt-off'));
     var box = el('input', null);
     box.type = 'checkbox';
     box.disabled = !api;
@@ -4881,15 +5238,16 @@
     label.appendChild(el('span', null,
       'Skip tags ' + NPT_NAME + ' would prune again'));
     C.markLevel(label, 'semi');
-    label.title = 'The Auto-Prune in ' + NPT_NAME + ' removes a tag from an entity when ' +
-      'a more specific tag on the same entity already implies it. Where it is set to Prune ' +
-      'an entity-type, a tag copied onto one of those is removed again on the very save ' +
-      'this plugin makes - work done, logged, and undone, every run. Ticked, such a tag is ' +
-      'never copied in the first place: the plan says how many were skipped, and the ' +
-      'buttons that would only have added those hide. It asks that plugin rather than ' +
-      'guessing, so its own tag exclusions are honored and a type it is not pruning ' +
-      'automatically is left alone. Roll-Up is never skipped - that mode adds ancestors, ' +
-      'so a tag copied here is one it would have added anyway.';
+    label.title = '# Skip tags ' + NPT_NAME + ' would prune again\n' +
+      'The Auto-Prune in ' + NPT_NAME + ' removes a tag from an entity when a more specific tag on the same entity already ' +
+      'implies it. Where it is set to **Prune** an entity-type, a tag copied onto one of those is removed again on the very ' +
+      'save this plugin makes - work done, logged, and undone, every run.\n\n' +
+      '((+ticked)) such a tag is never copied in the first place: the plan says how many were skipped, and the buttons that ' +
+      'would only have added those hide. Ticked by default.\n' +
+      '---\n' +
+      'It asks that plugin rather than guessing, so its own tag exclusions are honored and a type it is not pruning ' +
+      'automatically is left alone. **Roll-Up** is never skipped - that mode adds ancestors, so a tag copied here is one it ' +
+      'would have added anyway.';
     // Said on the page rather than left to the tooltip, because it is the difference
     // between a filter that is doing something and one that cannot: a box ticked with
     // nobody answering skips nothing, and the run log is the only other place that
@@ -4902,9 +5260,12 @@
         'is skipped, and this stays as it is until that plugin is back.');
     this.skipBox = box;
     this.skipAvailable = !!api;
+    this.loopEl = el('div', 'ptp2re-loop');
+    this.loopEl.style.display = 'none';
     var wrap = el('div', null);
     wrap.appendChild(label);
     wrap.appendChild(note);
+    wrap.appendChild(this.loopEl);
     return wrap;
   };
 
@@ -4944,7 +5305,7 @@
       'Stash saves an entity, with no dialog if Silent Auto-propagation is on. Off is what a path does ' +
       'until you say otherwise.',
       'Every path only ever adds; nothing is removed from the source or the target. ' +
-      'The order below is the order a run walks them in, and it matters: what an ' +
+      'A run walks them in a fixed order, which its log lists, and it matters: what an ' +
       'earlier path adds is what a later one reads. The exclusion filters apply to all ' +
       'of them - seven in the plugin settings, and the eighth under the paths here.');
 
@@ -4962,10 +5323,19 @@
 
     // Blue: it changes nothing but which of the two views is on screen. See "one
     // color for a plugin wrote this".
-    this.viewBtn = button('System view', 'ptp2re-view');
+    this.viewBtn = button('System View', 'ptp2re-view');
     this.viewBtn.className = this.viewBtn.className.replace('btn-secondary', READONLY_BTN_VARIANT);
     this.viewBtn.addEventListener('click', function () { self.showView(!self.visual); });
     foot.appendChild(this.viewBtn);
+    var keep = el('label', 'ptp2re-keepview gttx-opt'), keepBox = el('input', 'ptp2re-keepview-box');
+    keepBox.type = 'checkbox';
+    keepBox.checked = viewKept();
+    keepBox.addEventListener('change', function () { if (keepBox.checked) rememberView(self.visual); else forgetView(); });
+    keep.appendChild(keepBox);
+    keep.appendChild(el('span', null, 'Remember Choices'));
+    keep.title = '# Remember Choices\nTick to open this dialog on the view it was last left in, the list or the diagram.\n---\nUnticked, it opens on the list. Kept in this browser, not in the plugin\'s settings.';
+    this.keepBox = keepBox;
+    foot.appendChild(keep);
     // The bulk buttons sit at the other end of the footer, pushed there by the row's
     // own `margin-left:auto` rather than by anything in the shared `.foot` rule, which
     // is pinned byte-identical across the plugins. They belong in a footer and not
@@ -4981,6 +5351,7 @@
 
     dialogOpen(this);
     this.checkVersion();
+    nptPrunes().then(function (m) { if (_paths === self) { self.pruned = m; self.refreshSave(); } });
 
     loadSettings(true).then(function (loaded) {
       if (_paths !== self) return;
@@ -5016,7 +5387,7 @@
 
   // The same question the run dialog asks, and it blocks for a sharper reason. Save
   // does not add to this setting, it rewrites the whole string from the paths *this*
-  // script knows - so a newer installed version that had grown a fourteenth path, or
+  // script knows - so a newer installed version that had grown a fifteenth path, or
   // a third mode, would have it silently dropped by a stale tab. The run dialog at
   // least shows the plan it would write; here the loss is invisible.
   PathsDialog.prototype.checkVersion = function () {
@@ -5040,7 +5411,7 @@
         _active.log('INFO', 'The path settings were changed while this dialog was open. The ' +
           'plan above was built from the previous ones - press Rescan to plan again.');
         // Saying it is not enough: the plan on screen was built from paths that no
-        // longer hold, so Proceed goes and Rescan appears. A scan still in flight picks
+        // longer hold, so Apply N Changes goes and Rescan appears. A scan still in flight picks
         // this up when it reaches `ready`.
         _active.planStale = true;
         _active.setState(_active.state);
@@ -5059,9 +5430,8 @@
   // ── The manual buttons dialog ─────────────────────────────────────────────
   //
   // One toggle per manual button, twenty-six in all, and the Save Immediately switch
-  // beside them: everything that decides what a page shows, in one place, where Show
-  // Manual Buttons used to be one switch for all of them and Save Immediately a row on
-  // its own. The toggles are the Path Settings toggles' shape - the button carries its
+  // beside them: everything that decides what a page shows, in one place.
+  // The toggles are the Path Settings toggles' shape - the button carries its
   // state and takes the other one on a click - and the two columns are the two sides a
   // button can be on: pulling in, on the target's Edit tab; pushing out, on the
   // source's own page.
@@ -5080,8 +5450,10 @@
 
   ButtonsDialog.prototype.refreshSave = function () {
     if (!this.saveBtn) return;
+    this.saveBtn.textContent = 'Save' + C.pressDots('write');   // its dots while it asks, as Core's settings stand now
     this.saveBtn.disabled = this.saving || this.stale || this.stored === null ||
       (this.stored === formatButtons(this.on) && this.immediate === this.storedImmediate);
+    if (this.exitSync) this.exitSync();
   };
 
   ButtonsDialog.prototype.panel = function () {
@@ -5097,7 +5469,7 @@
       'two marker paths have none: a marker has no page of its own.']].forEach(function (c) {
       var col = el('div', 'ptp2re-btncol');
       var head = el('div', 'ptp2re-btncol-head', c[1]);
-      head.title = c[2];
+      head.title = '# ' + c[1] + '\n' + c[2];
       col.appendChild(head);
       wrap.appendChild(col);
       cols[c[0]] = col;
@@ -5116,16 +5488,19 @@
         var head = el('div', 'ptp2re-btngroup-head', v.view + ' (' +
           (live ? 'Active' : 'Inactive') + (here.length === 1 ? ' path)' : ' paths)'));
         head.title = live
-          ? 'On in Path Settings: each button here is drawn once it is switched on.'
-          : 'Off in Path Settings: a button here does not appear until its path is on.';
+          ? '# On in **Path Settings**\nEach button here is drawn once it is switched on.'
+          : '# Off in **Path Settings**\nA button here does not appear until its path is on.';
         group.appendChild(head);
         var grid = el('div', 'ptp2re-paths-col');
         group.appendChild(grid);
         here.forEach(function (b) {
           var row = el('div', 'ptp2re-path-row');
+          // The button's caption framed as Core frames one in a setting's name (the user, 2026-11-17: "Manual Buttons Settings: frame each
+          // of its 26 button names? Sure").
           var name = el('span', 'ptp2re-path-name', buttonCaption(b, s));
-          name.title = pathTip(b.path) + (live ? ''
-            : ' Its path is off in Path Settings, so this button does not appear until the path is on.');
+          C.btnWords(name, buttonCaption(b, s));
+          name.title = pathTip(b.path, true) + (live ? ''
+            : '\n\nIts path is off in **Path Settings**, so this button does not appear until the path is on.');
           row.appendChild(name);
           var btn = el('button', null);
           btn.type = 'button';
@@ -5163,7 +5538,7 @@
     (this.bulkBtns || []).forEach(function (b) {
       var idle = manualButtons().every(function (m) { return !!self.on[m.key] === b._on; });
       b.disabled = idle;
-      b.title = b._base + (idle ? ' Every button is already this way, so it has nothing to do.' : '');
+      b.title = idle ? '# Every button is already this way, so it has nothing to do\n#' + b._base : b._base;
     });
   };
 
@@ -5184,8 +5559,8 @@
     var self = this;
     var row = el('div', 'ptp2re-paths-bulk');
     this.bulkBtns = [
-      [false, 'Show None', 'Switch every button off. Nothing is stored until you press Save.'],
-      [true, 'Show All', 'Switch every button on. Nothing is stored until you press Save.'],
+      [false, 'Show None', '# Switch every button off\n---\nNothing is stored until you press **Save**.'],
+      [true, 'Show All', '# Switch every button on\n---\nNothing is stored until you press **Save**.'],
     ].map(function (t) {
       var b = el('button', 'btn btn-sm ' + (t[0] ? PLUGIN_BTN_VARIANT : 'btn-secondary'), t[1]);
       b.type = 'button';
@@ -5202,12 +5577,12 @@
     return row;
   };
 
-  // `a2SaveImmediately` had a row on Stash's settings page and does not any more: it
-  // is about the buttons and nothing else, so it is set where the buttons are. Stored
-  // under its old key, beside the buttons, in the one write Save makes.
+  // `a2SaveImmediately` has no row on Stash's settings page: it is about the buttons and
+  // nothing else, so it is set where the buttons are. Stored under its own key, beside
+  // the buttons, in the one write Save makes.
   ButtonsDialog.prototype.immediateRow = function () {
     var self = this;
-    var label = el('label', 'ptp2re-opt');
+    var label = el('label', 'ptp2re-opt gttx-opt');
     var box = el('input', null);
     box.type = 'checkbox';
     box.addEventListener('change', function () {
@@ -5217,12 +5592,13 @@
     label.appendChild(box);
     label.appendChild(el('span', null, 'Save Immediately'));
     C.markLevel(label, true);             // skips the staging: writes on a click
-    label.title = 'Make the Edit-tab buttons review in a dialog instead of staging in the form. ' +
-      'Off: a click stages the tags or performers in the open edit form, so you can check ' +
-      'them and press Save yourself. On - or on a Stash that cannot stage - a click opens a ' +
-      'dialog listing every change first, and nothing is written until you press Proceed. ' +
-      'Only the Edit-tab buttons: a button on a source\'s own page always reviews, and the ' +
-      'auto-modes ask in a dialog of their own unless Silent Auto-propagation is on.';
+    label.title = '# Make the Edit-tab buttons review in a dialog instead of staging in the form\n' +
+      'Off :: a click stages the tags or performers in the open edit form, so you can check them and press **Save** yourself.\n' +
+      'On :: (or on a Stash that cannot stage) a click opens a dialog listing every change first, and nothing is written ' +
+      'until you press **Apply N Changes**.\n' +
+      '---\n' +
+      'Only the Edit-tab buttons: a button on a source\'s own page always reviews, and the auto-modes ask in a dialog of ' +
+      'their own unless **Silent Auto-propagation** is on.';
     var note = el('div', 'ptp2re-optnote', 'Off: an Edit-tab button stages what it would ' +
       'add in the form for Stash\'s own Save; on, it opens the review dialog. A button on ' +
       'the source\'s own page always opens the dialog.');
@@ -5320,11 +5696,9 @@
 
   // ── The Auto-Propagation and Depropagate Assist dialog ──────────────────────────────
   //
-  // Two switches that were two rows on Stash's settings page. A dialog for two
-  // checkboxes is not about room: both make the plugin write the library with no
-  // plan in front of it, and a row between the buttons and the paths did not say
-  // so loudly enough. Here they sit under a head that does, and nothing is stored
-  // until Save.
+  // The two auto-modes and their two options (`AUTO_ROWS`). A dialog for four checkboxes
+  // is not about room: the modes make the plugin write the library on a save, so they sit
+  // under a head that says so, and nothing is stored until Save.
   function AutoDialog(taskName) {
     this.taskName = taskName;
     this.on = {};
@@ -5336,15 +5710,17 @@
 
   AutoDialog.prototype.refreshSave = function () {
     if (!this.saveBtn) return;
+    this.saveBtn.textContent = 'Save' + C.pressDots('write');   // its dots while it asks, as Core's settings stand now
     this.saveBtn.disabled = this.saving || this.stale || this.stored === null ||
       this.stored === formatAuto(this.on);
+    if (this.exitSync) this.exitSync();
   };
 
   AutoDialog.prototype.panel = function () {
     var self = this;
     var wrap = el('div', null);
     this.boxes = AUTO_ROWS.map(function (r) {
-      var label = el('label', 'ptp2re-opt');
+      var label = el('label', 'ptp2re-opt gttx-opt');
       var box = el('input', null);
       box.type = 'checkbox';
       box.addEventListener('change', function () {
@@ -5354,7 +5730,7 @@
       });
       label.appendChild(box);
       label.appendChild(el('span', null, r[1]));
-      label.title = r[2];
+      label.title = '# ' + r[1] + '\n' + r[2];
       C.markLevel(label, r[3]);
       wrap.appendChild(label);
       wrap.appendChild(el('div', 'ptp2re-optnote', r[2]));
@@ -5371,7 +5747,7 @@
       var off = !on || (b.key === 'silent' && idle);
       b.el.disabled = off;
       // The class is rewritten whole, so the level goes back on with it.
-      b.label.className = 'ptp2re-opt' + (b.key === 'silent' && idle ? ' ptp2re-opt-off' : '');
+      b.label.className = 'ptp2re-opt gttx-opt' + (b.key === 'silent' && idle ? ' ptp2re-opt-off' : '');
       C.markLevel(b.label, b.level);
     });
   };
@@ -5474,7 +5850,7 @@
     var self = this;
     var head = dialogShell(this, 'ptp2re-mid', this.title);
     head.appendChild(el('div', 'ptp2re-warn', this.warn));
-    this.waitEl = el('div', 'ptp2re-pick-wait hidden');
+    this.waitEl = el('div', 'ptp2re-pick-wait ptp2re-hidden');
     head.appendChild(this.waitEl);
     if (this.held) {
       this.tickWait();
@@ -5510,8 +5886,8 @@
     this.modal.appendChild(body);
 
     var foot = el('div', 'ptp2re-foot');
-    // Orange: OK is the button that writes.
-    this.okBtn = button('OK', 'ptp2re-proceed');
+    // Orange: Apply N Changes is the button that writes.
+    this.okBtn = button('Apply', 'ptp2re-proceed');
     this.okBtn.className = this.okBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     this.closeBtn = button('Cancel', 'ptp2re-cancel');
     this.okBtn.addEventListener('click', function () {
@@ -5550,8 +5926,7 @@
   // A sibling waiting on an entity this dialog holds is named with the time it has left, and
   // the entity by its type; once it has stopped waiting, the answer here can no longer reach
   // it, and the line says so. What it waits *for* is its own business - SceneVariants reads the
-  // scene for its propagate offer, NormalizeParentTags to prune it - so the line never says
-  // (it once gave every waiter SceneVariants' reason: "NPT ... for its own propagate offer").
+  // scene for its propagate offer, NormalizeParentTags to prune it - so the line never says.
   PickDialog.prototype.tickWait = function () {
     var w = null, type = null;
     this.held.forEach(function (h) {
@@ -5578,9 +5953,11 @@
   // Orange means the button writes: with nothing ticked OK would write nothing, so it
   // is unavailable, with the reason, and Cancel is the way out.
   PickDialog.prototype.syncOk = function () {
-    var any = this.boxes.some(function (b) { return b.el.checked; });
+    var ticked = this.boxes.filter(function (b) { return b.el.checked; }).length, any = ticked > 0;
+    var caption = any ? 'Apply ' + plural(ticked, 'Change') : 'Apply';
+    if (this.okBtn.textContent !== caption) this.okBtn.textContent = caption;
     this.okBtn.disabled = !any;
-    this.okBtn.title = any ? '' : 'Nothing is ticked - tick a line to write it, or Cancel.';
+    this.okBtn.title = any ? 'Write the ' + plural(ticked, 'line') + ' ticked.' : 'Nothing is ticked - tick a line to write it, or Cancel.';
     // And the two bulk buttons: one that would change no box has nothing to do.
     this.bulkBtns.forEach(function (b) {
       var idle = this.boxes.every(function (x) { return x.el.checked === b._on; });
@@ -5644,7 +6021,7 @@
     // path that draws the button; this is the same shape without a second copy of the
     // settings. The staleness window is the one the TTL already opened - every caller
     // was always working from settings up to ten seconds old - and our own save calls
-    // `invalidateAutoSettings`, which clears the value rather than ageing it, so a
+    // `invalidateAutoSettings`, which clears the value rather than aging it, so a
     // setting the user just changed is never served stale.
     if (_autoSettings) {
       _autoSettingsWait.then(null, function () {}); // the refresh is nobody's to await
@@ -5668,7 +6045,7 @@
 
   // ── The per-entity cooldown ───────────────────────────────────────────────
   //
-  // `guarded()` suppresses our own writes *within* one reaction. This suppresses the
+  // The wrapper passes our own writes by, by name, *within* one reaction. This suppresses the
   // reaction *after* that one: two of the fourteen paths are exact reverses of another
   // (scenes ⇄ their group, images ⇄ their gallery), so with both halves of a pair on,
   // a write to a group is a group save, which propagates back to every scene in it,
@@ -5797,7 +6174,7 @@
   }
 
   function resolveFieldReverse(entry, id) {
-    return gqlRequest(sourceFieldQuery(entry), { id: String(id) }).then(function (data) {
+    return byIdAsk(sourceFieldQuery(entry), id).then(function (data) {
       var ent = byIdResult(data, entry.one);
       return ent ? entry.pick(ent) : [];
     });
@@ -5824,20 +6201,16 @@
   // through in full to decide whether to draw one button.
   function resolveFilterReverse(entry, id, anyIsEnough) {
     var t = TARGETS[entry.on];
-    var out = [], fetched = 0;
-    function page(n) {
-      return gqlRequest(sourceFilterQuery(entry), { id: String(id), page: n, per_page: t.pageSize })
-        .then(function (data) {
-          var res = data[t.find] || {};
-          var list = res[t.node] || [];
-          fetched += list.length;
-          list.forEach(function (node) { out = out.concat(entry.pick(node)); });
-          if (anyIsEnough && out.length) return out;
-          if (list.length && fetched < (res.count || 0)) return page(n + 1);
-          return out;
-        });
-    }
-    return page(1);
+    var out = [];
+    return pageAll(function (n) {
+      return gqlRequest(sourceFilterQuery(entry), { id: String(id), page: n, per_page: t.pageSize }).then(function (data) {
+        var res = data[t.find] || {};
+        return { list: res[t.node] || [], count: res.count || 0 };
+      });
+    }, t.pageSize, function (list) {
+      list.forEach(function (node) { out = out.concat(entry.pick(node)); });
+      return !!anyIsEnough && out.length > 0;
+    }).then(function () { return out; });
   }
 
   // Every id a saved source (one path, one or more ids - a bulk save) puts in play,
@@ -5861,12 +6234,11 @@
     return chain.then(function () { return Object.keys(out); });
   }
 
-  // Every entity-type that appears as a `PATHS` `sourceType`. Four of the seven are
-  // also `TARGETS` and reuse its mutation names; the other three - Performer, Studio,
+  // Every entity-type that appears as a `PATHS` `sourceType`. Five of the seven are
+  // also `TARGETS` and reuse its mutation names; the other two - Performer and
   // SceneMarker - are only ever a source in this plugin and are named here instead.
   var SOURCE_ENTITIES = {
     performer: { single: 'performerUpdate', bulk: 'bulkPerformerUpdate' },
-    studio: { single: 'studioUpdate', bulk: 'bulkStudioUpdate' },
     marker: { single: 'sceneMarkerUpdate', bulk: 'bulkSceneMarkerUpdate' },
   };
 
@@ -5875,7 +6247,7 @@
   }
 
   // Same shape as `targetOfMutation`, over the wider set of types this plugin ever
-  // reads from rather than only the four it ever writes to.
+  // reads from rather than only the five it ever writes to.
   function sourceOfMutation(q) {
     var seen = {};
     for (var i = 0; i < PATHS.length; i++) {
@@ -5898,7 +6270,7 @@
   // become - it would be free to drift from the one the review dialog shows, and the
   // user's only evidence about auto-mode is that the task agrees with it.
   //
-  // What differs is the driver: no dialog, no Proceed, entities named rather than
+  // What differs is the driver: no dialog, no Apply N Changes, entities named rather than
   // paged, and the log going to the console.
   function AutoRun(settings, tagMap, filters, npt) {
     this.settings = settings;
@@ -5933,17 +6305,12 @@
   // `per_page: -1` would break on.
   AutoRun.prototype.reverseSources = function (path, id) {
     var out = [], t = TARGETS[path.sourceType];
-    function page(n) {
-      return gqlRequest(reverseQuery(path), { id: String(id), page: n, per_page: t.pageSize })
-        .then(function (data) {
-          var res = data[t.find] || {};
-          var list = res[t.node] || [];
-          out = out.concat(list);
-          if (list.length && out.length < (res.count || 0)) return page(n + 1);
-          return out;
-        });
-    }
-    return page(1);
+    return pageAll(function (n) {
+      return gqlRequest(reverseQuery(path), { id: String(id), page: n, per_page: t.pageSize }).then(function (data) {
+        var res = data[t.find] || {};
+        return { list: res[t.node] || [], count: res.count || 0 };
+      });
+    }, t.pageSize, function (list) { out = out.concat(list); }).then(function () { return out; });
   };
 
   // Plans a fixed set of targets, one pass at a time. Passes run in order for the same
@@ -5964,6 +6331,24 @@
     var t = TARGETS[pass.target];
     var revs = reversePaths(pass);
     var chain = Promise.resolve();
+    // Without a reverse path, read a chunk at a time by id (review 2026-11-02: one request a target, in a row, held a
+    // 2,000-scene button's review for minutes); a reverse path's sources are per target, so those are read one by one.
+    if (!revs.length && ids.length > 1) {
+      for (var at = 0; at < ids.length; at += PLAN_CHUNK) {
+        (function (part) {
+          chain = chain.then(function () {
+            if (self.cancelled) return null;
+            return readIds(idsQuery(pass), part.map(String)).then(function (data) {
+              var byId = {};
+              (((data || {})[t.find] || {})[t.node] || []).forEach(function (e) { byId[String(e.id)] = e; });
+              // In the order asked; one deleted between the save and the reaction is skipped.
+              part.forEach(function (id) { if (byId[String(id)]) self.planTarget(pass, byId[String(id)]); });
+            });
+          });
+        }(ids.slice(at, at + PLAN_CHUNK)));
+      }
+      return chain;
+    }
     ids.forEach(function (id) {
       chain = chain.then(function () {
         // Cancel and Stop end a scoped scan between two ids, as they end a sweep between pages.
@@ -6004,12 +6389,9 @@
   // Writes the plan. One lease for the whole reaction, renewed per batch, released
   // whatever happens - an error here must not latch a sibling into standing down.
   //
-  // Apollo eviction happens here rather than in a caller, because every headless write
-  // this plugin makes goes through this one function - the two manual buttons and both
-  // auto-modes. It shipped in `runManualSource` alone, so an auto reaction rewrote the
-  // page the user was looking at and left it showing what it read before the save;
-  // `MergePerformerTagsToScenes` refreshes after every one of its own auto-merges.
-  // Evicting from the caller means remembering to, once per write path.
+  // Apollo eviction happens here rather than in a caller, because both auto-modes write
+  // through this one function. Evicting from the caller means remembering to, once per
+  // write path.
   AutoRun.prototype.apply = function (label) {
     var self = this;
     var batches = buildBatches(this.plan);
@@ -6039,15 +6421,20 @@
                   entry.label + ' - ' +
                   (batch.kind === 'performers'
                     ? performerLabel(self.performerNames, id)
-                    : tagLabel(self.tagMap, id)) +
+                    : tagLabel(self.tagMap, id, true)) +
                   ' - from ' + (fromOf(entry, id) ? fromText(fromOf(entry, id)) : 'a related entity'));
               });
+            });
+            return annotateBatch(batch, pass, function (id) {
+              return batch.kind === 'performers' ? self.performerNames[String(id)] : tagName(self.tagMap, id);
+            }).then(function (r) {
+              if (r.failed) console.warn('[ptp] the annotations of an automatic propagation could not be written: ' + r.failed);
             });
           }, function (e) {
             // One failed batch does not cancel the rest, and says so where the user
             // will look: there is no dialog to carry an [ERROR] line.
-            console.error('[ptp2re] auto-mode: a batch of ' +
-              plural(batch.entries.length, batch.target) + ' failed:', e);
+            autoFailed('An automatic propagation could not write to ' + plural(batch.entries.length, batch.target) +
+              ' (the rest of it went on)', e);
           });
       });
     });
@@ -6068,10 +6455,14 @@
   // exclusion tag can be created or renamed at any time, and a stale answer here would
   // either write to protected entities or refuse to write at all.
   function autoContext(settings) {
-    return gqlRequest(tagQuery(settings), null).then(function (data) {
+    var never = null;
+    return neverCarriedTest().then(function (r) {
+      never = r;
+      return gqlRequest(tagQuery(settings, never), null);
+    }).then(function (data) {
       var tagMap = buildTagMap(((data.findTags || {}).tags) || []);
       var filters = makeFilters(settings, tagMap, resolveExclusionTagId(settings, tagMap),
-        subtreeFilter(settings, tagMap));
+        subtreeFilter(settings, tagMap), never);
       // The sibling's answer is a snapshot of its settings, taken here with the tag
       // map and the filters because it has the same lifetime as both.
       return nptPruners(settings).then(function (npt) {
@@ -6116,23 +6507,20 @@
     if (!paths.length) return Promise.resolve(0);
     var fresh = ids.map(String).filter(function (id) { return !cooledDown(target, id); });
     if (!fresh.length) return Promise.resolve(0);
-    // `guarded()` around the whole reaction, reads included. Its job is the write:
-    // a `bulkSceneUpdate` of ours is exactly what the branches below watch for, so
-    // without it every reaction would react to itself. The cooldown would stop the
+    // Our own writes are passed by in the wrapper by their `PTP_` name: a `bulkSceneUpdate` of ours is exactly what
+    // the branches below watch for, so without it every reaction would react to itself. The cooldown would stop the
     // recursion at one round, but it is the backstop for the *next* save, not the
     // guard for this one - relying on it would make every reaction cost a second
     // pointless pass.
-    return guarded(function () {
-      return autoContext(s).then(function (ctx) {
-        var run = new AutoRun(s, ctx.tagMap, ctx.filters, ctx.npt);
-        return run.planEntities(target, paths, fresh).then(function () { return run; });
-      });
+    return autoContext(s).then(function (ctx) {
+      var run = new AutoRun(s, ctx.tagMap, ctx.filters, ctx.npt);
+      return run.planEntities(target, paths, fresh).then(function () { return run; });
     }).then(function (run) {
-      // The plan is shown before it is written unless Silent is on. Outside
-      // `guarded()`: the user's own saves while the dialog waits must still be seen.
+      // The plan is shown before it is written unless Silent is on.
+      // The user's own saves while the dialog waits are still seen: only `PTP_` writes are passed by.
       return s.auto.silent ? run : reviewAutoRun(run, [{ type: target, ids: fresh }]);
     }).then(function (run) {
-      return run ? guarded(function () { return run.apply(label); }) : 0;
+      return run ? run.apply(label) : 0;
     }).then(function (n) {
       // The reaction has changed what a button would add, and it ran after the save
       // that triggered it - so the wrapper's own invalidation has already been spent
@@ -6156,7 +6544,7 @@
     if (!lines.length) return Promise.resolve(run);
     return pick('Auto-Propagation - review',
       'These additions follow the save you just made. Untick any you do not want; ' +
-      'nothing is written until you press OK.', lines, true, held).then(function (keys) {
+      'nothing is written until you press Apply N Changes.', lines, true, held).then(function (keys) {
       if (!keys) return null;
       run.plan.forEach(function (entry) {
         var prefix = planKey(entry.target, entry.kind, entry.id) + ':';
@@ -6298,7 +6686,7 @@
         if (rest.length) parts.push(walkSel(rest, sourceSel(p)));
       });
     });
-    return byIdQuery('PTP_deprop_' + info.one, info.one, uniq(parts).join(' '));
+    return byIdsQuery('PTP_deprop_' + info.one, info.one, uniq(parts).join(' '));
   }
 
   // Null at once where the assist has nothing to do with this save; otherwise a promise
@@ -6334,10 +6722,18 @@
         }
       });
       if (!own.length && !leaving.length) return null;
-      var info = TARGETS[save] || SOURCES[save], query = depropBeforeQuery(save, own, leaving);
-      return Promise.all(ids.map(function (id) {
-        return gqlRequest(query, { id: String(id) }).then(function (data) { return byIdResult(data, info.one); });
-      })).then(function (ents) {
+      var info = TARGETS[save] || SOURCES[save], query = depropBeforeQuery(save, own, leaving), ents = [], chain = Promise.resolve();
+      // A chunk of ids a read, one after another: 1,000 images taken out of a gallery hold the save for five reads, not 1,000.
+      for (var i = 0; i < ids.length; i += DEPROP_IDS) {
+        (function (part) {
+          chain = chain.then(function () {
+            return gqlRequest(query, { ids: part }).then(function (data) {
+              ents = ents.concat((((data || {})[PLURAL[info.one][0]]) || {})[PLURAL[info.one][1]] || []);
+            });
+          });
+        })(ids.slice(i, i + DEPROP_IDS).map(String));
+      }
+      return chain.then(function () {
         var affected = [], at = {};
         var add = function (type, id, cand) {
           var k = type + ':' + id;
@@ -6368,7 +6764,7 @@
         return affected.length ? { save: save, ids: ids.map(String), settings: s, affected: affected } : null;
       });
     }).then(null, function (e) {
-      console.error('[ptp2re] depropagate assist could not read the ' + save + ' before the save:', e);
+      autoFailed('The Depropagate assist could not read the ' + save + ' before your save, so the save went through without its offer', e);
       return null;
     });
   }
@@ -6376,27 +6772,27 @@
   // Every tag an image still in the gallery carries - in Common mode, every image - and how
   // many images are left: a gallery has no images field, so its one tag path is read as the
   // run reads it, by images naming the gallery, a page at a time.
-  var DEPROP_PAGE = 1000;
+  var DEPROP_PAGE = 1000, DEPROP_IDS = 200;
   function galleryBacking(id, backed, common) {
     var counts = {}, n = 0;
-    function page(p) {
+    return pageAll(function (p) {
       return gqlRequest('query PTP_deprop_galleryImages($f: FindFilterType, $i: ImageFilterType) {' +
         ' findImages(filter: $f, image_filter: $i) { images { id tags { id } } } }',
       { f: { page: p, per_page: DEPROP_PAGE, sort: 'id', direction: 'ASC' },
         i: { galleries: { value: [String(id)], modifier: 'INCLUDES' } } }).then(function (data) {
-        var images = ((data.findImages || {}).images) || [];
-        n += images.length;
-        images.forEach(function (img) {
-          uniq((img.tags || []).map(function (t) { return String(t.id); })).forEach(function (t) {
-            counts[t] = (counts[t] || 0) + 1;
-          });
-        });
-        if (images.length === DEPROP_PAGE) return page(p + 1);
-        Object.keys(counts).forEach(function (t) { if (!common || counts[t] === n) backed[t] = true; });
-        return n;
+        return { list: ((data.findImages || {}).images) || [] };
       });
-    }
-    return page(1);
+    }, DEPROP_PAGE, function (images) {
+      n += images.length;
+      images.forEach(function (img) {
+        uniq((img.tags || []).map(function (t) { return String(t.id); })).forEach(function (t) {
+          counts[t] = (counts[t] || 0) + 1;
+        });
+      });
+    }).then(function () {
+      Object.keys(counts).forEach(function (t) { if (!common || counts[t] === n) backed[t] = true; });
+      return n;
+    });
   }
 
   // A target as it is after the save, and every tag still backed on it. Read after the save
@@ -6406,7 +6802,7 @@
   // on each path, by id.
   function depropNow(s, a) {
     var paths = intoPaths(s, a.type);
-    return gqlRequest(depropQuery(a.type, paths), { id: a.id }).then(function (data) {
+    return byIdAsk(depropQuery(a.type, paths), a.id).then(function (data) {
       var ent = byIdResult(data, TARGETS[a.type].one);
       if (!ent) return null;
       var backed = {}, left = {};
@@ -6443,7 +6839,7 @@
     })[0];
     if (!p) return Promise.resolve(function () { return false; });
     var got = p.walk
-      ? gqlRequest(depropQuery(srcType, [p]), { id: String(srcId) }).then(function (data) {
+      ? byIdAsk(depropQuery(srcType, [p]), srcId).then(function (data) {
         var ent = byIdResult(data, TARGETS[srcType].one);
         return ent ? walkSources(ent, p) : [];
       })
@@ -6505,10 +6901,10 @@
                 { text: entityLabel(a.type, now.ent), href: entityHref(a.type, now.ent.id),
                   ent: { type: tipType(a.type), id: String(now.ent.id) } },
                 { text: ' - ' },
-                { text: 'Tag "' + (has[id].name || 'unknown') + '" (' + id + ')',
+                { text: 'Tag "' + (has[id].name || 'unknown') + '" [' + id + ']',
                   href: entityHref('tag', id), ent: { type: 'tags', id: id } },
                 { text: ' - was likely from ' },
-                { text: SOURCES[st].label + ' "' + (displayName(r.src) || 'untitled') + '" (' + r.src.id + ')',
+                { text: nameOf(SOURCES[st].label, r.src) + ' [' + r.src.id + ']',
                   href: entityHref(st, r.src.id), ent: { type: tipType(st), id: String(r.src.id) } },
               ] });
             });
@@ -6519,7 +6915,7 @@
       if (!lines.length) return 0;
       return pick('Depropagate assist',
         'Tags that came from a related entity the save removed, and that no other related ' +
-        'entity still carries. Tick the ones to remove; nothing is written until you press OK.',
+        'entity still carries. Tick the ones to remove; nothing is written until you press Apply N Changes.',
         lines, false, [{ type: b.save, ids: b.ids }].concat(b.affected.map(function (a) {
           return { type: a.type, ids: [a.id] };
         }))).then(function (keys) {
@@ -6531,7 +6927,7 @@
           if (!per[at]) { order.push(at); per[at] = { type: f.type, id: f.id, ent: f.ent, tags: [] }; }
           per[at].tags.push(f.tag);
         });
-        return guarded(function () {
+        return (function () {
           var lease = C.lease(PLUGIN_ID, 'depropagate assist', AUTO_LEASE_TTL_MS);
           var pass = journalPass('Depropagate assist', false), wrote = {};
           var done = function () { lease.release(); pass.finish(); evictWritten(wrote); invalidateButtonProbes(); };
@@ -6541,6 +6937,7 @@
               return gqlRequest(bulkMutation(e.type), { input: { ids: [e.id], tag_ids: { ids: e.tags, mode: 'REMOVE' } } });
             }).then(function () {
               pass.entries([{ type: TARGETS[e.type].plural.toLowerCase(), id: e.id, name: displayName(e.ent) || '',
+                file: (!(e.ent.title || e.ent.name) && !!C.entityFile(e.ent)) || undefined,
                 field: 'tag_ids', before: e.tags.slice().sort(), after: [] }]);
               markWritten(e.type, e.id);
               (wrote[e.type] = wrote[e.type] || {})[e.id] = true;
@@ -6553,12 +6950,19 @@
             }
             return keys.length;
           }, function (e) { done(); throw e; });
-        });
+        })();
       });
     }).then(null, function (e) {
-      console.error('[ptp2re] depropagate assist:', e);
+      autoFailed('The Depropagate assist failed', e);
       return 0;
     });
+  }
+
+  // A write made without a dialog that failed: in the console, and in Core's notice, which stays until closed - there is no
+  // dialog to carry an [ERROR] line (the user, 2026-11-03).
+  function autoFailed(what, e) {
+    console.error('[ptp2re] ' + what + ':', e);
+    C.notice(PLUGIN_SHORT_NAME, what + ': ' + (e && e.message ? e.message : String(e)) + '.');
   }
 
   // A save of one or more entities of one type: copy into them whatever the enabled
@@ -6570,7 +6974,7 @@
     }).catch(function (e) {
       // Never rethrown into Stash's own fetch chain: the user's save succeeded, and a
       // failed reaction to it must not look like a failed save.
-      console.error('[ptp2re] auto-mode (' + target + '):', e);
+      autoFailed('The automatic propagation into the ' + target + ' you saved failed (your save itself went through)', e);
       return 0;
     });
   }
@@ -6610,7 +7014,7 @@
         return total;
       });
     }).catch(function (e) {
-      console.error('[ptp2re] auto-mode (source: ' + sourceType + '):', e);
+      autoFailed('The automatic propagation from the ' + sourceType + ' you saved failed (your save itself went through)', e);
       return 0;
     });
   }
@@ -6621,10 +7025,7 @@
   // to a target and already carrying tags* - `scene_id` and `primary_tag_id` are both
   // required by `SceneMarkerCreateInput`. Every other source is created bare and only
   // relates to anything through a later save of the target, which the branches above
-  // already watch. So `sceneMarkerCreate` is the one create this plugin reacts to, and
-  // it is the reason a tag put on a brand new marker never reached its scene: the
-  // matcher only ever knew `sceneMarkerUpdate`, so editing a marker propagated and
-  // making one did not.
+  // already watch. So `sceneMarkerCreate` is the one create this plugin reacts to.
   //
   // The mutation names no marker - there is no id until it returns, and reading one
   // out of the response is what the repo's "re-read from the server" rule exists to
@@ -6671,10 +7072,102 @@
   //   - **It reads `autoMode`, not a setting.** A type the sibling is not pruning
   //     automatically is a type where nothing will take the tag off, so the filter
   //     stands down for it - per type, because that is how the sibling is configured.
-  //   - **It is off unless asked for.** A user who wants both plugins' behaviour and
-  //     is content to let the sibling tidy up afterwards is not wrong, and this
-  //     changes what a run writes.
-  var NPT_API_MIN = '3.2.0';   // the release that publishes `prepare`, for the log line
+  //   - **It is on unless unticked** (the user, 2026-11-28: "should be ON by default"):
+  //     a tag copied only to be pruned on the same save is work done and undone, and
+  //     in auto-mode the two plugins then answer each other without end. A choice
+  //     already stored stays as stored.
+  // A tag that never goes on an entity is never copied: a namespace - by its mark, or by the custom field naming one,
+  // read with the tags then - or one whose name holds the Do Not Use mark. Which, the plugin that keeps the tag marks
+  // says, through `coop().api.tagMarks` - a slot of no plugin's name - so its own settings decide (the user,
+  // 2026-10-24). Resolved once per run, like the pruners below; no such plugin, or one that cannot answer: nothing skipped.
+  function neverCarriedTest(warn) {
+    var api = coop().api && coop().api.tagMarks;
+    if (!api || typeof api.neverCarried !== 'function') return Promise.resolve(null);
+    return Promise.resolve().then(function () { return api.neverCarried(); })
+      .then(function (r) { return r && typeof r.test === 'function' ? r : null; }, function (e) {
+        // Doing without says so: namespace and Do Not Use tags can be copied until it answers again.
+        var said = 'The tag marks plugin could not say which tags are never copied, so none is skipped: ' + (e && e.message ? e.message : e);
+        if (warn) warn(said); else if (window.console && console.warn) console.warn('[ptp2re] ' + said);
+        return null;
+      });
+  }
+
+  var NPT_API_MIN = '3.2.0';   // the release that publishes `prepare`, for the dialog's note
+
+  // ── A loop with Normalize Parent Tags, refused ────────────────────────────
+  //
+  // A tag path that is on, into a type the sibling prunes on every save, with the filter above unticked: this plugin copies a
+  // parent tag, the sibling's Auto-Prune takes it off on that very save, and the next pass - a reaction, or the button lit
+  // again - copies it once more, without end. Such settings are not saved (the user, 2026-11-28: "block the save and explain
+  // why, and suggest the best option to fix it"); stored ones are named on both plugins' settings, nothing held.
+  // The rule is this plugin's alone: the sibling's dialog asks it through `loops`.
+  var SKIP_NAME = 'Skip tags ' + NPT_NAME + ' would prune again';
+  function loopPaths(on, skip, pruned) {
+    return skip ? [] : PATHS.filter(function (p) { return p.kind === 'tags' && !!pruned[p.target] && on(p); });
+  }
+  function andList(words) {
+    return words.length < 3 ? words.join(' and ') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+  }
+  // The types `paths` write to, in words: "images", "scenes and groups".
+  function loopOnto(paths) {
+    var onto = [];
+    paths.forEach(function (p) { var w = TARGETS[p.target].plural.toLowerCase(); if (onto.indexOf(w) === -1) onto.push(w); });
+    return andList(onto);
+  }
+  // "Tags: Galleries → Images copies parent tags onto images".
+  function loopWords(paths) {
+    return andList(paths.map(pathLabel)) + (paths.length === 1 ? ' copies' : ' copy') + ' parent tags onto ' + loopOnto(paths);
+  }
+  // The types the sibling prunes on its own, by target - through its `modes`, which reads no hierarchy. None where it is absent,
+  // older, or cannot say: nothing is then known to loop, and nothing is refused.
+  function nptPrunes() {
+    var api = nptApi();
+    if (!api || typeof api.modes !== 'function') return Promise.resolve({});
+    return Promise.resolve().then(function () { return api.modes(); }).then(function (m) {
+      var out = {};
+      Object.keys(TARGETS).forEach(function (t) { if (m && m[t] === 'prune') out[t] = true; });
+      return out;
+    }, function () { return {}; });
+  }
+  // The stored settings' loop, for the banner: asked once, and again after either plugin's settings are saved here - a settings
+  // page at rest asks nothing.
+  var _loopState = null;
+  function loopChanged() {
+    _loopState = null;
+    if (_paths) nptPrunes().then(function (m) { if (_paths) { _paths.pruned = m; _paths.refreshSave(); } });
+    settingsTick();
+  }
+  var LOOP_ID = 'ptp2re-loop-notice';
+  function loopBannerTick(group) {
+    if (!group) return;
+    if (!_loopState) {
+      _loopState = { paths: [] };
+      autoSettings().then(function (s) {
+        return nptPrunes().then(function (pruned) {
+          _loopState = { paths: loopPaths(function (p) { return pathOn(s, p); }, s.f5SkipTagsNormalizeWouldPrune, pruned) };
+          if (_loopState.paths.length) settingsTick();
+        });
+      }).then(null, function () {});
+    }
+    var node = document.getElementById(LOOP_ID), paths = _loopState.paths;
+    if (!paths.length) { if (node && node.parentNode) node.parentNode.removeChild(node); return; }
+    var lead = '\u26a0 These settings loop with ' + NPT_NAME + '. ';
+    var rest = loopWords(paths) + ', and Auto-Prune takes them off again, on every save, without end. Tick "' + SKIP_NAME +
+      '" in Path Settings to stop it.';
+    if (node && node.parentNode && node._ptpText === lead + rest) return;
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+    var box = el('div', 'ptp2re-loop', lead);
+    box.id = LOOP_ID;
+    box._ptpText = lead + rest;
+    box.appendChild(el('span', null, rest));
+    var open = el('button', 'btn btn-primary btn-sm', stripEllipsis(TASK_PATHS) + '...');
+    open.type = 'button';
+    open.title = 'Open Path Settings, where the box is.';
+    open.addEventListener('click', function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); startRun(TASK_PATHS); });
+    box.appendChild(open);
+    var sub = group.querySelector ? group.querySelector('.sub-heading') : null;
+    if (sub && sub.parentNode) sub.parentNode.insertBefore(box, sub); else group.insertBefore(box, group.firstChild);
+  }
 
   // A bound pruner per target type, `{}` where the filter is off or nothing is
   // pruning. Resolved once per run and read synchronously from `planTarget`, which is
@@ -6735,11 +7228,11 @@
   // ── The path setting's own row ────────────────────────────────────────────
   //
   // Stash renders a STRING setting as a value span and an Edit button that opens its
-  // own one-line text modal. For thirteen `<path id>=<mode>` pairs that modal is a
+  // own one-line text modal. For fourteen `<path id>=<mode>` pairs that modal is a
   // place to make a typo in, so the row is taken over: the value is replaced by the
   // enabled paths in words, and Edit by a button opening the dialog that owns them.
   //
-  // Four things worth knowing, all of them learnt in `NormalizeParentTags`:
+  // Four things worth knowing, all of them learned in `NormalizeParentTags`:
   //
   //  - **Stash's own nodes are hidden, never removed.** React owns them and puts them
   //    back on the next re-render; removing one leaves the setting with no editor at
@@ -6751,9 +7244,8 @@
   //    hears about, so its own span would still show the old string. The cache is
   //    dropped by our fetch hook the moment that mutation lands, and the same hook
   //    calls this tick.
-  //  - **The button is blue like its twin in Settings - Tasks.** Orange is for a control
-  //    that rewrites the library; this one edits a setting, and what that setting says
-  //    is already in the highlight underneath it.
+  //  - **The button is Core's** (`C.settingButton`, drawn as Stash draws its own Edit),
+  //    in the row's level (`C.levelRow`).
   //
   // The canonical rewrite is here rather than in the dialog because a config file can
   // hold anything and Stash's own modal is still reachable if ours never builds. It
@@ -6834,7 +7326,7 @@
     // **Never write nothing over something, and never write away a pair this script
     // could not read.** The rewrite is a convenience for a hand-typed value; a value
     // it does not fully understand is one where "canonical form" means "the half I
-    // recognised", and writing that deletes the rest with no way back. A newer
+    // recognized", and writing that deletes the rest with no way back. A newer
     // release's path id is exactly that case, and so is a typo - the difference is
     // invisible from here, and only one of the two is safe to act on.
     if (!canon || unrecognisedPairs(raw) > 0) {
@@ -6947,14 +7439,13 @@
 
   // ── The exclusion filters, one row and a dialog ───────────────────────────
   //
-  // Seven settings about what a propagation leaves alone were seven rows of the group, and
-  // with the three rows above them the page read as a wall. They are one row now, opened
-  // into a dialog of Core's (`settingsDialog`): stored under the same keys, so nothing
-  // already set moves and config.yml still edits them; each keeps its whole description on
-  // hover. The eighth filter stays in Path Settings, beside the paths it is about.
+  // Seven settings about what a propagation leaves alone are one row of the group, opened
+  // into a dialog of Core's (`settingsDialog`): stored each under its own key, so config.yml
+  // edits them; each keeps its whole description on hover. The eighth filter is in Path
+  // Settings, beside the paths it is about.
   //
   // The two boxes that name a tag each get a link to the tag it resolves to, and the one
-  // naming a custom field its ⓕ, beside the box - where the rows used to carry them. A name
+  // naming a custom field its ⓕ, beside the box. A name
   // typed into a box says nothing about whether it names anything, and getting it wrong does
   // not make the filter do less: it stops the run, because writing to the entities the filter
   // protects is the one direction nothing here can undo. Nothing, rather than a warning, when
@@ -7019,62 +7510,76 @@
   var EXCL_FIELDS = [
     { key: 'f1ExcludeTargetWithTagName', label: 'Exclude Target Entities Carrying This Tag', warn: 'semi', text: true, wide: true, tag: true,
       mark: function (v) { return exclusionMark(TAG_ROWS[0], v); },
-      tip: 'Enter one tag name. Nothing is ever copied onto an entity carrying that tag.\n\nMatched by ' +
-        'exact name, case-sensitive; a tag one of whose aliases is that exact string counts too, with ' +
-        'the name winning where both match. A link to the tag appears beside the box once it resolves - ' +
-        'if it does not, nothing here names anything, and a run will stop rather than write to the ' +
-        'entities this is meant to protect. The tag must be carried directly - a parent of it does not ' +
-        'count. It is also never copied onto anything itself, since that would permanently exclude ' +
-        'whatever received it.\n\nIf you also run ᝯㄝₓ Merge Performer Tags To Scenes and have never set ' +
-        'this one, its equivalent is adopted the first time this plugin loads, and saved here as yours. ' +
-        'It is asked once: change it here from then on, and a value you set - including switching a ' +
-        'toggle back off - is never replaced.' },
+      tip: '# Exclude Target Entities Carrying This Tag\n' +
+        'Enter one tag name. Nothing is **ever copied** onto an entity carrying that tag.\n\n' +
+        'Matched by exact name, case-sensitive; a tag one of whose aliases is that exact string counts too, with the name ' +
+        'winning where both match.\n' +
+        '- A link to the tag appears beside the box once it resolves - if it does not, nothing here names anything, and a run ' +
+        'will stop rather than write to the entities this is meant to protect.\n' +
+        '- The tag must be carried **directly** - a parent of it does not count.\n' +
+        '- It is also never copied onto anything itself, since that would permanently exclude whatever received it.\n' +
+        '---\n' +
+        '## With ᝯㄝₓ Merge Performer Tags To Scenes\n' +
+        'If you also run it and have never set this one, its equivalent is adopted the first time this plugin loads, and saved ' +
+        'here as yours. It is asked once: change it here from then on, and a value you set - including switching a toggle back ' +
+        'off - is never replaced.' },
     { key: 'f2ExcludeTargetOrganized', label: 'Exclude Target Entities Marked as Organized', warn: 'semi',
-      tip: 'Skip any entity whose Organized flag is set.\n\nIn Stash 0.31 only scenes, images and galleries ' +
-        'have that flag among this plugin\'s targets; groups have none, so this setting cannot skip ' +
-        'them.\n\nIf you also run ᝯㄝₓ Merge Performer Tags To Scenes and have never set this one, its ' +
-        'equivalent is adopted the first time this plugin loads, and saved here as yours. It is asked ' +
-        'once: change it here from then on, and a value you set - including switching a toggle back off ' +
-        '- is never replaced.' },
+      tip: '# Exclude Target Entities Marked as Organized\n' +
+        'Skip any entity whose Organized flag is set.\n\n' +
+        'In Stash 0.31 scenes, images, galleries and studios have that flag among this plugin\'s targets; groups have none, so this ' +
+        'setting **cannot skip** them.\n' +
+        '---\n' +
+        '## With ᝯㄝₓ Merge Performer Tags To Scenes\n' +
+        'If you also run it and have never set this one, its equivalent is adopted the first time this plugin loads, and saved ' +
+        'here as yours. It is asked once: change it here from then on, and a value you set - including switching a toggle back ' +
+        'off - is never replaced.' },
     { key: 'f3ExcludeTagWithIgnoreAutoTag', label: 'Never Copy Tags Set to Ignore Auto Tag', warn: 'semi',
-      tip: 'Tags with "Ignore Auto Tag" enabled are never copied onto anything.\n\nIf you also run ᝯㄝₓ ' +
-        'Merge Performer Tags To Scenes and have never set this one, its equivalent is adopted the first ' +
-        'time this plugin loads, and saved here as yours. It is asked once: change it here from then on, ' +
-        'and a value you set - including switching a toggle back off - is never replaced.' },
+      tip: '# Never Copy Tags Set to Ignore Auto Tag\n' +
+        'Tags with "Ignore Auto Tag" enabled are **never copied** onto anything.\n' +
+        '---\n' +
+        '## With ᝯㄝₓ Merge Performer Tags To Scenes\n' +
+        'If you also run it and have never set this one, its equivalent is adopted the first time this plugin loads, and saved ' +
+        'here as yours. It is asked once: change it here from then on, and a value you set - including switching a toggle back ' +
+        'off - is never replaced.' },
     { key: 'f4ExcludeTagWithCustomFieldName', label: 'Never Copy Tags Marked via This Custom Field', warn: 'semi', text: true, wide: true,
       cf: true, mark: function (v) { return v ? cfTipMark(v) : null; },
-      tip: 'Enter a custom field name. A tag carrying this custom field is never copied onto ' +
-        'anything.\n\nOnly the presence of the field matters - its value is ignored, so any value at all ' +
-        'excludes the tag. Remove the field from a tag to have it copied again.\n\nThis one has a ' +
-        'default, unlike every other box here: ᱜ╦╦🞮_Do_Not_Propagate_Tag, written in the first time the ' +
-        'plugin loads so that you can see the name to mark tags with. Clearing the box switches the ' +
-        'filter off, and it stays off - the default is written once and never again. If you also run ᝯㄝₓ ' +
-        'Custom Fields Bulk Editor, a description of the field is filed there the first time too.\n\nIf ' +
-        'you also run ᝯㄝₓ Merge Performer Tags To Scenes and have never set this one, its equivalent is ' +
-        'adopted the first time this plugin loads and saved here as yours, in place of the default - ' +
-        'which then leaves a description filed against a field nothing reads, listed as an orphan in ᝯㄝₓ ' +
-        'Custom Fields Bulk Editor\'s descriptions dialog and cleared with its Prune button. It is asked ' +
-        'once: change it here from then on, and a value you set - including switching a toggle back off ' +
-        '- is never replaced.' },
+      tip: '# Never Copy Tags Marked via This Custom Field\n' +
+        'Enter a custom field name. A tag carrying this custom field is **never copied** onto anything. Only the presence of the ' +
+        'field matters - its value is ignored, so any value at all excludes the tag. Remove the field from a tag to have it copied again.\n\n' +
+        '((default)) `ᱜ╦╦🞮_Do_Not_Propagate_Tag` - this one has a default, unlike every other box here.\n' +
+        '- Written in the first time the plugin loads, so that you can see the name to mark tags with.\n' +
+        '- Clearing the box switches the filter off, and it stays off - the default is written once and never again.\n' +
+        '- If you also run ᝯㄝₓ Custom Fields Bulk Editor, a description of the field is filed there the first time too.\n' +
+        '---\n' +
+        '## With ᝯㄝₓ Merge Performer Tags To Scenes\n' +
+        'If you also run it and have never set this one, its equivalent is adopted the first time this plugin loads and saved here ' +
+        'as yours, in place of the default - which then leaves a description filed against a field nothing reads, listed as an ' +
+        'orphan in ᝯㄝₓ Custom Fields Bulk Editor\'s descriptions dialog and cleared with its **Prune** button. It is asked once: ' +
+        'change it here from then on, and a value you set - including switching a toggle back off - is never replaced.' },
     { key: 'f6ExcludeTagNameContains', label: 'Exclude Tags Whose Name Contains', warn: 'semi', text: true, wide: true,
-      tip: 'Enter one or more substrings separated by spaces. A tag whose name contains any of them is ' +
-        'never copied onto anything.\n\nMatched anywhere in the name, case-sensitive, and any Unicode ' +
-        'character can be used - handy for namespace-markers. A substring cannot itself contain a space ' +
-        'unless you set a separator below.' },
+      tip: '# Exclude Tags Whose Name Contains\n' +
+        'Enter one or more substrings separated by spaces. A tag whose name contains any of them is **never copied** onto ' +
+        'anything.\n\n' +
+        'Matched anywhere in the name, case-sensitive, and any Unicode character can be used - handy for namespace-markers.\n' +
+        '---\n' +
+        'A substring cannot itself contain a space unless you set a separator below.' },
     { key: 'f7TagNameSeparator', label: 'Separator for "Name Contains"', warn: 'semi', text: true,
-      tip: 'Leave this empty to separate those substrings on spaces.\n\nEnter any character - a comma, a ' +
-        'pipe, or any Unicode character you do not use in tag names - to separate on that instead, which ' +
-        'is how a substring can then contain a space. It is matched literally, so punctuation needs no ' +
-        'escaping, and surrounding whitespace is trimmed from each substring.' },
+      tip: '# Separator for "Name Contains"\n' +
+        'Leave this empty to separate those substrings on spaces.\n\n' +
+        'Enter any character - a comma, a pipe, or any Unicode character you do not use in tag names - to separate on that ' +
+        'instead, which is how a substring can then contain a space.\n' +
+        '---\n' +
+        'It is matched literally, so punctuation needs no escaping, and surrounding whitespace is trimmed from each substring.' },
     { key: 'f8ExcludeTagSubtreeName', label: 'Exclude This Tag and All Its Child Tags', warn: 'semi', text: true, wide: true, tag: true,
       mark: function (v) { return exclusionMark(TAG_ROWS[1], v); },
-      tip: 'Enter one tag name. That tag, and every tag anywhere under it in the hierarchy, is never copied ' +
-        'onto anything.\n\nMatched by exact name, case-sensitive; a tag one of whose aliases is that ' +
-        'exact string counts too, with the name winning where both match. A link to the tag appears ' +
-        'beside the box once it resolves - if it does not, nothing here names anything, and a run will ' +
-        'stop rather than copy the tags this is meant to keep out. Descendants are found through each ' +
-        'tag\'s parents, however deep, so a tag reached through two different parents is excluded once ' +
-        'either of them is.' },
+      tip: '# Exclude This Tag and All Its Child Tags\n' +
+        'Enter one tag name. That tag, and every tag anywhere under it in the hierarchy, is **never copied** onto anything.\n\n' +
+        'Matched by exact name, case-sensitive; a tag one of whose aliases is that exact string counts too, with the name ' +
+        'winning where both match.\n' +
+        '- A link to the tag appears beside the box once it resolves - if it does not, nothing here names anything, and a run ' +
+        'will stop rather than copy the tags this is meant to keep out.\n' +
+        '- Descendants are found through each tag\'s parents, however deep, so a tag reached through two different parents ' +
+        'is excluded once either of them is.' },
   ];
 
   // What the filters say now, in one line: each one that does something, or that none does.
@@ -7123,12 +7628,12 @@
     // The summary reads the cache; asking for it here fills it the first time.
     settingsOr(settingsTick);
     exclusionDialog.tick(group);
+    loopBannerTick(group);
   }
 
-  // No MutationObserver here, unlike a button injection: this is decoration in a
-  // settings panel, not something that has to land before the user can click it, and
-  // a second of delay after a re-render costs nothing. The timer plus the navigation
-  // hooks are enough, and they cannot fight a React re-render.
+  // On Core's page tick without its mutation half, unlike a button injection: this is
+  // decoration in a settings panel, not something that has to land before the user can
+  // click it, and a second of delay after a re-render costs nothing.
   if (window.addEventListener) {
     window.addEventListener('load', settingsTick);
     window.addEventListener('popstate', function () { setTimeout(settingsTick, 300); });
@@ -7137,25 +7642,20 @@
     setTimeout(settingsTick, 0);
     setTimeout(settingsTick, 300);
   }, true);
-  setInterval(settingsTick, 1000);
+  C.pageTick(settingsTick);
   settingsTick();
 
   // ── Manual buttons: one per enabled path, on the target's edit page ────────
   //
-  // D8 of the design plan. One button per enabled path whose target is the page
-  // being viewed - `Tags: Performers → Scenes` shows "Add Perf Tags" on a scene's
-  // Edit tab, and a scene with five enabled paths shows five small buttons rather
-  // than one that tries to name all of them. `path.button` is already the label;
-  // nothing here invents a second copy of it.
+  // One button per enabled path whose target is the page being viewed - `Tags:
+  // Performers → Scenes` shows "Add all Tags from all Performers" on a scene's Edit tab,
+  // and a scene with five enabled paths shows five small buttons rather than one that
+  // tries to name all of them. `path.button` is already the label; nothing here invents a
+  // second copy of it.
   //
-  // Placement could not be settled from notes alone (see D8's own caveat) and needs
-  // exercising in a real Stash: `.edit-buttons` is the one container name this repo
-  // has actually confirmed, on the scene page (MergePerformerTagsToScenes' own
-  // "Add Perf Tags" button uses it), and this reuses it unverified for the other
-  // three pages, on the working assumption that Stash builds every entity's edit
-  // panel from the same button-row component. If a page does not in fact have one,
-  // this plugin's buttons simply do not appear there - the same failure mode as a
-  // missing route.
+  // The row is Core's `findEditContainer`: `.edit-buttons` on a Scene, else the
+  // `.details-edit` that carries no Delete - the edit form, not the detail navbar. Where a
+  // page has neither, this plugin's buttons simply do not appear there.
   //
   // Reuses the auto-mode machinery wholesale rather than a third planner: `AutoRun`
   // already plans a *named* set of ids without paging the library, which is exactly
@@ -7176,9 +7676,9 @@
 
   // ── Staging: capturing TagSelect and PerformerSelect ────────────────────────
   //
-  // Same trick as MergePerformerTagsToScenes' own TagSelect capture, generalised to
+  // Same trick as MergePerformerTagsToScenes' own TagSelect capture, generalized to
   // a second component and keyed by the route's (target, id) rather than a scene id,
-  // since this plugin's targets are four pages, not one.
+  // since this plugin's targets are five pages, not one.
   var _tagCaptures = [], _perfCaptures = [];
   var SELECT_CAPTURE_LIMIT = 10;
 
@@ -7189,16 +7689,16 @@
     if (list.length > SELECT_CAPTURE_LIMIT) list.shift();
   }
 
-  // Patches have to be registered before the components they target first render,
-  // so this runs at script load; the load-event retry only covers Stash setting
-  // window.PluginApi later than usual.
-  // Whether staging is possible at all on this Stash. Read by `runManual`, which saves
-  // rather than staging when it is false.
+  // Whether staging is possible at all on this Stash. Read by `runManual`, which opens the
+  // review dialog rather than staging when it is false.
   // COMPAT: a Stash with no PluginApi component patching, older than the 0.31.0 this plugin
   // requires (since PropagateTagsAndPerformers 0.16.0); remove when never on its own: Stash
   // does not enforce the floor.
   var _selectPatchesInstalled = false;
 
+  // Patches have to be registered before the components they target first render,
+  // so this runs at script load; the load-event retry only covers Stash setting
+  // window.PluginApi later than usual.
   function installSelectPatches() {
     var api = window.PluginApi;
     if (!api || !api.patch || typeof api.patch.before !== 'function') return false;
@@ -7214,15 +7714,15 @@
   }
 
   // Said once, and again if the user turns "save immediately" off and back on. Without
-  // it the only symptom is a button that saves when the setting says it should stage,
-  // which reads as the setting not working.
+  // it the only symptom is a button that opens a dialog when the setting says it should
+  // stage, which reads as the setting not working.
   var _warnedNoStaging = false;
   function warnNoStagingOnce(s) {
     if (s.a2SaveImmediately || _selectPatchesInstalled) { _warnedNoStaging = false; return; }
     if (_warnedNoStaging) return;
     _warnedNoStaging = true;
     console.warn('[ptp2re] staging is unavailable - this Stash does not expose PluginApi ' +
-      'component patching, so the manual buttons will copy and save directly.');
+      'component patching, so the manual buttons open the review dialog instead.');
   }
 
   // Which capture is the control in front of the user: ᝯㄝₓ Core's rule, because getting
@@ -7286,18 +7786,11 @@
   //
   // **Just the path whose button was clicked**, never every enabled path into this
   // target. That is what the button says it does - `manualButtonTitle` names one path,
-  // the caption names one source, and the setting description promises "one button per
-  // path". `runManualSource` had this right from the start and carries the same note;
-  // this side did not, so on a scene with both the performer and studio paths enabled,
-  // "Add all Tags from all Performers" also copied the studio's tags. It also made
-  // this plugin's button silently wider than `MergePerformerTagsToScenes`' identically
-  // labelled one, which copies performer tags and nothing else.
+  // the caption names one source, and `MergePerformerTagsToScenes`' identically labeled
+  // button copies performer tags and nothing else.
   //
-  // **Nothing here writes.** The "save immediately" branch used to call
-  // `run.apply()` on the spot, which was the one thing in this plugin a user could
-  // trigger with no plan in front of them - the task has a dialog, the auto-modes are
-  // opted into per path, and this had neither. It now opens the same dialog the task
-  // does, scoped to the one entity and the one path (`Run`'s `scope`), so every write
+  // **Nothing here writes.** With "save immediately" the click opens the same dialog the
+  // task does, scoped to the one entity and the one path (`Run`'s `scope`), so every write
   // this plugin makes on purpose is either reviewed or staged.
   function runManual(path, target, id, label) {
     return autoSettings().then(function (s) {
@@ -7314,7 +7807,7 @@
       if (savesImmediately(s)) {
         // Nothing to stage into, so the review moves into the dialog: it plans this one
         // entity along this one path, lists every change, and writes nothing until
-        // Proceed - with Copy log, Rescan and Undo where the task has them. This is
+        // Apply N Changes - with Copy Log, Rescan and Undo where the task has them. This is
         // what the "..." on the caption promises.
         return scopeLabel(target, id).then(function (what) {
           startRun(stripEllipsis(label) + ' - for ' + what,
@@ -7322,9 +7815,8 @@
           return { mode: 'dialog', count: 0 };
         });
       }
-      // `guarded()` around the staging path for the same reason auto-mode needs it -
-      // it is only the writing branch that matters, and the dialog guards its own.
-      return guarded(function () {
+      // The staging path writes nothing; the dialog's writes are `PTP_` ones, passed by in the wrapper.
+      return (function () {
         return autoContext(s).then(function (ctx) {
           var run = new AutoRun(s, ctx.tagMap, ctx.filters, ctx.npt);
           return run.planEntities(target, [path], [String(id)]).then(function () {
@@ -7332,7 +7824,7 @@
             return { mode: 'staged', count: count };
           });
         });
-      });
+      })();
     });
   }
 
@@ -7352,11 +7844,20 @@
   }
 
   function manualButtonTitle(path, immediate) {
-    return pathLabel(path) + (immediate
-      ? ' - opens a dialog listing every change first; nothing is written until you press Proceed.'
-      : ' - stages into the form for review; you still press Save.');
+    return '# ' + pathLabel(path) + (immediate
+      ? '\nOpens a dialog listing every change first.\n---\nNothing is written until you press **Apply N Changes**.'
+      : '\nStages into the form for review; you still press **Save**.');
   }
 
+  // A button whose dialog writes this entity - "save immediately", or no form to stage into - is gray while the page's Edit form
+  // holds unsaved edits (Core's `formUnsaved`), saying why: a Save after its write would put them back over it (the user,
+  // 2026-11-11: "same thing should happen to buttons which save immediately"). One staging into the form writes nothing: live.
+  function unsavedGate(btn, immediate) {
+    if (btn._ptp2reBusy) return;
+    var off = !!immediate && !!C.formUnsaved(), t = off ? C.UNSAVED_TIP : btn._ptp2reTitle;
+    if (btn.disabled !== off) btn.disabled = off;
+    if (btn.title !== t) btn.title = t;
+  }
   function buildManualButton(path, label, target, id, immediate) {
     // Deliberately not the shared `button()` helper: that carries `btn-sm`, sized for
     // the dialog's own footer. Stash's own Save/Delete and MergePerformerTagsToScenes'
@@ -7372,14 +7873,14 @@
     var btn = el('button', 'btn ' + PLUGIN_BTN_VARIANT + ' ' + MANUAL_BTN_CLASS, label);
     btn.type = 'button';
     btn.id = manualButtonId(path);
-    btn._coopOwner = PLUGIN_ID; // read by `insertOrdered`'s cross-plugin priority scan
+    btn._coopOwner = PLUGIN_ID; // read by Core's `insertOrdered`, its cross-plugin priority scan
     btn._ptp2reEntityId = id;
     // The resolved label, held apart from `textContent` because the click handler
     // below overwrites that with "Working..."/"+N" while a click is in flight -
     // comparing live `textContent` against a freshly resolved label would catch the
     // button mid-flash and rebuild it, cutting the flash short.
     btn._ptp2reLabel = label;
-    btn.title = manualButtonTitle(path, immediate);
+    btn.title = btn._ptp2reTitle = manualButtonTitle(path, immediate);
     // The container is a flex row, and its default `align-items: stretch` makes any
     // child sitting beside a taller sibling stretch to match it. A button that wraps
     // to its own row, with nothing tall beside it, keeps its natural height instead -
@@ -7389,12 +7890,13 @@
     btn.style = 'align-self:flex-start;';
     btn.addEventListener('click', function (event) {
       if (event && event.preventDefault) event.preventDefault();
+      if (immediate && C.formUnsaved()) return;
       var orig = btn.textContent;
-      btn.disabled = true;
+      btn.disabled = btn._ptp2reBusy = true;
       holdWidth(btn);
       btn.textContent = 'Working\u2026';
       runManual(path, target, id, label).then(function (result) {
-        btn.disabled = false;
+        btn.disabled = btn._ptp2reBusy = false;
         // The dialog is now the feedback, and it is on top of this button - a flash
         // underneath it would be a caption nobody can see, restored two seconds into a
         // review that may take minutes.
@@ -7406,25 +7908,14 @@
         // finally settled.
         setTimeout(function () { btn.textContent = orig; }, FLASH_MS);
       }, function (err) {
-        btn.disabled = false;
+        btn.disabled = btn._ptp2reBusy = false;
         btn.textContent = orig;
         console.error('[ptp2re]', err);
-        alert('Error: ' + (err && err.message ? err.message : err));
+        C.notice(PLUGIN_SHORT_NAME, orig + ' failed: ' + (err && err.message ? err.message : err));   // not an alert box (the user, 2026-11-03)
       });
     });
     return btn;
   }
-
-  // Where the buttons go. `.edit-buttons` is Scene's own row, confirmed live - both
-  // MergePerformerTagsToScenes' own scene button and this plugin's use it. Every
-  // other page checked so far (Group, confirmed live; Performer, per
-  // MergePerformerTagsToScenes' own container-finding code) renders its edit form
-  // inside `.details-edit` instead, a container Stash swaps between two states: a
-  // detail-view navbar carrying a Delete button, and the edit form itself carrying
-  // Cancel/Save in its place. We want the edit-form instance, so - the opposite
-  // filter from MergePerformerTagsToScenes' performer button, which wants the
-  // *other* one - skip any `.details-edit` that carries a Delete button. That is
-  // Core's `findEditContainer`.
 
   // Whether some *other* loaded plugin declares this same path - the `declares`
   // registry from step 7, read here for the first time by anything other than the
@@ -7445,30 +7936,41 @@
   // to it would leave neither button on the page. Matching on the exact label text
   // is the ground truth instead, and it needs no knowledge of the other plugin's
   // class names or settings: `path.button` is the same string a user would
-  // recognise as "this one" regardless of which plugin put it there, which is what
+  // recognize as "this one" regardless of which plugin put it there, which is what
   // makes two plugins doing the identical path call it the same thing worth relying
   // on. A match on any button of *ours* does not count, so this never mistakes one
   // we added on an earlier tick for someone else's.
   //
-  // **"Ours" has to mean both classes.** This helper is shared verbatim by
-  // `manualButtonsTick` and `manualSourceButtonsTick`, and it once excluded only
-  // `MANUAL_BTN_CLASS` - the target side's. On the source side our own button
-  // therefore matched its own label, which made the plugin conclude a foreign button
-  // was showing and drop the path. That shrank `paths`, which changed `pathIdsKey`,
-  // which re-armed the existence probe, which cleared every source button while it
-  // was pending - and with the button gone the next tick saw no match, restored the
-  // path, and started the whole cycle again. The visible result was a source button
-  // blinking once a second, live-reported on a detail page. It bites only where
-  // another plugin declares the same path (`tags:performer>scene`, the one
-  // `MergePerformerTagsToScenes` declares) *and* that plugin is not currently showing
-  // its own button - if it were, the match would be genuine and the path would stay
-  // dropped, which is why this survived every test and the target side never showed it.
+  // **"Ours" has to mean both classes.** This helper is shared by `manualButtonsTick` and
+  // `manualSourceButtonsTick`: with only the target side's class excluded, a source button
+  // matches its own label, is taken for a foreign one and drops its path - which re-arms
+  // the probe, clears the button and starts over: a button blinking once a second.
   function foreignButtonAlreadyShows(container, label) {
     var kids = Array.prototype.slice.call(container.childNodes || []);
     for (var i = 0; i < kids.length; i++) {
       if (hasClass(kids[i], MANUAL_BTN_CLASS) || hasClass(kids[i], MANUAL_SRC_BTN_CLASS)) continue;
       if (sameButtonLabel(kids[i].textContent, label)) return true;
     }
+    return false;
+  }
+
+  // Whether another plugin says its own button for this path is coming on this entity - its `api.pathButton(pathId, entityId)`:
+  // 'pending' while it finds out, 'yes', 'no', null where it draws none. Ours waits for a 'pending' and stands down for a 'yes':
+  // drawn at once, it stood in the row until theirs came and then gave way to it, further right (the user, 2026-11-29: "moves from
+  // 2nd position (after [Save]) to 4th (before [Delete]) after page refresh is complete ... Undesirable"). No longer than
+  // SIBLING_WAIT_MS from the first asking, for an answer that never comes or a button that never shows: then ours is drawn.
+  var SIBLING_WAIT_MS = 5000, _siblingWait = { key: '', at: 0 };
+  function siblingButtonComing(pathId, entityId) {
+    var apis = coop().api, key = pathId + ':' + entityId;
+    for (var id in apis) {
+      if (!hasOwn(apis, id) || id === PLUGIN_ID || typeof (apis[id] || {}).pathButton !== 'function') continue;
+      var says = null;
+      try { says = apis[id].pathButton(pathId, entityId); } catch (e) { says = null; }
+      if (says !== 'pending' && says !== 'yes') continue;
+      if (_siblingWait.key !== key) _siblingWait = { key: key, at: Date.now() };
+      return Date.now() - _siblingWait.at < SIBLING_WAIT_MS;
+    }
+    _siblingWait = { key: '', at: 0 };
     return false;
   }
 
@@ -7525,9 +8027,9 @@
     if (!_existenceCheck || _existenceCheck.target !== rt.target ||
         _existenceCheck.id !== rt.id || _existenceCheck.pathsKey !== wantKey) {
       var check = _existenceCheck = {
-        target: rt.target, id: rt.id, pathsKey: wantKey, status: 'pending', adds: null, has: null,
+        target: rt.target, id: rt.id, pathsKey: wantKey, status: 'pending', adds: null, has: null, paths: paths, s: s,
       };
-      gate.log('probing ' + TARGETS[rt.target].label + ' ' + rt.id + ' for ' +
+      gate.log('probing ' + TARGETS[rt.target].label + ' [' + rt.id + ']' + ' for ' +
         plural(paths.length, 'path') + ' - the outcomes below are this probe\'s');
       probeButtons(rt.target, paths, rt.id, s).then(function (r) {
         if (_existenceCheck !== check) return;
@@ -7547,10 +8049,6 @@
     return _existenceCheck.status === 'ready';
   }
 
-  // Reconciles the container's buttons against the currently enabled paths for this
-  // page, adding what is missing and dropping what no longer belongs - a stale
-  // button left over from the previous entity, or every button at once when the
-  // setting is off or the page is not one of the four.
   // A tick whose settings read failed - Stash restarting, the network gone - draws nothing
   // and says so once, rather than leaving a rejection nobody handles, once a second.
   function settingsUnread(e) {
@@ -7558,13 +8056,17 @@
       (e && e.message ? e.message : String(e)));
   }
 
+  // Reconciles the container's buttons against the currently enabled paths for this
+  // page, adding what is missing and dropping what no longer belongs - a stale
+  // button left over from the previous entity, or every button at once when the
+  // setting is off or the page is not one of the five.
   function manualButtonsTick() {
     autoSettings().then(function (s) {
       var any = anyButtonOn(s);
       var rt = any ? currentRouteTarget() : null;
       if (!rt) {
         gate.once('t:route', any
-          ? 'no target buttons: this route is not one of the four target pages'
+          ? 'no target buttons: this route is not one of the five target pages'
           : 'no target buttons: no manual button is switched on');
         clearManualButtons(); return;
       }
@@ -7572,11 +8074,11 @@
         return p.target === rt.target && buttonOn(s, 'target', p);
       });
       if (!wanted.length) {
-        gate.once('t:route', 'no target buttons on ' + TARGETS[rt.target].label + ' ' + rt.id +
+        gate.once('t:route', 'no target buttons on ' + TARGETS[rt.target].label + ' [' + rt.id + ']' +
           ': no enabled path with its button on writes into a ' + TARGETS[rt.target].label.toLowerCase());
         clearManualButtons(); return;
       }
-      gate.once('t:route', TARGETS[rt.target].label + ' ' + rt.id + ' - ' +
+      gate.once('t:route', TARGETS[rt.target].label + ' [' + rt.id + ']' + ' - ' +
         plural(wanted.length, 'enabled path') + ' into this page: ' + wanted.map(function (p) { return p.id; }).join(', '));
       var container = findEditContainer();
       if (!container) {
@@ -7586,22 +8088,23 @@
         // is *showing* a button for it, so in every other case the key is the one the
         // filtered call would have produced and the answer is already there when the
         // row appears.
-        gate.once('t:container', 'no button row yet on ' + TARGETS[rt.target].label + ' ' + rt.id +
+        gate.once('t:container', 'no button row yet on ' + TARGETS[rt.target].label + ' [' + rt.id + ']' +
           ' - probing anyway; this usually means the Edit tab is not open');
         armExistenceCheck(rt, wanted, s);
         clearManualButtons();
         return;
       }
-      gate.once('t:container', 'button row found on ' + TARGETS[rt.target].label + ' ' + rt.id);
+      gate.once('t:container', 'button row found on ' + TARGETS[rt.target].label + ' [' + rt.id + ']');
       ensureRowSpacing(container);
       // A path another plugin also declares, whose button is already visible right
       // here, is dropped from what we want before either loop below ever sees it -
       // so the removal loop tears an earlier one of ours down the moment a sibling
       // plugin's appears, and the add loop never puts a second one up beside it.
       var paths = wanted.filter(function (p) {
-        var dropped = otherPluginDeclaresPath(p.id) && foreignButtonAlreadyShows(container, buttonLabel(p, s));
-        if (dropped) gate.once('t:dedup:' + p.id, p.id + ' - hidden: another plugin is already ' +
-          'showing "' + buttonLabel(p, s) + '" in this row');
+        var shows = foreignButtonAlreadyShows(container, buttonLabel(p, s));
+        var dropped = otherPluginDeclaresPath(p.id) && (shows || siblingButtonComing(p.id, rt.id));
+        if (dropped) gate.once('t:dedup:' + p.id, p.id + ' - hidden: another plugin ' + (shows ? 'is already showing' : 'says its own is coming:') +
+          ' "' + buttonLabel(p, s) + '" in this row');
         return !dropped;
       });
       // Read once per tick and used for the caption, the tooltip and (through
@@ -7634,7 +8137,7 @@
       // of the same answer is silent and a change (or a navigation) speaks.
       var adds = _existenceCheck.adds, seen = _existenceCheck.has;
       paths.forEach(function (p) {
-        gate.once('t:out:' + p.id, TARGETS[rt.target].label + ' ' + rt.id + ' - ' + p.id + ' - ' +
+        gate.once('t:out:' + p.id, TARGETS[rt.target].label + ' [' + rt.id + ']' + ' - ' + p.id + ' - ' +
           // `has` and `adds` are both kept precisely so this can tell the two reasons
           // for hiding apart: "there is no studio here" and "the studio's tags are
           // already all on this scene" look identical from the button.
@@ -7669,9 +8172,12 @@
       paths.forEach(function (p) {
         var label = withEllipsis(buttonLabel(p, s), immediate);
         var existing = document.getElementById(manualButtonId(p));
-        if (existing && existing._ptp2reEntityId === rt.id && existing._ptp2reLabel === label) return;
-        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-        insertBeforeImportantAction(container, buildManualButton(p, label, rt.target, rt.id, immediate));
+        if (!(existing && existing._ptp2reEntityId === rt.id && existing._ptp2reLabel === label)) {
+          if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+          existing = buildManualButton(p, label, rt.target, rt.id, immediate);
+          insertBeforeImportantAction(container, existing);
+        }
+        unsavedGate(existing, immediate);
       });
     }, settingsUnread);
   }
@@ -7681,16 +8187,15 @@
   // Everything above puts a button on the *target's* page - "copy my performers'
   // tags in". This is the other direction: a button on the *source's* own page -
   // "push my tags out to every scene/group/etc. I reach" - matching MergePerformerTagsToScenes'
-  // own performer-page button rather than the selection-menu alternative discussed
-  // and deferred (see AGENTS.md). Twelve of the fourteen paths qualify: the two
+  // own performer-page button. Twelve of the fourteen paths qualify: the two
   // marker paths are deliberately absent, because a SceneMarker has no detail page of
   // its own to put a button on - it lives inside a scene's Markers tab.
   //
   // There is no staging equivalent here. Staging pushes into *one* captured form
   // control; a source button can fan out to dozens of targets at once, and there is
-  // no single form to stage into. Every source button saves immediately, regardless
+  // no single form to stage into. Every source button opens the review dialog, regardless
   // of `a2SaveImmediately` - that setting is about which of the *target* buttons'
-  // two behaviours to use, and does not apply to a button that only ever has one.
+  // two behaviors to use, and does not apply to a button that only ever has one.
 
   var SOURCE_ROUTES = {
     // A Performer is only ever a source in this plugin - never one of `TARGETS` - so it
@@ -7770,7 +8275,7 @@
   // with neither prefix nor suffix, hence the no-hyphen fallback.
   //
   // **Exact match on that segment, not a substring test on the whole key** - and this
-  // is defence rather than a fix for anything observed. A substring test cannot be told
+  // is defense rather than a fix for anything observed. A substring test cannot be told
   // apart from this one by any fixture: the case it looks like it protects against is a
   // Group page whose keys all start `group-`, and there a substring matcher matches
   // *every* tab, so one of them is always selected and it answers "shown" exactly as
@@ -7811,7 +8316,7 @@
   // **Fails open, and that direction is deliberate.** Three of the keys here have been
   // read off a live Stash and the rest have not; a page whose target tab this cannot
   // identify shows the button on every tab, which is what this did before it read the
-  // key at all. Hiding on a failed match would make an unrecognised key look identical
+  // key at all. Hiding on a failed match would make an unrecognized key look identical
   // to the bug above - the recorded preference is a button sometimes unneeded over one
   // missing when it was needed, and a naming guess is precisely where to apply it.
   // `null` means "no such tab on this page", which the caller reads as "show".
@@ -7849,16 +8354,6 @@
     });
   }
 
-  // Whether each of `paths` finds any target at all from this one source entity -
-  // the source-side equivalent of `checkButtonExistence`, but simpler: there is no
-  // walk to aggregate, only `resolveSourceTargets`' own id list, the same lookup a
-  // click performs. A performer in no scenes yields an empty list either way, so the
-  // button and the click can never disagree about what counts as "nothing here".
-  // In parallel, unlike every other reverse lookup here: this is one entity's worth of
-  // work per path with nothing to accumulate between them, and a probe is what the user
-  // is waiting on before a button appears. The sequential shape elsewhere is about not
-  // firing a query per entity across a whole library; a handful of paths on one page is
-  // not that.
   // The source's own payload, in one by-id query covering every candidate path. A page
   // can offer paths of both kinds - an Image is the source of `performers:image>gallery`
   // and `tags:image>gallery` at once - so the selection is the union of their leaves,
@@ -7938,21 +8433,21 @@
   // performer of that scene, every scene of that group. This entity is how the targets
   // were found, not the whole of what is copied.
   //
-  // For the two "common tags only" paths that is the difference between something and
-  // nothing, which is why they say it in the label as well (`SOURCE_BUTTON_LABELS`).
-  // For the other nine the extra sources only ever *add* on top of what you expected,
+  // For the paths with a "common tags only" mode that is the difference between something
+  // and nothing, which is why they say it in the label as well (`SOURCE_BUTTON_LABELS`).
+  // For the others the extra sources only ever *add* on top of what you expected,
   // so the tooltip carries it alone.
   function manualSourceButtonTitle(path, s) {
     var target = TARGETS[path.target].label.toLowerCase();
     var common = pathCommon(s, path);
-    return pathLabel(path) + ' - updates every ' + target + ' this ' +
-      SOURCES[path.sourceType].label.toLowerCase() + ' belongs to. Each ' + target +
-      ' is rebuilt from ALL of its ' + path.source.toLowerCase() + ', not only this one' +
+    return '# ' + pathLabel(path) + '\nUpdates every ' + target + ' this ' +
+      SOURCES[path.sourceType].label.toLowerCase() + ' belongs to.\n\nEach ' + target +
+      ' is rebuilt from **all** of its ' + path.source.toLowerCase() + ', not only this one' +
       (common
         ? ', and only tags that every one of them carries are copied - so this can add nothing.'
         : '.') +
-      ' Opens a dialog listing every change first; nothing is written until you press ' +
-      'Proceed. There is no staging here - the write fans out to many entities at once, ' +
+      '\n\nOpens a dialog listing every change first; nothing is written until you press ' +
+      '**Apply N Changes**.\n---\nThere is no staging here - the write fans out to many entities at once, ' +
       'and there is no single form to stage it into.';
   }
 
@@ -7969,7 +8464,7 @@
   // same trade the sibling's task makes for its own dialog.
   //
   // `TARGETS[].label` doubles as the GraphQL typename ('Scene', 'Gallery', 'Image',
-  // 'Group'), which is what Apollo keys normalised objects on.
+  // 'Group', 'Studio'), which is what Apollo keys normalized objects on.
   function evictTargets(target, ids) {
     var client = window.__APOLLO_CLIENT__;
     if (!client || !client.cache || !client.cache.evict) return;
@@ -8005,10 +8500,7 @@
   //
   // It writes nothing itself: it opens the review dialog scoped to this
   // path and this source, and the dialog resolves the targets, lists every change and
-  // waits for Proceed. This was the widest unreviewed write in the plugin - one click
-  // on a studio's page rewriting every scene it owns - and it is now the one with the
-  // most to read before it happens. The lookup, the planner and the writes are the
-  // same code as before; only what drives them moved.
+  // waits for Apply N Changes.
   function runManualSource(path, id, label) {
     return scopeLabel(path.sourceType, id).then(function (what) {
       startRun(stripEllipsis(label) + ' - from ' + what,
@@ -8052,13 +8544,13 @@
     this.taskName = SEL_ITEM_LABEL;
     var head = dialogShell(this, 'ptp2re-narrow', SEL_ITEM_LABEL);
     head.appendChild(el('div', 'ptp2re-note', 'What to copy for ' + what + '. Each opens the review; ' +
-      'nothing is written until you press Proceed there.'));
+      'nothing is written until you press Apply N Changes there.'));
     var list = el('div', 'ptp2re-choices');
     selectionChoices(type, s).forEach(function (c) {
       var b = button(c.label + '...', 'ptp2re-choice');
       b.className = b.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
-      b.title = (c.source ? 'From ' + what + ', along ' : 'Into ' + what + ', along ') + c.path.id +
-        '. Opens the review listing every change; nothing is written until you press Proceed.';
+      b.title = (c.source ? '# From ' + what + ', along ' : '# Into ' + what + ', along ') + c.path.id +
+        '\nOpens the review listing every change.\n---\nNothing is written until you press **Apply N Changes**.';
       b.addEventListener('click', function () {
         self.close();
         startRun(c.label + ' - ' + (c.source ? 'from ' : 'into ') + what, c.source
@@ -8085,7 +8577,7 @@
     show: function (type) { return selectionChoices(type, _autoSettings).length > 0; },
     tip: function (type, ids) {
       return 'Copy tags or performers to or from ' + selectionWhat(type, ids) + ', along a path ' +
-        'switched on in Path Settings. Opens a chooser, then the review; nothing is written until you press Proceed.';
+        'switched on in Path Settings. Opens a chooser, then the review; nothing is written until you press Apply N Changes.';
     },
     run: function (type, ids) {
       autoSettings().then(function (s) { new ChooserDialog(type, ids, s); }, function (e) {
@@ -8102,7 +8594,7 @@
     var btn = el('button', 'btn ' + PLUGIN_BTN_VARIANT + ' ' + MANUAL_SRC_BTN_CLASS, label);
     btn.type = 'button';
     btn.id = manualSourceButtonId(path);
-    btn._coopOwner = PLUGIN_ID; // read by `insertOrdered`'s cross-plugin priority scan
+    btn._coopOwner = PLUGIN_ID; // read by Core's `insertOrdered`, its cross-plugin priority scan
     btn._ptp2reEntityId = id;
     btn._ptp2reLabel = label;
     btn.style = 'align-self:flex-start;';
@@ -8117,13 +8609,13 @@
         btn.disabled = false;
         // Always the dialog on this side - there is no staging here - so the caption
         // goes straight back rather than flashing a count under a modal that covers it.
-        // The re-probe is `Run.close`'s now, once whatever was approved has been written.
+        // The re-probe is `Run.close`'s, once whatever was approved has been written.
         btn.textContent = orig;
       }, function (err) {
         btn.disabled = false;
         btn.textContent = orig;
         console.error('[ptp2re]', err);
-        alert('Error: ' + (err && err.message ? err.message : err));
+        C.notice(PLUGIN_SHORT_NAME, orig + ' failed: ' + (err && err.message ? err.message : err));   // not an alert box (the user, 2026-11-03)
       });
     });
     return btn;
@@ -8148,16 +8640,45 @@
   //   - `runAutoTargets`, because an auto reaction writes *after* the save that
   //     triggered it. Invalidating only at the mutation would re-probe against the
   //     library as it was a moment before our own reaction changed it.
-  //   - a manual button click, on the flash timer rather than at once, so "+3" is
-  //     not torn off the button mid-caption by the tick that removes it.
+  //   - a dialog closing (`Run.close`, Path Settings): what it wrote or saved may have
+  //     changed what a button would add.
   //
   // The library-wide task writes thousands of mutations and reaches none of this: they
-  // all run inside `guarded()`, which returns from the wrapper before any of it.
+  // are all `PTP_` writes, which the wrapper passes by before any of it.
   function invalidateButtonProbes() {
     _existenceCheck = null;
     _existenceCheckSrc = null;
     manualButtonsTick();
     manualSourceButtonsTick();
+  }
+  // Anyone's write - another plugin's, another tab's - can change what a button here would add (the UI audit's F15,
+  // 2026-11-23): the probes are asked again once the writes have gone quiet, not once per write; and a tag written makes
+  // the cached list of every tag stale (F16).
+  var _probesTold = null;
+  if (typeof C.onWritten === 'function') C.onWritten(function (w) {
+    if (w.types.indexOf('Tag') !== -1) _probeCtx = null;
+    if (!_existenceCheck && !_existenceCheckSrc) return;
+    if (_probesTold) clearTimeout(_probesTold);
+    _probesTold = setTimeout(function () { _probesTold = null; reprobeButtons(); }, 400);
+  });
+  // Asked again behind the buttons as drawn: an answer that is the same redraws nothing, one that differs is drawn.
+  function reprobeButtons() {
+    var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+    var t = _existenceCheck, src = _existenceCheckSrc;
+    if (t && t.status === 'ready' && t.paths) {
+      probeButtons(t.target, t.paths, t.id, t.s).then(function (r) {
+        if (_existenceCheck !== t || same([t.adds, t.has], [r.adds, r.has])) return;
+        t.adds = r.adds; t.has = r.has;
+        manualButtonsTick();
+      }, function () { /* the answer drawn stands */ });
+    }
+    if (src && src.status === 'ready' && src.paths) {
+      checkSourceButtonExistence(src.paths, src.id, src.s).then(function (r) {
+        if (_existenceCheckSrc !== src || same([src.has, src.reaches, src.carries], [r.has, r.reaches, r.carries])) return;
+        src.has = r.has; src.reaches = r.reaches; src.carries = r.carries;
+        manualSourceButtonsTick();
+      }, function () { /* the answer drawn stands */ });
+    }
   }
 
   function manualSourceButtonsTick() {
@@ -8172,28 +8693,26 @@
       }
       // The enabled-path filter is split off from the dedup one and runs *first*, so a
       // page with nothing to place never reports having nowhere to place it. Only the
-      // dedup half needs the container, which is why the two were one filter before -
-      // and why a Scene with its Edit tab open used to complain about a missing detail
-      // navbar whether or not any path even reads from a Scene.
+      // dedup half needs the container.
       var candidates = PATHS.filter(function (p) {
         return p.sourceType === rt.sourceType && pathOn(s, p) && hasOwn(SOURCE_BUTTON_LABELS, p.id) &&
           buttonOn(s, 'source', p);
       });
       if (!candidates.length) {
-        gate.once('s:paths', 'no source buttons on ' + SOURCES[rt.sourceType].label + ' ' + rt.id +
+        gate.once('s:paths', 'no source buttons on ' + SOURCES[rt.sourceType].label + ' [' + rt.id + ']' +
           ': no enabled path with its button on reads from a ' + SOURCES[rt.sourceType].label.toLowerCase() +
           ' (both marker paths have no detail page and never qualify)');
         clearManualSourceButtons(); return;
       }
-      gate.once('s:paths', SOURCES[rt.sourceType].label + ' ' + rt.id + ' - ' +
+      gate.once('s:paths', SOURCES[rt.sourceType].label + ' [' + rt.id + ']' + ' - ' +
         plural(candidates.length, 'candidate path') + ': ' + candidates.map(function (p) { return p.id; }).join(', '));
       var container = findSourceButtonContainer();
       if (!container) {
         gate.once('s:container', 'nowhere to put a source button on ' + SOURCES[rt.sourceType].label +
-          ' ' + rt.id + ' - no detail action row and no tab strip');
+          ' [' + rt.id + '] - no detail action row and no tab strip');
         clearManualSourceButtons(); return;
       }
-      gate.once('s:container', 'source button row on ' + SOURCES[rt.sourceType].label + ' ' + rt.id +
+      gate.once('s:container', 'source button row on ' + SOURCES[rt.sourceType].label + ' [' + rt.id + ']' +
         ': ' + (hasClass(container, SRC_ROW_CLASS) ? 'our own, under the tab strip' : "Stash's detail action row"));
       ensureRowSpacing(container);
       var paths = candidates.filter(function (p) {
@@ -8213,8 +8732,8 @@
       var wantKey = pathIdsKey(paths);
       if (!_existenceCheckSrc || _existenceCheckSrc.sourceType !== rt.sourceType ||
           _existenceCheckSrc.id !== rt.id || _existenceCheckSrc.pathsKey !== wantKey) {
-        var check = _existenceCheckSrc = { sourceType: rt.sourceType, id: rt.id, pathsKey: wantKey, status: 'pending', has: null };
-        gate.log('probing ' + SOURCES[rt.sourceType].label + ' ' + rt.id + ' for ' +
+        var check = _existenceCheckSrc = { sourceType: rt.sourceType, id: rt.id, pathsKey: wantKey, status: 'pending', has: null, paths: paths, s: s };
+        gate.log('probing ' + SOURCES[rt.sourceType].label + ' [' + rt.id + ']' + ' for ' +
           plural(paths.length, 'path') + ' - the outcomes below are this probe\'s');
         checkSourceButtonExistence(paths, rt.id, s).then(function (r) {
           if (_existenceCheckSrc !== check) return;
@@ -8232,7 +8751,7 @@
       var srcHas = _existenceCheckSrc.has;
       var srcReaches = _existenceCheckSrc.reaches || {};
       paths.forEach(function (p) {
-        gate.once('s:out:' + p.id, SOURCES[rt.sourceType].label + ' ' + rt.id + ' - ' + p.id + ' - ' +
+        gate.once('s:out:' + p.id, SOURCES[rt.sourceType].label + ' [' + rt.id + ']' + ' - ' + p.id + ' - ' +
           (!srcHas ? 'SHOWN: the probe failed, so every button is shown rather than hidden'
             : srcHas[p.id] ? 'SHOWN: reaches at least one ' + TARGETS[p.target].label.toLowerCase() +
                 ' and carries something to copy'
@@ -8259,39 +8778,20 @@
     }, settingsUnread);
   }
 
-  // A MutationObserver, unlike the settings page's decoration-only tick: a button
-  // has to land before the user can click it, and React re-renders the edit panel
-  // constantly enough (every keystroke in the form) that polling alone would leave
-  // it flickering in and out. Coalesced into one tick per burst.
-  var _entityTickScheduled = false;
-  function scheduleEntityTick() {
-    if (_entityTickScheduled) return;
-    _entityTickScheduled = true;
-    setTimeout(function () { _entityTickScheduled = false; manualButtonsTick(); manualSourceButtonsTick(); }, 100);
-  }
-
-  // The shared bus rather than an observer of our own - see `domBus`. `subscribe` is
-  // idempotent, so this is safe from both the script bottom and `load`, and where there
-  // is nothing to observe yet the interval below still drives the tick.
-  function startEntityObserver() {
-    domBus().subscribe(scheduleEntityTick);
-  }
-
+  // On the frame after Stash's page changes as well, unlike the settings page's decoration-only tick: a button has to land
+  // before the user can click it, and React re-renders the edit panel constantly enough (every keystroke in the form) that
+  // the timer alone would leave it flickering in and out.
   function bothButtonTicks() { manualButtonsTick(); manualSourceButtonsTick(); }
 
   if (!installSelectPatches()) {
     window.addEventListener('load', function () { installSelectPatches(); });
   }
   if (window.addEventListener) {
-    window.addEventListener('load', function () { bothButtonTicks(); startEntityObserver(); });
+    window.addEventListener('load', function () { bothButtonTicks(); });
     window.addEventListener('popstate', function () { setTimeout(bothButtonTicks, 300); });
   }
   document.addEventListener('click', function () { setTimeout(bothButtonTicks, 300); }, true);
-  setInterval(bothButtonTicks, 1000);
-  // At script bottom as well as on `load`, guarded so the two cannot register twice:
-  // a script evaluated after `load` has already fired would otherwise be left with the
-  // one-second poll alone, which its own comment says is not enough.
-  startEntityObserver();
+  C.pageTick(bothButtonTicks, { mutations: true });
   bothButtonTicks();
 
   // Warm the probe's tag context now rather than making the first button wait for it.
@@ -8328,13 +8828,13 @@
     startRun(taskName);
   }, true);
 
-  // Layer 2: backstop for a click layer 1 did not recognise. The mutation is
+  // Layer 2: backstop for a click layer 1 did not recognize. The mutation is
   // answered from here with a synthesized success rather than being forwarded, so
   // the server never tries to exec a plugin that has nothing to exec (Core's `fakeOk`).
 
   var _fetch = window.fetch;
   window.fetch = function (url, opts) {
-    // The task backstop stays first and ahead of the _writeDepth check below: the
+    // The task backstop stays first and ahead of the own-write check below: the
     // mutation has to be *answered* rather than forwarded, and a task click is a
     // user action whether or not a write happens to be in flight.
     if (typeof url === 'string' && url.indexOf('/graphql') !== -1 && opts && opts.body) {
@@ -8353,13 +8853,18 @@
     var self = this, args = arguments;
     function forward() { return _fetch.apply(self, args); }
     var req = null;
-    if (_writeDepth === 0 && typeof url === 'string' && url.indexOf('/graphql') !== -1 &&
+    if (typeof url === 'string' && url.indexOf('/graphql') !== -1 &&
         opts && opts.body) {
       try { req = JSON.parse(opts.body); } catch (e) { req = null; }
     }
     if (!req) return forward();
 
     var q = req.query || '';
+    // Our own writes, by name, go straight through: a reaction does not react to itself.
+    if (/^\s*mutation PTP_/.test(q)) return forward();
+    // A tag made in this tab is one the buttons' cached tag list lacks - and a tag the list lacks is refused (S6) - so the
+    // cache goes once it lands (review 2026-11-03).
+    if (/\btagCreate\b/.test(q)) { var made = forward(); made.then(function () { _probeCtx = null; }, function () {}); return made; }
     var v = req.variables || {};
     // What the save puts: `$input`, or - where Stash's page spells it out of separate
     // variables named like its fields, as `SceneMarkerCreate` and `SceneMarkerUpdate` do -
@@ -8393,15 +8898,21 @@
       // would be governed by the old settings for up to ten seconds. Two details:
       // re-read only once the mutation has landed, or the old values come straight
       // back and are cached for another ten seconds - and `pathFieldTick` would then
-      // canonicalise the stale `b1Paths` back over the save; and scope it to our own
+      // canonicalize the stale `b1Paths` back over the save; and scope it to our own
       // plugin_id, since the settings page saves each plugin in its own mutation.
       if (/\bconfigurePlugin\b/.test(q) && v.plugin_id === PLUGIN_ID &&
           !/PTPSeedSettings/.test(q)) {
         mutationSucceeded(p).then(function (ok) {
           if (!ok) return;
           invalidateAutoSettings();
+          _loopState = null;
           settingsTick();
         });
+      }
+      // The sibling's settings saved: what it prunes may have moved, and with it whether these settings loop. A turn later,
+      // once its own caches have let go of what they held.
+      if (/\bconfigurePlugin\b/.test(q) && v.plugin_id === NPT_ID) {
+        mutationSucceeded(p).then(function (ok) { if (ok) setTimeout(loopChanged, 0); });
       }
 
       // A save of whatever is on screen re-arms the button probes, whichever entity
@@ -8423,7 +8934,7 @@
         });
       }
 
-      // A save of one of our four target types. The suppression check sits after the
+      // A save of one of our five target types. The suppression check sits after the
       // match rather than before it, so the one-time "standing down" line is only
       // emitted for a mutation that would actually have been reacted to.
       if (hit && !autoSuppressed()) {
@@ -8541,5 +9052,6 @@
     currentSourceRouteTarget: currentSourceRouteTarget,
     manualButtonId: manualButtonId,
     MANUAL_BTN_CLASS: MANUAL_BTN_CLASS,
+    notesForUndo: notesForUndo,
   };
 }());

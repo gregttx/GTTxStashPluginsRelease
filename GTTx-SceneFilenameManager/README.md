@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 A file's name is metadata nothing else in Stash remembers. Rename a file — by hand, with a renamer,
@@ -96,8 +96,8 @@ has an index.
 | Token | Value |
 |---|---|
 | `title` | the scene's title |
-| `basetitle` | the [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variant</abbr>](../GLOSSARY.md#variant) set's [<abbr title="The title a variant set's partials are named after.">base-title</abbr>](../GLOSSARY.md#base-title), from [ᝯㄝₓ Scene Variants](../GTTx-SceneVariants/README.md); else the title |
-| `variantpostfix` | a [<abbr title="Scene Variants: a variant that is a cut out of the whole work - a trailer, a promo, a clip - told by the Partial-duration tag.">partial-duration</abbr>](../GLOSSARY.md#partial-duration) scene's postfix and index (` - Promo 2`), from Scene Variants; else nothing |
+| `basetitle` | the [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variant</abbr>](../GLOSSARY.md#variant) set's [<abbr title="The title a variant set's partials are named after.">base-title</abbr>](../GLOSSARY.md#base-title), from [ᝯㄝₓ Scene Variants](../GTTx-SceneVariants/README.md); otherwise the title |
+| `variantpostfix` | a [<abbr title="Scene Variants: a variant that is a cut out of the whole work - a trailer, a promo, a clip - told by the Partial-duration tag.">partial-duration</abbr>](../GLOSSARY.md#partial-duration) scene's postfix and index (` - Promo 2`), from Scene Variants; otherwise nothing |
 | `year`, `date` | from the scene's date |
 | `studio`, `code`, `director` | as on the scene |
 | `performers` | the **Max Performers In Filename** with the most scenes, then `+N` for the rest; nothing at all when that setting is 0 |
@@ -106,9 +106,9 @@ has an index.
 | `ocount` | the O-count, when it is not 0 |
 | `organized` | present when the scene is organized |
 | `tag=<name>` | present when the scene has the tag named by its name or an alias, or any tag under it: `{ [LowQuality]\|tag=LowQ\|}` |
-| `stashid` | the scene's [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) as `stashdb.org:<id>`, else its Variant Stash-ID, from Scene Variants |
+| `stashid` | the scene's [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) as `stashdb.org:<id>`, otherwise its Variant Stash-ID, from Scene Variants |
 | `filename` | the file's name now, without its extension |
-| `origfilename` | the file's archived name, else its name now |
+| `origfilename` | the file's archived name, otherwise its name now |
 | `fileresolution` | `1920x1080` |
 | `filereslabel` | the resolution as Stash shows it: `144p-` (below 144p), `144p` … `8K`, `Huge`, `Huge+` (10000 and over) |
 | `fileduration` | `01h02m03s` |
@@ -141,7 +141,7 @@ name cut to fit either limit is cut before the index, never through it, and ends
 follows the index is kept as it is, bar the trailing dots and spaces every name loses - unless it
 alone is too long: then it is cut from its end and ends in `…` too.
 
-A file whose name is not archived yet has it **archived first**, in the same Proceed, so Restore
+A file whose name is not archived yet has it **archived first**, in the same Apply N Changes, so Restore
 Original Filenames can always put it back; a file whose archive fails, or gets no answer back, is not renamed. Undo renames
 the files back and leaves the archived names, which are still true. Where a batch of writes gets no
 answer back — a dropped connection, a proxy's error page — the log says its outcome is unknown and
@@ -165,14 +165,17 @@ The editor holds:
 - a **test value** for each token the template names, each with a **Missing** box. The token's
   name is green where it has a value in the test and red where it has none. The values you type
   are kept per token in this browser and offered again, as many as **Recent values kept** says
-  (8 at first; 0 keeps none and throws away the ones kept);
-- the **test output**, with a warning for each character dropped or turned into a look-alike, for a
+  (8 at first; 0 keeps none and throws away the ones kept). **Cancel** discards the values typed and that number
+  with the rest, after asking; **Save** keeps them;
+- the **test output**, which always ends in `.mp4`. A rename keeps each file's own extension. The test output comes
+  with a warning for each character dropped or turned into a look-alike, for a
   name cut to the Maximum Filename Length in the box above - which says what it would have been - and for an empty one. The editor does not know a
   file's folder, so the path limit is not in its test output.
 
 **Save** writes the template and the four limits, and is off while the template has an error. **Default Template**
 puts the default template in the box, and **Default Test Values** puts the sample value back in
-every test box, leaving the template alone.
+every test box, leaving the template alone. The last button reads **Close** until the template or a limit
+differs from what the editor opened with, then **Cancel**: either closes without saving.
 
 ### When a file moves to another scene
 
@@ -186,45 +189,50 @@ opens a dialog offering to add it to the field of the scene it went to:
 [PLAN] Dest [50]: "a51" [51], "b52" [52], "c53" [53] added to "ᱜ╦╦🞮_Original_Filename", which then holds "d50" [50], "a51" [51], "b52" [52], "c53" [53]
 ```
 
-A line adding to a value already there ends on what the field holds once Proceed has written it.
+A line adding to a value already there ends on what the field holds once Apply N Changes has written it.
 
 A reassign also takes the name off the scene the file left, which no longer has that file - the
-field goes where nothing is left - unless that field is locked; the dialog opens for that alone
+field goes where nothing is left; the dialog opens for that alone
 where the scene the file went to holds its name already. A file with no archived name moves
 without a dialog. If Merge copied a source's value into a
 scene that had none, the value is rebuilt by file id rather than kept as it came. Undo puts the
-field back as the move left it. A [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">locked</abbr>](../GLOSSARY.md#lock) field is still added to, the names already in it kept.
+field back as the move left it.
 
-### Proceed, Stop, Undo
+### Apply N Changes, Stop, Undo
 
-Nothing is written until you press **Proceed**. **Stop** ends a write after the request in flight, which carries up to 100 scenes; Proceed
-again writes what it left, archives first.
+Nothing is written until you press **Apply N Changes²**, and then **Press again to apply**: it renames files on the disk, so it
+always asks, whatever ᝯㄝₓ Core's [Ask Twice](../GTTx-Core/README.md#asking-twice) switches say. Each PLAN line has a box, ticked: Apply N Changes writes the ticked ones, and leaves a
+scene unticked as it is. A click on a line's words ticks or unticks it too, and a Shift-click, on a box or on the words, every line between it and the last one clicked ([Ticking a range](../GTTx-Core/README.md#ticking-a-range)). **Unselect All** and **Select All**, at the right end of the footer, set the box
+of every scene not written yet, its line shown or not; a line the filter below hides keeps its tick. A file whose move waits
+on a scene left unticked is left as it is, and said. **Stop** ends a write after the request in flight, which carries up to
+100 scenes; Apply N Changes again writes what it left, archives first.
 **Undo** reverses what this dialog wrote — the fields put back as they were, the files renamed back —
 for as long as the dialog stays open. Every pass is also kept in ᝯㄝₓ Core's
 [Undo History](../GTTx-Core/README.md#undo-history), where it can be undone later — a file renamed back in its folder — and what the dialog's Undo puts
-back is marked undone there. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo). **Copy log** puts the counters and every line on the clipboard.
+back is marked undone there. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo). **Copy Log** puts the counters and every line on the clipboard.
 
 A run over a whole library writes far more lines than the dialog shows, so a bar over the log
 filters what is drawn: a box per kind of line — PLAN, SAME, EDIT (RENAME in Rename Files From Metadata), UNDO (what Undo took back, without the merged value the PLAN line ends on), INFO,
 WARN, ERROR — to hide it,
 **Only cut names** in Rename Files From Metadata for the names cut to fit the length limits, and a
 **Find** box for any text in the line, in any case. The counters say how many lines match. It
-works while a run is going and searches every line kept, not only the ones on screen; Copy log
+works while a run is going and searches every line kept, not only the ones on screen; Copy Log
 still copies them all.
 In Rename Files From Metadata a file that already has the name the template gives is left alone
-and listed as **SAME**, and the counters say how many; untick SAME to hide them.
+and listed as **SAME**, and the counters say how many; turn SAME off to hide them.
 **Rescan**, in Rename Files From Metadata, reads your settings and the library again and plans
 afresh on a cleared log — after editing the template, or after an Undo — keeping the Undo of what
 the dialog already wrote.
-**Close** turns green once there is nothing left to write.
+The way out reads **Cancel** while a ticked line waits to be written and **Close** once none does; **Close** turns green
+once there is nothing left to write.
 
 Backing up your database before proceeding is strongly recommended.
 
-**Locked field.** If the field is listed in ᝯㄝₓ Custom Fields Bulk Editor's **Locked Custom Fields**
-— which is a good way to protect the archive — Archive, Rename and a moved file's carried name
-still add to it: a name is only ever added, and every name already there is kept, so nothing the
-lock protects is lost. What would change or drop a name already there is refused, and so is
-**Undo** of an Archive or a carry, since it would take out what it added.
+**[<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locked</abbr>](../GLOSSARY.md#lock) field.** If the field is listed in ᝯㄝₓ Custom Fields Bulk Editor's **Locked Custom Fields**
+— which keeps an edit by hand from changing the archive — this plugin writes it as it writes an unlocked one:
+Archive, Rename and a moved file's carried name add to it, and a reassigned file's name comes off the scene it left.
+A lock stops edits by hand, never the plugin that keeps the field. **Undo** of an
+Archive or a carry takes out what it added, saying the field is locked.
 
 ## Settings
 
@@ -233,11 +241,11 @@ field or renaming by the default template.
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Original Filename Custom Field** | `ᱜ╦╦🞮_Original_Filename` | The custom field the tasks archive into and restore from: every file's name, by file id. Written into the box the first time the plugin loads; clearing the box goes back to the default. Renaming it does not move what is already written. |
+| **Original Filename Custom Field** | `ᱜ╦╦🞮_Original_Filename` | The custom field the tasks archive into and restore from: every file's name, by file id. The row says the name in force, and **Original Filename Custom Field...** opens its box. Written into the box the first time the plugin loads; clearing the box goes back to the default. Saving another name does not move what is already written: where [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entities</abbr>](../GLOSSARY.md#entity) still carry the old one, **Rename N from "old"...** beside the box opens [Custom Fields Bulk Editor](../GTTx-CustomFieldsBulkEditor/README.md) on that rename ([Core](../GTTx-Core/README.md#the-names-of-the-custom-fields-the-plugins-share)). |
 | **Rename Template** | `{[\|studio\|] }{\|basetitle\|}{\|!basetitle\|{\|origfilename\|}}{ (\|year\|)}{ \|variantpostfix\|}{ [\|performers\|]}{ by \|director\|}{ \|autoindex2\|}` | The name Rename Files From Metadata builds, before the extension. Seeded like the field; clearing it goes back to the default. **Rename Template...** opens the template editor, which also holds the four limits below; the row says under the template what they are set to. |
 
-Editing the **Original Filename Custom Field** in Stash's own dialog, a list under the box offers the
-custom field names your library's [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entities</abbr>](../GLOSSARY.md#entity) hold ([ᝯㄝₓ Core](../GTTx-Core/README.md#links-cards-and-tooltips)).
+Typing in the **Original Filename Custom Field** box, a list under it offers the
+custom field names your library's entities hold ([ᝯㄝₓ Core](../GTTx-Core/README.md#links-cards-and-tooltips)).
 
 The four limits are in the template editor, beside the template whose output they hold, each with
 its whole description on hover. Each is stored under its own key as a row of its own would be, so
@@ -248,7 +256,7 @@ its whole description on hover. Each is stored under its own key as a row of its
 | **Max Performers In Filename** | 3 | How many performers the `performers` token names — the ones with the most scenes, ties by name. The rest are counted as `+N`. **0 names none**, so the token writes nothing; `performercount` gives the number on its own. |
 | **List Performers Alphabetically** | off | Off: the kept performers by scene count, most first. On: the same performers alphabetically. |
 | **Maximum Filename Length** | 200 | The longest name Rename gives, extension included, in UTF-8 bytes (an accented letter is 2, an emoji 4), from 60 to 255. Most filesystems allow 255; an encrypted Synology shared folder or any eCryptfs folder about 143, so use 140 there. |
-| **Maximum Full Path Length** | Auto | The longest full path - folder, separator and name - in characters as Windows counts them: Auto, a number from 100, or 0 for none. A name that would pass it is cut further, with a warning; a folder whose own path leaves no room is skipped with a warning. Auto is 259 when Stash or your browser runs on Windows (Explorer and many Windows programs cannot open a longer path), else 1023 on macOS and 4095 on Linux; the dialog says which and why. **Set to Auto** beside its box puts Auto back in it; Save stores it with the template. **Auto cannot see** a Linux or Docker Stash whose files you open from Windows through a share while you browse from another system — type 259 there — nor how long the share's own path is on the Windows side. |
+| **Maximum Full Path Length** | Auto | The longest full path - folder, separator and name - in characters as Windows counts them: Auto, a number from 100, or 0 for none. A name that would pass it is cut further, with a warning; a folder whose own path leaves no room is skipped with a warning. Auto is 259 when Stash or your browser runs on Windows (Explorer and many Windows programs cannot open a longer path), otherwise 1023 on macOS and 4095 on Linux; the dialog says which and why. **Set to Auto** beside its box puts Auto back in it; Save stores it with the template. **Auto cannot see** a Linux or Docker Stash whose files you open from Windows through a share while you browse from another system — type 259 there — nor how long the share's own path is on the Windows side. |
 
 ## Relationship to the other plugins in this repo
 
@@ -273,8 +281,16 @@ stands down for them; a reassign or merge made during another plugin's bulk edit
 - **Rename renames only the primary file** (a scene's first) unless the template has an index.
 - A name another file has now counts as taken even when that file is being renamed away in the same
   run, so a reshuffle takes an index and settles on the next run.
+- **A new name that changes only letter case** (`beach day.mp4` to `Beach Day.mp4`) goes in two steps, through a
+  name of its own (`Beach Day.gttx-case-….mp4`): Stash refuses it in one on a disk that ignores case, as Windows'
+  and macOS' do. If the second step is refused, the first is undone and the scene's line says why. Undo puts the
+  name back the same way, here and in Undo History.
 - The field holds the name as it was when it was archived; the extension is not kept, because a
   transcode or remux changes it and Restore should not undo that.
+- A file's **extension** is what follows its last dot when Stash scans by it: when it is in Stash's
+  **Video extensions** (Settings → Library → Media Content Extensions), whatever its characters, `.264`
+  too. Any other ending counts only when it is one to five letters and digits with a letter among them,
+  so "Scene v1.5" has none. Each run reads the list as it starts, and stops if Stash cannot give it.
 
 ## What a run costs in memory
 
@@ -282,13 +298,13 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Archive Original Filenames | 116 MB | 154 MB | 152 MB |
-| Restore Original Filenames | 56 MB | 77 MB | 77 MB |
-| Rename Files From Metadata | 199 MB | 252 MB | 248 MB |
+| Archive Original Filenames | 121 MB | 160 MB | 156 MB |
+| Restore Original Filenames | 57 MB | 80 MB | 78 MB |
+| Rename Files From Metadata | 200 MB | 251 MB | 249 MB |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole.

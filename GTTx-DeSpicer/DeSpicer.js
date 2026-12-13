@@ -5,7 +5,7 @@
 //
 // Vanillify and anonymize a library. One task scans every entity-type and lists what the
 // goals - Anonymize, Vanillify or both - and the rule for each kind of data would change,
-// entity by entity, before and after. **Nothing is written until Proceed**, and Undo puts
+// entity by entity, before and after. **Nothing is written until Apply N Changes**, and Undo puts
 // back exactly what the dialog wrote while it stays open.
 //
 // **A pseudonym is consistent.** The same original gives the same made-up value wherever it
@@ -16,7 +16,7 @@
 //
 // The design, and the reasoning behind the parts that look arbitrary, are in AGENTS.md
 // and NOTES.md next to this file.
-(function () {
+(function gttxStart(gttxNamed) {
   'use strict';
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
@@ -24,10 +24,10 @@
   // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.26.0 or newer, told by the newest export it binds (`styleOnce`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.styleOnce !== 'function') {
-    var NAME = 'ᝯㄝₓ De-Spicer', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.26.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ De-Spicer', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[dsp] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -52,7 +52,14 @@
     mark();
     return;
   }
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idTag = C.idTag || function (id) { return ' [' + id + ']'; }, idMarks = C.idMarks || function (n) { return n; };
+  // The custom fields' names are settings (ᝯㄝₓ Core's Custom Field Names): this plugin starts once Core has read them and
+  // keeps them for the page - Core says so across the page where one changes, until it is reloaded.
+  var NAMES = C.fieldNamesNow();
+  if (!NAMES) { if (!gttxNamed) C.whenFieldNames(function () { gttxStart(true); }); return; }
   // Shared with every ᝯㄝₓ plugin, from Core.
+  var tagQuoted = C.tagQuoted;
   var trim = C.trim, truthy = C.truthy, escapeRe = C.escapeRe, button = C.button, sendJob = C.jobWrite;
   var pluginConfig = C.pluginConfig, logsToConsole = C.logsToConsole, showDefaults = C.showDefaults,
     coop = C.coop, plural = C.plural, copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, keepLog = C.keepLog,
@@ -64,13 +71,16 @@
     matchContext = C.matchContext, download = C.download;
 
   var PLUGIN_ID   = 'DeSpicer';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return ['e1RemoveTag', 'h1ExcludeEntityWithTagName', 'h3ExcludeImageWithTagName'].indexOf(key) !== -1; } });
   var PLUGIN_NAME = 'ᝯㄝₓ De-Spicer';
   // The name the dialog head wears: the manifest's, which is already short.
   var PLUGIN_SHORT_NAME = PLUGIN_NAME;
 
   // The one version that proves which script is running: the settings page reads the
   // manifest, which goes current the moment plugins are reloaded, cached script or not.
-  var PLUGIN_VERSION = '2.0.0';
+  var PLUGIN_VERSION = '3.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is told
   // apart from one that never loaded at all.
@@ -87,12 +97,11 @@
   var README_URL = 'https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-DeSpicer/README.md';
   var STYLE_ID = 'dsp-style';
 
-  // Orange for every button of ours: the task button, Proceed, the filter toggles while on.
+  // Orange for every button of ours: the task button, Apply N Changes, the filter toggles while on.
   var PLUGIN_BTN_VARIANT = 'btn-warning';
-  var TICK_MS = 1000;
   var READ_PAGE = 500;      // entities per page of the scan
   var WRITE_CHUNK = 25;     // entities written per batch, so Undo and the log stay live
-  var SHOWN_CHARS = 140;    // of a value on a change line; Copy log keeps it whole
+  var SHOWN_CHARS = 140;    // of a value on a change line; Copy Log keeps it whole
   // What a plan may hold. Up to LEAN_ABOVE changes it keeps each value and what it becomes; past
   // it, a hash of the value alone - the write reads the field again, checks it against the hash and
   // works the new value out afresh, and the listing reads the page it shows. Past UNDO_KEEP
@@ -112,7 +121,7 @@
   // `z2Written` is no setting either: the record of the name pseudonyms runs wrote (`writtenKey`).
   // Nor `z3NameAnswers`: how each single-word name the listing asked about is replaced in free text.
   // `z1Salt` is no setting a user edits: the secret every pseudonym is derived with, made
-  // once per library and stored by the first Proceed, so a run tomorrow gives the same fakes.
+  // once per library and stored by the first Apply N Changes, so a run tomorrow gives the same fakes.
   var TYPE_KEYS = [['t1Scenes', 'scenes'], ['t2Images', 'images'], ['t3Galleries', 'galleries'],
     ['t4Performers', 'performers'], ['t5Studios', 'studios'], ['t6Groups', 'groups'], ['t7Tags', 'tags'],
     ['t8Markers', 'markers'], ['t9Filters', 'filters']];
@@ -154,21 +163,30 @@
     g3KeepArchive: true,
     // The exclusions: a tag carried, or a custom field held whatever its value, leaving the whole
     // entity alone - its name too, wherever it is mentioned - or only its image.
-    h1ExcludeEntityWithTagName: 'ᱜ╦╦🞮✅DoNotDeSpice⚠∙',
+    h1ExcludeEntityWithTagName: '✅DoNotDeSpice⚠',
     h2ExcludeEntityWithCustomFieldName: 'ᱜ╦╦🞮_Do_Not_De-Spice',
-    h3ExcludeImageWithTagName: 'ᱜ╦╦🞮✅DoNotDeSpiceImage⚠∙',
+    h3ExcludeImageWithTagName: '✅DoNotDeSpiceImage⚠',
     h4ExcludeImageWithCustomFieldName: 'ᱜ╦╦🞮_Do_Not_De-Spice_Image',
     z1Salt: '',
     z2Written: '',
     z3NameAnswers: '',
   };
+  // Every setting's default, for Core's Reset to Default Settings.
+  C.settingDefaults(PLUGIN_ID, function () { return DEFAULTS; });
 
   // Its own settings come from a slot of Core's read apart from the shared one (`pluginConfig`'s
   // `also`), so its record of pseudonyms is never read by a page drawing nothing of De-Spicer's.
+  // COMPAT: the exclusion tags' old defaults, with the plugins' mark and the synthetic ∙ (since De-Spicer 0.12.1);
+  // remove when no library saved before De-Spicer 2.3.0 is left. Core's `movedDefaults` reads them as the new ones, writes them once.
+  var OLD_DEFAULTS = {
+    h1ExcludeEntityWithTagName: { from: ['ᱜ╦╦🞮✅DoNotDeSpice⚠∙'], to: DEFAULTS.h1ExcludeEntityWithTagName },
+    h3ExcludeImageWithTagName: { from: ['ᱜ╦╦🞮✅DoNotDeSpiceImage⚠∙'], to: DEFAULTS.h3ExcludeImageWithTagName },
+  };
   function loadSettings(fresh) {
     return pluginConfig(fresh, [PLUGIN_ID]).then(function (data) {
       var all = (data.configuration || {}).plugins || {};
       var raw = all[PLUGIN_ID] || {};
+      raw = C.movedDefaults(PLUGIN_ID, PLUGIN_SHORT_NAME, raw, OLD_DEFAULTS);
       var s = {};
       for (var k in DEFAULTS) {
         if (!hasOwn(DEFAULTS, k)) continue;
@@ -201,44 +219,61 @@
   // can be read and typed in, and only what differs from the goals is written down.
   var CATEGORIES = [
     { key: 'names', label: 'Names', ways: ['keep', 'blank', 'placeholder', 'pseudonym', 'random'],
-      tip: 'Titles, names, sort names, aliases, disambiguations and marker titles. Random words here are random letters ' +
-        'of the name\'s shape, each name its own, the same wherever it is mentioned; a title is marked like random text.' },
+      tip: '# Names\n' +
+        'Titles, names, sort names, aliases, disambiguations and marker titles.\n' +
+        'Random words :: random letters of the name\'s shape, each name its own, the same wherever it is mentioned; a title is ' +
+        'marked like random text.' },
     { key: 'text', label: 'Free text', ways: ['keep', 'blank', 'pseudonym', 'random'],
-      tip: 'Details, descriptions, synopses, directors, photographers, codes, tattoos, piercings and ' +
-        'custom field descriptions. A pseudonym here replaces every name in the library by its pseudonym, even names Names keeps, and keeps every other ' +
-        'word - readable, but a synopsis can still be searched online; blank is the anonymous choice, and random ' +
-        'words are as anonymous at about the original\'s size.' },
+      tip: '# Free text\n' +
+        'Details, descriptions, synopses, directors, photographers, codes, tattoos, piercings and custom field descriptions.\n' +
+        'Pseudonym :: replaces every name in the library by its pseudonym, even names **Names** keeps, and keeps every other ' +
+        'word - readable, but a synopsis can still be searched online\n' +
+        'Blank :: the anonymous choice\n' +
+        'Random words :: as anonymous at about the original\'s size' },
     { key: 'links', label: 'Links & ids', ways: ['keep', 'blank', 'pseudonym'], labels: { pseudonym: 'Pseudo-link' },
-      tip: 'URLs, and the stash-ids linking an entity to a stash-box. A stash-id has no pseudonym: ' +
-        'anything but keep removes it.' },
+      tip: '# Links & ids\n' +
+        'URLs, and the stash-ids linking an entity to a stash-box. A stash-id has no pseudonym: anything but keep removes it.' },
     { key: 'fields', label: 'Custom field values', ways: ['keep', 'blank', 'placeholder', 'pseudonym', 'random'],
       labels: { random: 'Random values' },
-      tip: 'The field names stay. Fields other ᝯㄝₓ plugins keep are left alone. Random values are random words for ' +
-        'text and a random number of the same shape for a number; a true/false is kept, and blank removes a number ' +
-        'or a true/false.' },
+      tip: '# Custom field values\n' +
+        'The field names stay. Fields other ᝯㄝₓ plugins keep are left alone.\n' +
+        'Random values :: random words for text and a random number of the same shape for a number; a true/false is kept\n' +
+        'Blank :: removes a number or a true/false' },
     { key: 'fieldnames', label: 'Custom field names', ways: ['keep', 'never'], labels: { never: 'Never rename' },
-      tip: 'The names of custom fields. Kept, as kept text is everywhere, they have their explicit terms rewritten ' +
-        'while Vanillify is on: on every entity holding the field and in saved filters naming it, a name already in ' +
-        'the library numbered ("Warm rating 2"). Never rename leaves every name as it is. Fields other ᝯㄝₓ plugins ' +
-        'keep are never renamed, and a script outside Stash naming a renamed field will not find it.' },
+      tip: '# Custom field names\n' +
+        'The names of custom fields.\n' +
+        'Keep :: as kept text is everywhere, they have their explicit terms rewritten while **Vanillify** is on: on every ' +
+        'entity holding the field and in saved filters naming it, a name already in the library numbered (`Warm rating 2`)\n' +
+        'Never rename :: leaves every name as it is\n' +
+        'Fields other ᝯㄝₓ plugins keep are never renamed.\n' +
+        '!! Outside Stash: a script naming a renamed field will not find it.' },
     { key: 'facts', label: 'Performer\'s facts', ways: ['keep', 'blank', 'random'], labels: { random: 'Random values' },
-      tip: 'A performer\'s gender, birth and death dates, country, ethnicity, eye and hair color, ' +
-        'height, weight, measurements, career dates and the body fields. Random values are each a value of its own ' +
-        'kind - a gender, a country, an eye color, a height - and a date within the ten-year span of the original ' +
-        '(1985 to 1994, 1995 to 2004…), a career\'s start in its first half and its end in its second, never in ' +
-        'the future; a fact left empty stays empty.' },
+      tip: '# Performer\'s facts\n' +
+        'A performer\'s gender, birth and death dates, country, ethnicity, eye and hair color, height, weight, measurements, ' +
+        'career dates and the body fields.\n' +
+        'Random values :: each a value of its own kind - a gender, a country, an eye color, a height - and a date within the ' +
+        'ten-year span of the original (`1985` to `1994`, `1995` to `2004`…), a career\'s start in its first half and its end ' +
+        'in its second, never in the future; a fact left empty stays empty.' },
     { key: 'dates', label: 'Dates', ways: ['keep', 'blank'],
-      tip: 'The dates of scenes, images, galleries and groups.' },
+      tip: '# Dates\n' +
+        'The dates of scenes, images, galleries and groups.' },
     { key: 'ratings', label: 'Ratings & counters', ways: ['keep', 'blank'],
-      tip: 'Ratings, O-counters, play counts and resume times. Blank resets them; a counter\u2019s history goes with it, and only the dialog\u2019s Undo puts it back.' },
+      tip: '# Ratings & counters\n' +
+        'Ratings, O-counters, play counts and resume times.\n' +
+        'Blank :: resets them; a counter\'s history goes with it, and only the dialog\'s **Undo** puts it back' },
     { key: 'filters', label: 'Saved filters', ways: ['keep', 'placeholder', 'pseudonym', 'random'],
-      tip: 'A saved filter\'s name, and the names inside its criteria, each as Names treats that name.' },
+      tip: '# Saved filters\n' +
+        'A saved filter\'s name, and the names inside its criteria, each as **Names** treats that name.' },
     { key: 'files', label: 'Scene files', ways: ['keep', 'pseudonym'], labels: { never: 'Never rename' },
-      tip: 'The names of scenes\' files on disk, renamed only where ᝯㄝₓ Scene Filename Manager has archived the ' +
-        'original, so its Restore Original Filenames can take them back. Vanillify\'s words are rewritten in them too.' },
+      tip: '# Scene files\n' +
+        'The names of scenes\' files on disk, renamed only where ᝯㄝₓ Scene Filename Manager has archived the original, so its ' +
+        '**Restore Original Filenames** can take them back. Vanillify\'s words are rewritten in them too.' },
     { key: 'images', label: 'Entity images', ways: ['keep', 'blur', 'placeholder'],
-      tip: 'Scene covers, and performer, studio, tag and group images: blurred as Blur Strength says, or ' +
-        'replaced by a plain card naming the entity. Neither is recorded in Undo History or undone here.' },
+      tip: '# Entity images\n' +
+        'Scene covers, and performer, studio, tag and group images.\n' +
+        'Blur :: blurred as **Blur Strength** says\n' +
+        'Placeholder :: or replaced by a plain card naming the entity\n' +
+        '!! Neither is recorded in Undo History or undone here.' },
   ];
   // **Never change**, where Keep is not the same thing: under Vanillify a kept value still has its Explicit Terms
   // rewritten, and these are the kinds holding words. Custom field names had it first, as Never rename.
@@ -246,7 +281,9 @@
   CATEGORIES.forEach(function (c) {
     if (NEVER.indexOf(c.key) === -1) return;
     c.ways = c.ways.concat('never');
-    c.tip += ' ' + ((c.labels || {}).never || 'Never change') + ' leaves them as they are whatever the goals say - Vanillify\'s explicit terms included.';
+    // The last row of its tip's table of ways.
+    var never = (c.labels || {}).never || 'Never change';
+    c.tip += '\n' + never + ' :: leaves them as they are whatever the goals say - Vanillify\'s explicit terms included.';
   });
   var CAT = {};
   CATEGORIES.forEach(function (c) { CAT[c.key] = c; });
@@ -316,6 +353,8 @@
   // Under Anonymize, the kinds whose rule still leads back to the originals, each with why. Kept
   // text is the one a reader can search for: a synopsis or a title is published text, and
   // Vanillify's rewording is reversible on purpose - each term has a replacement of its own.
+  // ᝯㄝₓ Annotator's notes field, left alone as every sibling's is: named apart under Anonymize, as words of your own.
+  var NOTES_FIELD = NAMES.notes;
   var LEAKS = {
     names: { keep: 'kept as they are', never: 'never changed' },
     text: { keep: 'kept as it is', never: 'never changed', pseudonym: 'its words are kept, so a synopsis can be searched online - ' +
@@ -501,11 +540,20 @@
       ')(?=$|[^' + WORD_CHARS + '])', 'gi');
     return function (text) {
       if (typeof text !== 'string' || !text) return text;
+      // A term removed takes one space beside it with it, and nothing else in the text moves: its indentation and
+      // double spaces are the text's own (review 2026-11-02: every double space in the field was collapsed).
       var out = text.replace(re, function (all, pre, found) {
         var to = lookup(found);
-        return to == null ? all : pre + caseLike(found, to);
+        return to == null ? all : pre + (to === '' ? '\u0000' : caseLike(found, to));
       });
-      return out === text ? text : out.replace(/ {2,}/g, ' ').replace(/^ +| +$/g, '');
+      if (out === text) return text;
+      // One that was an item of a list takes its comma or semicolon with it, line by line: the one after it at the start
+      // of a list or between items, the one before it at the end (review 2026-11-02: ", sexy, fun").
+      var was;
+      // `^[ \t]*`: an indented list line keeps its indentation (review 2026-11-03).
+      do { was = out; out = out.replace(/(^[ \t]*|[,;][ \t]*)\u0000[ \t]*[,;][ \t]*/gm, '$1'); } while (out !== was);
+      out = out.replace(/[ \t]*[,;][ \t]*\u0000[ \t]*$/gm, '');
+      return out.replace(/ \u0000 /g, ' ').replace(/^\u0000 | \u0000$/gm, '').replace(/ \u0000(?=[,;.!?:])/g, '').replace(/\u0000/g, '');
     };
   }
 
@@ -534,15 +582,17 @@
   var WORD_RE = new RegExp('[' + WORD_CHARS + ']+', 'g');
   var GAP_RE = /^(?:[\s\-_]+|\.)$/;
   function gapOf(g) { return GAP_RE.test(g) ? ' ' : g; }
+  // Its words and the gaps between them: what text before the first word and after the last holds ("J.J.", "Jane D.")
+  // is no part of the key, as the text's own keys never hold it (review 2026-11-02: such names were never found).
   function nameKey(s) {
     var out = '', last = -1, m;
     s = String(s).toLowerCase();
     WORD_RE.lastIndex = 0;
     while ((m = WORD_RE.exec(s)) !== null) {
-      out += (last === -1 ? s.slice(0, m.index) : gapOf(s.slice(last, m.index))) + m[0];
+      out += (last === -1 ? '' : gapOf(s.slice(last, m.index))) + m[0];
       last = m.index + m[0].length;
     }
-    return last === -1 ? s : out + s.slice(last);
+    return last === -1 ? s : out;
   }
   function isCap(c) { return !!c && c !== c.toLowerCase() && c === c.toUpperCase(); }
   function namesReplacer(pairs, minLength, policy) {
@@ -662,7 +712,7 @@
   // ── Pseudonyms ────────────────────────────────────────────────────────────
   //
   // The salt is the one random value here (repo-root AGENTS.md, rule 11): made once per
-  // library, the first time a run needs it, and stored by its first Proceed.
+  // library, the first time a run needs it, and stored by its first Apply N Changes.
   function makeSalt() {
     var hex = '', i;
     var cr = window.crypto || window.msCrypto;
@@ -837,13 +887,6 @@
     return out;
   }
 
-  // Whether `value` is already a pseudonym of `kind`, so a second run, or the final check, leaves it
-  // as it is rather than inventing a pseudonym for a pseudonym: a name one this plugin's record holds,
-  // or the shape the 64-word lists made.
-  // COMPAT: name pseudonyms written before the record are known by their 64-word shape alone (since
-  // De-Spicer 0.11.0); remove when no library holds one - the names' LEGACY shapes, not the titles'.
-  // ponytail: titles, values and URLs are known by shape alone - a record of every title would
-  // outgrow the settings - so a real title that reads like one ("Golden Pier 482") is kept.
   // The shape a name pseudonym takes from the full lists, with a middle initial or a number after a clash.
   var _fullRe = {};
   function fullShape(kind) {
@@ -859,6 +902,13 @@
     }[kind] || '^$';
     return (_fullRe[kind] = new RegExp(re));
   }
+  // Whether `value` is already a pseudonym of `kind`, so a second run, or the final check, leaves it
+  // as it is rather than inventing a pseudonym for a pseudonym: a name one this plugin's record holds,
+  // or the shape the 64-word lists made.
+  // COMPAT: name pseudonyms written before the record are known by their 64-word shape alone (since
+  // De-Spicer 0.11.0); remove when no library holds one - the names' LEGACY shapes, not the titles'.
+  // ponytail: titles, values and URLs are known by shape alone - a record of every title would
+  // outgrow the settings - so a real title that reads like one ("Golden Pier 482") is kept.
   var _shapesRe = null;
   function isInvented(kind, value, written, noLegacy) {
     // 30 bits can match a real name by chance; one that is also in the shape the lists make cannot.
@@ -1215,7 +1265,7 @@
   // shows none.
   function blurDemo(box, boxes, demos) {
     var col = el('div', 'gttxcore-demo dsp-blurdemo'), img = col.appendChild(el('img', 'dsp-blursample'));
-    col.title = 'A made-up cover blurred at the strength the slider shows, as a run would blur an image.';
+    col.title = '# A made-up cover blurred at the strength the slider shows, as a run would blur an image';
     img.alt = 'Blur sample';
     col.style.cssText = 'flex:0 0 auto;min-width:0;padding:.35rem;';   // hugs the picture, which Core's 21rem text box left off-center
     img.style.cssText = 'display:block;width:12rem;height:auto;border-radius:3px;';   // drawn on Stash's settings page, before any De-Spicer stylesheet
@@ -1534,24 +1584,24 @@
     '.dsp-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.dsp-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.dsp-title{font-size:1.1rem;font-weight:600;}' +
+    '.dsp-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.dsp-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.dsp-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.dsp-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.dsp-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.dsp-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
-    '.dsp-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:.8rem;' +
+    '.dsp-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:var(--gttx-fs-body,.8rem);' +
     'line-height:1.35;min-height:14rem;}' +
     // This dialog's log holds a checkbox per line, and a box drawn at a fractional offset
     // snaps a pixel taller: 1.35 of .8rem is 17.28px, so the lines here are a whole 18.
     '.dsp-modal .dsp-log{line-height:18px;}' +
     '.dsp-line{white-space:pre-wrap;word-break:break-word;}' +
-    '.dsp-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.dsp-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
-    '.dsp-ERROR{color:#ff7373;} .dsp-WARN{color:var(--gttx-highlight,#ffc107);} .dsp-INFO{color:var(--gttx-muted,#a7b6c2);}' +
+    '.dsp-ERROR{color:var(--gttx-error,#ff7373);} .dsp-WARN{color:var(--gttx-highlight,#ffc107);} .dsp-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     // The closing summary, and the log narrowed to its WARN or ERROR lines from it.
-    '.dsp-closing{white-space:pre-wrap;margin:.4rem 0;padding:.3rem .5rem;border-left:3px solid var(--gttx-good,#3dcc91);}' +
+    '.dsp-closing{white-space:pre-wrap;margin:.4rem 0;padding:.3rem .5rem;border-left:3px solid var(--gttx-good,#84d68a);}' +
     '.dsp-loglink{cursor:pointer;text-decoration:underline;}' +
     '.dsp-log.dsp-only-WARN>:not(.dsp-WARN):not(.dsp-closing),.dsp-log.dsp-only-ERROR>:not(.dsp-ERROR):not(.dsp-closing){display:none;}' +
     '.dsp-log:not(.dsp-only-WARN):not(.dsp-only-ERROR) .dsp-showall{display:none;}' +
@@ -1567,15 +1617,15 @@
     '.dsp-hidden{display:none !important;}' +
     '.dsp-search{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);position:relative;' +
     'display:flex;gap:.5rem;align-items:center;}' +
-    '.dsp-label{color:var(--gttx-muted,#a7b6c2);font-size:.85rem;white-space:nowrap;}' +
-    '.dsp-check{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:.85rem;' +
+    '.dsp-label{color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);white-space:nowrap;}' +
+    '.dsp-check{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);' +
     'white-space:nowrap;cursor:pointer;margin:0;}' +
-    // A checkbox carries browser margins that put it off the row's centre line.
+    // A checkbox carries browser margins that put it off the row's center line.
     '.dsp-check input{margin:0;}' +
-    '.dsp-textbox{background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    '.dsp-textbox{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
     'padding:.25rem .5rem;flex:1 1 12rem;min-width:8rem;}' +
     // A fixed height rather than the shared `max-height` alone: ticking a box changes
-    // the counters and the Proceed caption, and a content-sized modal would resize
+    // the counters and the Apply N Changes caption, and a content-sized modal would resize
     // under the pointer between two ticks. The modifier pattern
     // `CustomFieldsBulkEditor` established - a class beside the pinned rule, never an
     // edit to what the other plugins share - and the same 88vh, because two plugins
@@ -1592,8 +1642,8 @@
     // The rows on the left, and on the right the buttons that act on them all - beside what they change
     // rather than in the footer, wrapping under the rows where the dialog is narrow.
     '.dsp-filters{padding:.4rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);display:flex;' +
-    'flex-wrap:wrap;align-items:flex-start;gap:.3rem .75rem;}' +
-    '.dsp-filterrows{flex:1 1 20rem;min-width:0;display:flex;flex-direction:column;gap:.3rem;}' +
+    'flex-wrap:wrap;align-items:flex-start;gap:.35rem 1rem;}' +
+    '.dsp-filterrows{flex:1 1 20rem;min-width:0;display:flex;flex-direction:column;gap:.35rem;}' +
     '.dsp-filterall{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto;}' +
     '.dsp-filterrow{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;}' +
     // The filter toggles are Bootstrap buttons so they take Stash's own hover and focus
@@ -1601,13 +1651,13 @@
     // `.dsp-filterbtn` rather than `.dsp-toggle` for the same reason `.dsp-hitrow` is not
     // `.dsp-row`: `PropagateTagsAndPerformers` has a `.ptp2re-toggle` and it is a grid
     // cell in a settings table.
-    '.dsp-filterbtn{font-size:.78rem;padding:.05rem .4rem;}' +
+    '.dsp-filterbtn{font-size:var(--gttx-fs-body,.8rem);padding:.05rem .4rem;}' +
     // The review of single-word names, above the lines it changes.
     '.dsp-review{padding:.3rem 4px .5rem;margin-bottom:.4rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
     '.dsp-review-head{font-weight:600;margin-bottom:.2rem;}' +
     '.dsp-namerow{padding:2px 0;overflow-wrap:anywhere;}' +
     '.dsp-namerow>*{margin-right:8px;}' +
-    '.dsp-review-more{margin:.2rem 0;color:var(--gttx-dim,#7d8f9c);}' +
+    '.dsp-review-more{margin:.2rem 0;color:var(--gttx-dim,#a0b0bc);}' +
     // One change per line. `.dsp-hitrow`, the name Entity Name Maintainer's identical rows carry.
     // Text that flows, not flex columns: as columns a long name either ran over the
     // attribute beside it or wrapped inside a column of its own. The box is inline, its
@@ -1619,27 +1669,38 @@
     '.dsp-hitrow>*{margin-right:8px;}' +
     '.dsp-hitrow input{width:13px;height:13px;margin:3px 8px 2px 0;vertical-align:top;}' +
     '.dsp-hitrow:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.dsp-hitrow-off{color:var(--gttx-dim,#7d8f9c);}' +
+    '.dsp-hitrow-off{color:var(--gttx-dim,#a0b0bc);}' +
     '.dsp-ent{text-decoration:none;}' +
     '.dsp-ent:hover{text-decoration:underline;}' +
     '.dsp-attr{color:var(--gttx-muted,#a7b6c2);}' +
-    '.dsp-was{color:var(--gttx-dim,#7d8f9c);}' +
+    '.dsp-was{color:var(--gttx-dim,#a0b0bc);}' +
     '.dsp-spacer{flex:1 1 auto;}' +
     // ── The change lines and the rules strip ─────────────────────────────────
     //
-    // A change line: the value as it is, struck through, then what it becomes.
-    '.dsp-before{color:var(--gttx-dim,#7d8f9c);text-decoration:line-through;}' +
-    '.dsp-after{color:var(--gttx-fg,#f5f8fa);}' +
-    // The part of a long value that changes (`changedParts`), as a match is marked in Entity Name Maintainer.
-    '.dsp-mark{background:var(--gttx-match-bg,#3f6b46);border-radius:2px;padding:0 .1rem;}' +
+    // A change line: the value as it is in red, then what it becomes in green, each on a black ground (`diffval`), as
+    // Stash-Box Sync's and Scene Variants' differences; nothing struck through nor on a tinted ground (the user,
+    // 2026-10-24: "bringing the colors on the ink ... make the background black on the entire diff'ed string").
+    '.dsp-before{color:var(--gttx-bad,#ff7b72);}' +
+    '.dsp-after{color:var(--gttx-good,#84d68a);}' +
+    // The arrow between, ours and no value's, in the Highlighted Text Color (the user, 2026-10-24: "Make the arrow orange").
+    '.dsp-arrow{color:var(--gttx-highlight,#ffc107);}' +
+    // Its own space after it, so the text reads as before (`→ new`): no row gap of its own.
+    '.dsp-hitrow>.dsp-arrow{margin-right:0;}' +
+    '.dsp-diffval{background:#000;}' +
+    // A long value shown around the part that changes (`changedParts`, `dsp-split`): the rest in light ink on the black, the
+    // part in its side's ink.
+    '.dsp-before.dsp-split,.dsp-after.dsp-split{color:#f5f8fa;}' +
+    '.dsp-diffrun{border-radius:2px;}' +
+    '.dsp-before .dsp-diffrun{color:var(--gttx-bad,#ff7b72);}' +
+    '.dsp-after .dsp-diffrun{color:var(--gttx-good,#84d68a);}' +
     // The rules strip: the goals, then one choice per kind of data, wrapping on a narrow window.
     '.dsp-rules{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);display:flex;' +
     'flex-direction:column;gap:.35rem;}' +
     '.dsp-rulerow{display:flex;gap:.5rem 1rem;align-items:center;flex-wrap:wrap;}' +
-    '.dsp-rule{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:.85rem;white-space:nowrap;margin:0;}' +
+    '.dsp-rule{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);white-space:nowrap;margin:0;}' +
     '.dsp-rulenote:empty{display:none;}' +
-    '.dsp-rulesel{background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
-    'border-radius:3px;padding:.1rem .3rem;font-size:.85rem;}' +
+    '.dsp-rulesel{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    'border-radius:3px;padding:.1rem .35rem;font-size:var(--gttx-fs-strong,.85rem);}' +
     // The term editor: a narrower dialog, one row a term - two boxes and the button taking it out.
     '.dsp-modal.dsp-narrow{width:min(58rem,94vw);}' +
     // The run dialog stacks the rules, the filters and the after-the-run strip above its log, so the
@@ -1651,7 +1712,7 @@
     '.dsp-termdel{padding:0 .5rem;}' +
     // A term listed twice, or a replacement two terms share (`markDups`).
     '.dsp-termrow .dsp-textbox.dsp-termdup{border-color:var(--gttx-highlight,#ffc107);color:var(--gttx-highlight,#ffc107);}' +
-    '.dsp-readme{font-size:.8rem;margin-top:.35rem;display:inline-block;}' +
+    '.dsp-readme{font-size:var(--gttx-fs-body,.8rem);margin-top:.35rem;display:inline-block;}' +
     // ── The settings page ───────────────────────────────────────────────────
     //
     // Stash renders the description as one text node in a `.sub-heading` that is
@@ -1666,7 +1727,7 @@
     '.dsp-own-group .sub-heading .dsp-p:last-child{margin-bottom:0;}' +
     '.dsp-desc-collapsed .dsp-p:not(:first-child){display:none;}' +
     '.dsp-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The box a tag's tooltip opens instead of the browser's own, which cannot hold a
     // picture. Fixed to the viewport and placed from the node, because the logs these
@@ -1675,9 +1736,9 @@
     // pointer would fire mouseleave on the node, close, hand the pointer back and
     // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
     // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
@@ -1778,7 +1839,6 @@
     return out;
   }
 
-  // One field of one entity: [newValue] or null for no change.
   // Stash-ids as their input takes them, the date each was last matched kept so an undo puts it back.
   function stashIdsOf(v) {
     return (v || []).map(function (x) {
@@ -1791,6 +1851,7 @@
   // What tells two entities of one name apart, where Stash allows two: a performer's disambiguation.
   function qualOf(typeKey, ent) { return typeKey === 'performers' && ent && ent.disambiguation ? String(ent.disambiguation) : ''; }
 
+  // One field of one entity: [newValue] or null for no change.
   function treat(ctx, f, value, way) {
     if (way === 'never') return null;
     var label = ENTITIES[ctx.type].label;
@@ -1812,6 +1873,8 @@
       else if ((way === 'pseudonym' || way === 'random') && f.kind) out = list.map(function (v) { return typeof v === 'string' ? ctx.namer.of(f.kind, v) : v; });
       else out = list;
       if (ctx.words && f.kind !== 'url') out = out.map(function (v) { return ctx.words(v); });
+      // An alias a removal term emptied goes: Stash keeps no empty alias (review 2026-11-02).
+      out = out.filter(function (v) { return typeof v !== 'string' || v.trim() !== ''; });
       // Aliases that the rewriting made one ("Blow Job" and "blow-job") are kept once, as Stash wants.
       var once = {};
       out = out.filter(function (v) {
@@ -1833,10 +1896,11 @@
     else if (way === 'placeholder') next = f.kind === 'drop' ? '' : label + ' ' + ctx.id;
     else if (way === 'pseudonym' || way === 'random' && f.cat === 'names') next = f.kind === 'drop' ? '' : ctx.namer.of(f.kind || 'title', value, f.name === 'name' ? ctx.qual : '');
     if (ctx.words && f.cat !== 'text' && next) next = ctx.words(next);
+    // A name a removal term emptied gets the placeholder Blank gives it: Stash refuses an empty name (review 2026-11-02).
+    if (!String(next || '').trim() && REQUIRED[ctx.type] === f.name) next = label + ' ' + ctx.id;
     return next === value ? null : [next];
   }
 
-  // A custom field's value: strings only - a number or an object is no text to rewrite.
   // A custom field value: [newValue], [null] for one removed, or null for no change. A number or a
   // true/false has no empty form, so Blank removes it.
   function treatValue(ctx, key, value, way) {
@@ -1922,7 +1986,7 @@
   }
   function drawParts(node, c) {
     node.appendChild(document.createTextNode(c.pre));
-    if (c.hit) node.appendChild(el('span', 'dsp-mark', c.hit));
+    if (c.hit) node.appendChild(el('span', 'dsp-diffrun', c.hit));
     node.appendChild(document.createTextNode(c.post));
   }
 
@@ -1999,7 +2063,7 @@
     this.removeTag = trim(settings.e1RemoveTag);
     this.removeDeletes = deletesOf(trim(settings.e2RemoveDeletes));
     this.excl = exclusionsOf(settings);
-    // The salt this run's pseudonyms come from; a new one is stored by the first Proceed.
+    // The salt this run's pseudonyms come from; a new one is stored by the first Apply N Changes.
     this.salt = trim(settings.z1Salt);
     this.record = parseWritten(settings.z2Written);
     this.nameAnswers = parseAnswers(settings.z3NameAnswers);
@@ -2079,7 +2143,7 @@
     // Stash's own backup, one press away, on a library that is not marked as a copy.
     if (this.offerBackup) {
       this.backupBtn = button('Back Up Now', 'dsp-backup');
-      this.backupBtn.title = 'Run Stash\'s Backup task now: a copy of the database, next to it on the ' +
+      this.backupBtn.title = '# Run Stash\'s **Backup** task now\nA copy of the database, next to it on the ' +
         'server. Nothing in the library changes.';
       this.backupBtn.addEventListener('click', function () { self.backup(); });
       warn.appendChild(this.backupBtn);
@@ -2088,8 +2152,8 @@
     var legend = el('div', 'dsp-legend');
     legend.appendChild(el('span', null,
       'One line per change: the entity, with its id in brackets, the attribute, then the value as it is, ' +
-      'struck through, and what it becomes; a value too long for the line is shown around the part that ' +
-      'changes, marked, and whole in its tooltip. Lines of one entity stand together. Untick a line to leave it ' +
+      'in red, and what it becomes, in green; a value too long for the line is shown around the part that ' +
+      'changes, that part in its color, and whole in its tooltip. Lines of one entity stand together. Untick a line to leave it ' +
       'alone; a filter turned off hides its lines and leaves them alone too.'));
     head.appendChild(legend);
     this.noteEl = el('div', 'dsp-note', '');
@@ -2098,7 +2162,7 @@
 
     this.buildRules();
 
-    this.progressEl = el('div', 'dsp-progress', 'Scanning...');
+    this.progressEl = el('div', 'dsp-progress', 'Scanning…');
     this.modal.appendChild(this.progressEl);
     // Stash's Clean, followed while it runs (`followClean`).
     this.jobEl = el('div', 'dsp-progress dsp-jobline dsp-hidden', '');
@@ -2123,42 +2187,46 @@
     this.cleanEl = el('div', 'dsp-search dsp-search-wrap dsp-hidden');
     this.cleanEl.appendChild(el('span', 'dsp-label', 'After the run'));
     this.checkBtn = button('Final Check', 'dsp-check-again');
-    this.checkBtn.title = 'Scan the library again with these goals and rules, writing nothing, and say what is ' +
+    this.checkBtn.title = '# Scan the library again with these goals and rules, writing nothing\nAnd say what is ' +
       'still left for them to change.';
     this.checkBtn.addEventListener('click', function () { self.finalCheck(); });
     this.deleteFilesBtn = button('Delete Media Files', 'dsp-delete-files');
     this.deleteFilesBtn.addEventListener('click', function () { self.armed('deleteFilesBtn', function () { return self.deleteKeptFiles(); }); });
-    this.cleanBtn = button('Run Stash\'s Clean', 'dsp-clean');
+    this.cleanBtn = button('Run Stash\'s Clean...', 'dsp-clean');
     this.cleanBtn.addEventListener('click', function () { self.armed('cleanBtn', function () { return self.runClean(); }); });
     [this.checkBtn, this.deleteFilesBtn, this.cleanBtn].forEach(function (b) { self.cleanEl.appendChild(b); });
-    // Orange as every button of ours that writes, its text the button's own: a level colors a
-    // setting's name, and on an orange button it left the caption unreadable. Its danger is in the
-    // tooltip and the second press it asks for.
-    paintButton(this.deleteFilesBtn, PLUGIN_BTN_VARIANT);
-    paintButton(this.cleanBtn, PLUGIN_BTN_VARIANT);
+    // Red: each destroys - files off the disk, entries out of the library (the UI audit's C2; the user, 2026-11-23: "Red for destroy"). The text is the
+    // button's own, and the second press each asks for stays.
+    paintButton(this.deleteFilesBtn, 'btn-danger');
+    paintButton(this.cleanBtn, 'btn-danger');
     this.modal.appendChild(this.cleanEl);
 
     var foot = el('div', 'dsp-foot');
-    // Proceed until something has been written, Undo afterwards: after a write the listing
+    // Apply N Changes until something has been written, Undo afterwards: after a write the listing
     // describes a library this dialog has already changed.
-    this.goBtn = button('Proceed', 'dsp-go');
+    this.goBtn = button('Apply', 'dsp-go');
+    // Undo has a button of its own: the write button stays, off, after a write (the UI audit's A5; the user, 2026-11-23:
+    // "write button stays disabled").
+    this.undoBtn = button('Undo', 'dsp-undo dsp-hidden');
     paintButton(this.goBtn, PLUGIN_BTN_VARIANT);
+    paintButton(this.undoBtn, PLUGIN_BTN_VARIANT);   // it writes
     this.closeBtn = button('Close', 'dsp-close');
-    this.closeBtn.title = 'Close this dialog, ending a scan that is still running. A scan is made again from the ' +
+    this.closeBtn.title = '# Close this dialog, ending a scan that is still running\nA scan is made again from the ' +
       'start the next time.';
-    this.copyBtn = button('Copy log', 'dsp-copy');
-    this.copyBtn.title = 'Copy the counters, the messages and every change in the listing as plain text, ' +
-      'each value whole.';
-    this.saveLogBtn = button('Save log', 'dsp-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long run\'s log ' +
+    this.closeTip = this.closeBtn.title;
+    this.copyBtn = button('Copy Log', 'dsp-copy');
+    this.copyBtn.title = '# Copy the counters, the messages and every change in the listing as plain text\n' +
+      'Each value whole.';
+    this.saveLogBtn = button('Save Log', 'dsp-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long run\'s log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.rescanBtn = button('Rescan', 'dsp-rescan');
     this.allOnBtn = button('All On', 'dsp-allon dsp-filterbtn');
     this.allOffBtn = button('All Off', 'dsp-alloff dsp-filterbtn');
     [this.allOnBtn, this.allOffBtn].forEach(function (b) {
       paintButton(b, PLUGIN_BTN_VARIANT);
-      b.title = 'Turn every filter above on or off. A filter only decides what is shown and what ' +
-        'Proceed covers; it never changes a tick.';
+      b.title = '# Turn every filter above on or off\nA filter only decides what is shown and what ' +
+        '**Apply N Changes** covers; it never changes a tick.';
     });
     this.unselAllBtn = button('Unselect All', 'dsp-unselall');
     this.unselAllBtn.title = 'Untick every line shown in the listing.';
@@ -2166,6 +2234,7 @@
     this.selAllBtn.title = 'Tick every line shown in the listing.';
 
     this.goBtn.addEventListener('click', function () { self.go(); });
+    this.undoBtn.addEventListener('click', function () { if (self.changes.length && self.state === 'listing' && C.pressTwice(self, self.undoBtn, 'write', 'undo')) self.undo(); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
     this.saveLogBtn.addEventListener('click', function () { self.saveLog(); });
@@ -2175,7 +2244,9 @@
     this.unselAllBtn.addEventListener('click', function () { self.tickAll(false); });
     this.selAllBtn.addEventListener('click', function () { self.tickAll(true); });
 
-    [this.goBtn, this.closeBtn, this.copyBtn, this.saveLogBtn, this.rescanBtn].forEach(function (b) { foot.appendChild(b); });
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.goBtn, this.closeBtn, this.undoBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn].forEach(function (b) { foot.appendChild(b); });
     foot.appendChild(el('div', 'dsp-spacer'));
     // The selection pair last, at the right end, where every sibling's dialog has it; All On / All Off
     // beside the filters they act on.
@@ -2199,16 +2270,16 @@
     this.goalBoxes = {};
     [['anonymize', 'Anonymize', 'Nothing in the library names a real person, studio, place, site or file: ' +
       'names become pseudonyms, free text, facts and dates are blanked, links replaced.'],
-    ['vanillify', 'Vanillify', 'Nothing in the library\'s text is explicit: every word listed in Explicit Words ' +
+    ['vanillify', 'Vanillify', 'Nothing in the library\'s text is explicit: every term in Explicit Terms ' +
       'is rewritten, in names, free text, custom fields and saved filters.']].forEach(function (g) {
-      var lab = el('label', 'dsp-check');
+      var lab = el('label', 'dsp-check gttx-opt');
       var cb = el('input');
       cb.type = 'checkbox';
       cb.checked = !!self.rules.goals[g[0]];
       cb.addEventListener('change', function () { self.rules.goals[g[0]] = !!cb.checked; self.rulesChanged(); });
       lab.appendChild(cb);
       lab.appendChild(el('span', null, g[1]));
-      lab.title = g[2];
+      lab.title = '# ' + g[1] + '\n' + g[2];
       self.goalBoxes[g[0]] = cb;
       top.appendChild(lab);
     });
@@ -2217,7 +2288,7 @@
     top.appendChild(el('div', 'dsp-spacer'));
     this.saveRulesBtn = button('Save as Defaults', 'dsp-saverules');
     paintButton(this.saveRulesBtn, PLUGIN_BTN_VARIANT);
-    this.saveRulesBtn.title = 'Store these goals and rules in this plugin\'s Goals and Rules setting, so ' +
+    this.saveRulesBtn.title = '# Store these goals and rules in this plugin\'s **Goals and Rules** setting\nSo ' +
       'the next run starts from them. Nothing in the library changes.';
     this.saveRulesBtn.addEventListener('click', function () { self.saveRules(); });
     top.appendChild(this.saveRulesBtn);
@@ -2253,24 +2324,26 @@
     types.appendChild(el('span', 'dsp-label', 'Entity-types'));
     this.typeBoxes = {};
     TYPE_KEYS.forEach(function (t) {
-      var lab = el('label', 'dsp-check');
+      var lab = el('label', 'dsp-check gttx-opt');
       var cb = el('input');
       cb.type = 'checkbox';
       cb.checked = self.rules.types[t[1]] !== false;
       cb.addEventListener('change', function () { self.rules.types[t[1]] = !!cb.checked; self.rulesChanged(); });
       lab.appendChild(cb);
       lab.appendChild(el('span', null, ENTITIES[t[1]].plural));
-      lab.title = 'Read and rewrite ' + ENTITIES[t[1]].plural.toLowerCase() + ' in this run. Off: none is read at all.';
+      lab.title = '# Read and rewrite ' + ENTITIES[t[1]].plural.toLowerCase() + ' in this run\nOff :: none is read at all';
       self.typeBoxes[t[1]] = cb;
       types.appendChild(lab);
+      // COMPAT: a Core with no `filterTick`, where a filter stays a tick (since GTTxCore 6.82.0); remove when the Core floor is 6.82.0.
+      if (C.filterTick) C.filterTick(lab, cb);
     });
     box.appendChild(types);
 
     // Removal: a tag, and how much goes with what carries it or any tag under it.
     var rem = el('div', 'dsp-rulerow');
     var remLab = el('label', 'dsp-rule');
-    remLab.title = 'Everything carrying this tag or any of its child tags - scenes, images, galleries, groups, ' +
-      'performers, studios and scene markers - is listed for removal, one line each. Empty, nothing is removed.';
+    remLab.title = '# Everything carrying this tag or any of its child tags is listed for removal, one line each\n' +
+      'Scenes, images, galleries, groups, performers, studios and scene markers.\n---\nEmpty, nothing is removed.';
     remLab.appendChild(el('span', null, 'Remove everything tagged'));
     this.removeInput = el('input', 'dsp-textbox');
     this.removeInput.type = 'text';
@@ -2283,7 +2356,7 @@
     remLab.appendChild(this.removeInput);
     rem.appendChild(remLab);
     var delLab = el('label', 'dsp-rule');
-    delLab.title = 'What a removal deletes. Media files deleted are gone from the disk: not even the backup ' +
+    delLab.title = '# What a removal deletes\n!! Media files deleted are gone from the disk: not even the backup ' +
       'brings them back.';
     delLab.appendChild(el('span', null, 'Deleting'));
     this.deletesSel = C.dropdown('dsp-rulesel');
@@ -2320,10 +2393,10 @@
     });
     this.termsEl.textContent = this.terms.length ? plural(this.terms.length, 'explicit term') : 'No explicit terms';
     this.termsEl.title = this.terms.length
-      ? 'Vanillify rewrites these, set in this plugin\'s Explicit Terms:\n' + this.terms.slice(0, 40).map(function (w) {
-        return w.from + (w.to ? ' → ' + w.to : ' (removed)');
+      ? '# Vanillify rewrites these, set in this plugin\'s **Explicit Terms**\n' + this.terms.slice(0, 40).map(function (w) {
+        return C.tipEsc(w.from) + ' :: ' + (w.to ? '→ ' + C.tipEsc(w.to) : '((removed))');
       }).join('\n') + (this.terms.length > 40 ? '\n…and ' + (this.terms.length - 40) + ' more' : '')
-      : 'Vanillify rewrites the terms in this plugin\'s Explicit Terms setting, and it is empty.';
+      : '# Vanillify rewrites the terms in this plugin\'s **Explicit Terms** setting, and it is empty';
   };
 
   Run.prototype.rulesChanged = function () {
@@ -2383,10 +2456,16 @@
     // A rule decides what a scan lists; changed under a write, it would change nothing the
     // write is doing, and after one the listing describes a library this dialog changed.
     var locked = busy || this.changes.length > 0;
-    for (var g in this.goalBoxes) if (hasOwn(this.goalBoxes, g)) this.goalBoxes[g].disabled = locked;
-    for (var k in this.selects) if (hasOwn(this.selects, k)) this.selects[k].disabled = locked;
-    for (var t in this.typeBoxes) if (hasOwn(this.typeBoxes, t)) this.typeBoxes[t].disabled = locked;
-    this.removeInput.disabled = this.deletesSel.disabled = locked;
+    // Each says why while it is off (the UI audit's A2), and takes its own tooltip back after.
+    var why = busy ? '# Not while this dialog is working\nA rule decides what a scan lists.'
+      : locked ? '# Undo first\nThe listing describes the library as it was before this dialog wrote.' : null;
+    // An entity type's box is unseen inside its button (Core's `filterTick`): the reason goes on the label, which is what is hovered.
+    var lock = function (n) { n.disabled = locked; if (hasClass(n.parentNode, 'gttx-ftick')) n = n.parentNode; if (n._tip == null) n._tip = n.title || ''; n.title = why || n._tip; };
+    for (var g in this.goalBoxes) if (hasOwn(this.goalBoxes, g)) lock(this.goalBoxes[g]);
+    for (var k in this.selects) if (hasOwn(this.selects, k)) lock(this.selects[k]);
+    for (var t in this.typeBoxes) if (hasOwn(this.typeBoxes, t)) lock(this.typeBoxes[t]);
+    lock(this.removeInput);
+    lock(this.deletesSel);
     this.saveRulesBtn.disabled = busy;
     if (this.backupBtn) this.backupBtn.disabled = busy;
     this.syncFilterButtons();
@@ -2409,44 +2488,61 @@
     var noScan = this.state !== 'listing' ? 'Still working.'
       : this.changes.length ? 'Undo first: a scan now would list what this dialog wrote.' : '';
     this.rescanBtn.disabled = !!noScan;
-    this.rescanBtn.title = noScan || 'Read the library again from the start and list what the rules change. ' +
-      'Every tick starts over.';
-    if (this.changes.length) {
-      this.goBtn.textContent = 'Undo';
-      this.goBtn.disabled = this.state !== 'listing';
-      this.goBtn.title = 'Put back what each field held before Proceed. Only what this dialog wrote, and ' +
+    this.rescanBtn.title = noScan || '# Read the library again from the start and list what the rules change\n' +
+      '---\nEvery tick starts over.';
+    this.show(this.undoBtn, this.changes.length > 0);
+    this.undoBtn.textContent = 'Undo' + C.pressDots('write');
+    this.undoBtn.disabled = this.state !== 'listing';
+    this.undoBtn.title = '# Put back what each field held before **Apply N Changes**\nOnly what this dialog wrote, and ' +
         'only while it stays open.';
+    var picked = this.changes.length ? 0 : this.enabledHits().length, left = this.wrote ? this.leftOver() : null;
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9, 2026-11-23).
+    // shortcut: its dots follow Other Writes alone - a run with no Undo for part of it asks without them; knowing here
+    // would plan every hit on every redraw. Plan once per change of ticks when that is wanted.
+    var caption = (picked && this.state === 'listing' ? 'Apply ' + plural(picked, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.goBtn.textContent !== caption) this.goBtn.textContent = caption;
+    if (this.changes.length) {
+      this.goBtn.disabled = true;
+      this.goBtn.title = '# Written\n**Undo** puts it back; **Rescan**, after an Undo, plans again.';
+      // One exit, two words (the UI audit's A3; the user, 2026-11-23: "Cancel"): Cancel while a press of the write button
+      // would write, Close once there is nothing to decline.
+      var exitWord = this.goBtn.disabled ? 'Close' : 'Cancel';
+      if (this.closeBtn.textContent !== exitWord) this.closeBtn.textContent = exitWord;
+      this.closeBtn.title = exitWord === 'Cancel' ? '# Close this dialog without writing\nWhat is listed stays as it is in the library.' : this.closeTip;
       return;
     }
-    this.goBtn.textContent = 'Proceed';
-    var picked = this.enabledHits().length, left = this.wrote ? this.leftOver() : null;
-    var movedOut = left && left.moved ? ' ' + plural(left.moved, 'line') + ' changed since the scan ' +
+    var movedOut = left && left.moved ? '\n' + plural(left.moved, 'line') + ' changed since the scan ' +
       (left.moved === 1 ? 'is' : 'are') + ' left out: written now, each would only be found changed again - Rescan lists ' +
       (left.moved === 1 ? 'it' : 'them') + ' afresh.' : '';
     var why = this.state !== 'listing' ? 'Still working.'
-      : this.settings.unreadable ? 'The settings could not be read: close and open again before writing.'
-      : this.scanFailed ? 'The scan did not finish (' + this.scanFailed + '): a run renames names, and a mention in what ' +
-        'it did not read would keep the real one, past any later run\u2019s finding. Rescan first.'
-      : this.exclusionMissing && this.exclusionMissing.length ? 'No tag is named "' + this.exclusionMissing.join('" or "') +
-        '", which Exclusions names: entities meant to be left alone would be rewritten. Name a tag that exists, or clear ' +
+      : this.settings.unreadable ? '# The settings could not be read\nClose and open again before writing.'
+      : this.scanFailed ? '# The scan did not finish (' + C.tipEsc(this.scanFailed) + ')\nA run renames names, and a mention in what ' +
+        'it did not read would keep the real one, past any later run\'s finding. **Rescan** first.'
+      : this.exclusionMissing && this.exclusionMissing.length ? '# No tag is named "' + this.exclusionMissing.map(C.tipEsc).join('" or "') +
+        '", which **Exclusions** names\nEntities meant to be left alone would be rewritten. Name a tag that exists, or clear ' +
         'the setting, then close and open again.'
       : this.stale ? 'Reload the page first: this tab is running an older script.'
         : picked ? ''
           : !left ? 'Nothing is ticked and showing.'
-            : !left.total ? 'Everything listed was written. Close, or Rescan to start over.'
-              : 'Everything ticked was written; left: ' + leftText(left) + '.' + movedOut;
+            : !left.total ? '# Everything listed was written\n**Close**, or **Rescan** to start over.'
+              : '# Everything ticked was written\nLeft :: ' + leftText(left) + '.' + movedOut;
     this.goBtn.disabled = !!why;
+    // One exit, two words (the UI audit's A3; the user, 2026-11-23: "Cancel"): Cancel while a press of the write button
+    // would write, Close once there is nothing to decline.
+    var exitWord = this.goBtn.disabled ? 'Close' : 'Cancel';
+    if (this.closeBtn.textContent !== exitWord) this.closeBtn.textContent = exitWord;
+    this.closeBtn.title = exitWord === 'Cancel' ? '# Close this dialog without writing\nWhat is listed stays as it is in the library.' : this.closeTip;
     if (why) { this.goBtn.title = why; return; }
     var p = this.plan();
     if (left) {
       var failed = this.enabledHits().filter(function (h) { return h.failed; }).length;
-      this.goBtn.title = 'Write the ' + plural(picked, 'line') + ' left: ' + [failed ? num(failed) + ' failed' : '',
+      this.goBtn.title = '# Write the ' + plural(picked, 'line') + ' left\n' + [failed ? num(failed) + ' failed' : '',
         picked - failed ? num(picked - failed) + ' not written yet' : ''].filter(Boolean).join(', ') + '.' + movedOut;
       return;
     }
-    this.goBtn.title = 'Write ' + plural(picked - p.removals.length, 'change') + ' to ' +
+    this.goBtn.title = '# Write ' + plural(picked - p.removals.length, 'change') + ' to ' +
       plural(p.entities.length, 'entity', 'entities') + (p.removals.length ? ' and remove ' +
-      plural(p.removals.length, 'entity', 'entities') : '') + '.';
+      plural(p.removals.length, 'entity', 'entities') : '');
   };
 
   Run.prototype.spin = function (on) {
@@ -2462,6 +2558,7 @@
   Run.prototype.msg = function (kind, message) {
     var line = el('div', 'dsp-line dsp-' + kind);
     line.textContent = '[' + kind + '] ' + message;
+    idMarks(line);
     this.logEl.appendChild(line);
     this.logText.push('[' + kind + '] ' + message);
     this.kinds = this.kinds || {};
@@ -2592,7 +2689,7 @@
   // alias, in any case. Found, the setting stands for the tag's own name, which is what an entity's
   // tags say. Not found, nothing can carry it, so no page reads every entity's tags for it: a default
   // name, prefilled, which most libraries have no tag for, is said in an INFO line; a name typed is
-  // most likely a tag misspelled, so the log warns and Proceed waits (`exclusionMissing`) - the
+  // most likely a tag misspelled, so the log warns and Apply N Changes waits (`exclusionMissing`) - the
   // entities meant to be left alone would be rewritten.
   var EXCLUSION_TAGS = { entityTag: 'h1ExcludeEntityWithTagName', imageTag: 'h3ExcludeImageWithTagName' };
   Run.prototype.resolveExclusions = function () {
@@ -2606,8 +2703,16 @@
         '{ tags { name aliases } } a' + i + ': findTags(tag_filter: { aliases: { value: $v' + i + ', modifier: EQUALS } }, ' +
         'filter: { per_page: -1 }) { tags { name aliases } }';
     });
-    return gqlRequest('query DSP_ExclusionTags(' + slots.map(function (k, i) { return '$v' + i + ': String!'; }).join(', ') +
-      ') { ' + parts.join(' ') + ' }', vars).then(function (data) {
+    // A default no tag has yet may be a tag still under the old default's name: its entities must stay left alone.
+    var decl = slots.map(function (k, i) { return '$v' + i + ': String!'; });
+    slots.forEach(function (k, i) {
+      var key = EXCLUSION_TAGS[k];
+      if (x[k] !== DEFAULTS[key] || !OLD_DEFAULTS[key]) return;
+      vars['o' + i] = OLD_DEFAULTS[key].from[0];
+      decl.push('$o' + i + ': String!');
+      parts.push('o' + i + ': findTags(tag_filter: { name: { value: $o' + i + ', modifier: EQUALS } }, filter: { per_page: -1 }) { tags { name } }');
+    });
+    return gqlRequest('query DSP_ExclusionTags(' + decl.join(', ') + ') { ' + parts.join(' ') + ' }', vars).then(function (data) {
       slots.forEach(function (k, i) {
         var want = x[k], low = want.toLowerCase(), is = function (v) { return String(v).toLowerCase() === low; };
         // Stash's EQUALS is a LIKE, where _ stands for any character: the answer is checked here.
@@ -2617,13 +2722,20 @@
         x[k] = '';
         var key = EXCLUSION_TAGS[k], field = EXCLUSION_FIELDS.filter(function (f) { return f.key === key; })[0];
         if (want === DEFAULTS[key]) {
+          var old = ((data['o' + i] || {}).tags || []).filter(function (t) { return vars['o' + i] && String(t.name).toLowerCase() === vars['o' + i].toLowerCase(); })[0];
+          if (old) {
+            x[k] = old.name;
+            self.msg('WARN', 'No tag is named "' + want + '", but one still has this setting\'s old default name, "' + old.name + '", so "' +
+              field.label + '" goes by that tag. Rename it, or name it in Settings.');
+            return;
+          }
           self.msg('INFO', 'No tag is named "' + want + '" by its name or an alias, so "' + field.label + '" leaves nothing ' +
             'alone yet.');
           return;
         }
         self.exclusionMissing.push(want);
         self.msg('WARN', 'No tag is named "' + want + '" by its name or an alias, so "' + field.label + '" would leave ' +
-          'nothing alone. Proceed waits: name a tag that exists, or clear the setting, in Settings, then close and open again.');
+          'nothing alone. Apply N Changes waits: name a tag that exists, or clear the setting, in Settings, then close and open again.');
       });
     });
   };
@@ -2760,7 +2872,7 @@
             e.hash = answerKey(self.salt, e);
             // COMPAT: answers stored by the name alone, unsalted (since De-Spicer 0.13.0); remove when no
             // library holds one. Read as the answer for every owner of that name now, stored afresh under
-            // each one's own key at the next Proceed and the old key dropped (`answersToStore`), so an owner
+            // each one's own key at the next Apply N Changes and the old key dropped (`answersToStore`), so an owner
             // added after that is asked.
             var old = writtenKey('name', key);
             if (!hasOwn(self.nameAnswers, e.hash) && hasOwn(self.nameAnswers, old)) {
@@ -2785,7 +2897,6 @@
     }, Promise.resolve());
   };
 
-  // Vanillify Custom Field Names: Vanillify on, and the switch.
   // Custom field names kept under Vanillify: their terms rewritten, as kept text's are; never on Never rename.
   Run.prototype.renamesFields = function () {
     this.fieldWords = this.ctxBase.words;
@@ -2833,9 +2944,9 @@
     var self = this;
     if (isPluginStore(ent)) { this.skipped++; return; }
     var ex = exclusionOf(this.excl, typeKey, ent);
-    // This plugin's own exclusion tags are counted with the exclusions, as before.
+    // This plugin's own exclusion tags are counted with the exclusions.
     var owner = typeKey === 'tags' && ent.name !== this.excl.entityTag && ent.name !== this.excl.imageTag ? this.excl.ownedTag(ent) : null;
-    if (owner) this.ownedTagsSeen.push('"' + ent.name + '" (' + owner + ')');
+    if (owner) this.ownedTagsSeen.push(tagQuoted(ent.name, ent.id) + ' (' + owner + ')');
     else if (ex) this.excludedSeen[ex]++;
     // Every field name in the library, so a renamed one never takes a name already there.
     var held = ent.custom_fields && typeof ent.custom_fields === 'object' ? Object.keys(ent.custom_fields) : [];
@@ -2902,14 +3013,14 @@
       if (ctx.words) stem = ctx.words(stem);
       var next = safeName(stem) + parts[1];
       if (!stem || next === file.basename) return;
-      self.hits.push({ typeKey: 'scenes', entId: String(ent.id), entName: name, field: 'files', cat: 'files',
+      self.hits.push({ typeKey: 'scenes', entId: String(ent.id), entName: name, untitled: !ent.title || undefined, field: 'files', cat: 'files',
         shape: 'file', label: 'File', slot: String(file.id), folder: folder || null,
         before: file.basename, after: next, checked: true });
     });
     var cf = ent.custom_fields || {};
     if (!this.keepArchive && hasOwn(cf, this.sfmField) && this.fieldLocked(this.sfmField)) this.lockedOut++;
     else if (!this.keepArchive && hasOwn(cf, this.sfmField)) {
-      this.hits.push({ typeKey: 'scenes', entId: String(ent.id), entName: name, field: 'custom_fields', cat: 'files',
+      this.hits.push({ typeKey: 'scenes', entId: String(ent.id), entName: name, untitled: !ent.title || undefined, field: 'custom_fields', cat: 'files',
         shape: 'archive', label: 'Archived filenames "' + this.sfmField + '"', slot: this.sfmField,
         before: cf[this.sfmField], after: null, checked: true });
     }
@@ -2939,8 +3050,9 @@
     var h = { typeKey: typeKey, entId: id || String(ent.id), entName: name, field: f.name, cat: f.cat, shape: f.shape,
       slot: slot, hash: hashOf(before), done: false };
     if (f.label) h.label = f.label;
-    // An untitled entity is listed by its file's name, which its image's card must not show (`drawImage`).
-    if (f.shape === 'image' && !(ent.title || ent.name)) h.untitled = true;
+    // An untitled entity is listed by its file's name, said so (Core's `entityText`), which its image's card must not show
+    // (`drawImage`).
+    if (!(ent.title || ent.name)) h.untitled = true;
     if (!this.lean || KEEP_VALUES[f.shape]) { h.before = before; h.after = after; }
     if (after === 'blur') h.strength = strengthOf(this.settings.d1BlurStrength);
     // What its Undo History entry will weigh, counted while the values are here (`unkeptUndo`).
@@ -3024,7 +3136,7 @@
   // performer's name before any other, then by how often - and each is preset: Only where related for
   // a word also written in lower case or found three times or more in unrelated text - a common word -
   // Everywhere for a rare one. A performer's name past REVIEW_MAX is preset Everywhere whatever it is:
-  // not asked about, a person's name is never left in text that would tell who she is. What a field
+  // not asked about, a person's name is never left in text that would tell who they are. What a field
   // was kept for (`occ`) goes for every name no answer can reach.
   Run.prototype.settleNames = function () {
     var self = this;
@@ -3059,7 +3171,7 @@
         rv.remembered.length ? rv.remembered.length + ' answered before' : ''].filter(Boolean).join(', ') + '.');
   };
 
-  // At Proceed: the answer to every name the listing asked about or remembered - shown, or changed and
+  // At Apply N Changes: the answer to every name the listing asked about or remembered - shown, or changed and
   // hidden again - so a later scan asks only about names it has not shown; the old keys read for them
   // go. `{ map, text }`, kept by `storeSalt` once the write succeeds; null when nothing changes.
   // With `storedText`, the answers stored now: another dialog's are kept beside this one's.
@@ -3085,24 +3197,28 @@
     var self = this, rv = this.review, box = el('div', 'dsp-review');
     var head = box.appendChild(el('div', 'dsp-review-head', 'Names in free text - ' +
       (rv.asked.length ? plural(rv.asked.length, 'name') + ' to decide' : 'all answered before')));
-    head.title = 'Single-word names found in text unrelated to them, where the word may be an ordinary one ("Summer", ' +
-      '"Angel"). Each answer changes the lines below at once and is remembered at Proceed, so a later scan asks ' +
-      'only about names it has not shown. A word in lower case is never replaced.';
+    head.title = '# Names in free text\n' +
+      'Single-word names found in text unrelated to them, where the word may be an ordinary one ("Summer", "Angel").\n' +
+      '- Each answer changes the lines below at once and is remembered at **Apply N Changes**, so a later scan asks only about names ' +
+      'it has not shown.\n' +
+      '- A word in lower case is never replaced.';
     rv.asked.forEach(function (st) { box.appendChild(self.nameRow(st)); });
     if (rv.defaulted.length) {
       var wide = rv.defaulted.filter(function (st) { return st.preset === 'e'; }).length;
       var more = box.appendChild(el('div', 'dsp-review-more', 'And ' + plural(rv.defaulted.length, 'name') + ' more, set by ' +
         'default: ' + (rv.defaulted.length - wide) + ' only where related, ' + wide + ' everywhere.'));
-      more.title = 'Past the names above, which go performers first, then by unrelated mentions. A performer\'s name is ' +
-        'replaced everywhere; another ' +
-        'word also in lower case, or in unrelated text three times or more, only where related, and a rarer one ' +
-        'everywhere. Not remembered: a later scan may ask.';
+      more.title = '# Set by default\n' +
+        'Past the names above, which go performers first, then by unrelated mentions.\n' +
+        '- A performer\'s name is replaced **everywhere**\n' +
+        '- Another word also in lower case, or in unrelated text three times or more, **only where related**\n' +
+        '- A rarer one **everywhere**\n' +
+        '!! Not remembered: a later scan may ask.';
     }
     if (rv.remembered.length) {
       var t = button((rv.open ? 'Hide' : 'Show') + ' the ' + plural(rv.remembered.length, 'name') + ' answered before',
         'dsp-review-toggle dsp-filterbtn');
-      t.title = rv.open ? 'Hide the names a review answered before.' : 'Show the names a review answered before, to change ' +
-        'an answer; a change is remembered at Proceed.';
+      t.title = rv.open ? 'Hide the names a review answered before.' : '# Show the names a review answered before, to change ' +
+        'an answer\n---\nA change is remembered at **Apply N Changes**.';
       t.addEventListener('click', function () { rv.open = !rv.open; self.renderHits(); });
       box.appendChild(t);
       if (rv.open) rv.remembered.forEach(function (st) { box.appendChild(self.nameRow(st)); });
@@ -3116,9 +3232,9 @@
     name.title = 'Found in unrelated text:\n' + st.snips.join('\n');
     var counts = row.appendChild(el('span', 'dsp-attr', (OWNER_LABEL[e.kind] || 'Name') + ' · ' + st.unrelated + ' in unrelated text · ' +
       st.related + ' in related' + (st.lower ? ' · ' + st.lower + ' in lower case' : '')));
-    counts.title = 'Unrelated: text of entities not linked to this ' + (OWNER_LABEL[e.kind] || 'name').toLowerCase() +
-      '. Related: its own and its linked entities\' text. Lower case: never replaced, and a sign of an ordinary word.' +
-      (st.preset ? ' Preset: ' + (st.preset === 'e' ? 'Everywhere' : 'Only where related') + '.' : '');
+    counts.title = '# Unrelated, related, lower case\nUnrelated :: text of entities not linked to this ' + (OWNER_LABEL[e.kind] || 'name').toLowerCase() +
+      '\nRelated :: its own and its linked entities\' text\nLower case :: never replaced, and a sign of an ordinary word' +
+      (st.preset ? '\nPreset :: ' + (st.preset === 'e' ? 'Everywhere' : 'Only where related') : '');
     ANSWERS.forEach(function (a) {
       var b = button(a[1], 'dsp-answer dsp-filterbtn');
       paintButton(b, a[0] === cur ? PLUGIN_BTN_VARIANT : 'btn-secondary');
@@ -3194,11 +3310,11 @@
   Run.prototype.scanMarkers = function () {
     var self = this;
     var way = wayOf(this.rules, 'names');
-    if ((way === 'keep' && !this.ctxBase.words) || this.rules.types.markers === false) return Promise.resolve();
+    if (way === 'never' || (way === 'keep' && !this.ctxBase.words) || this.rules.types.markers === false) return Promise.resolve();
     var tags = this.excl.entityTag ? ' primary_tag { name } tags { name }' : '';
     var q = 'query DSP_Markers($f: FindFilterType) { findSceneMarkers(filter: $f) { count scene_markers { id title scene { id }' +
       tags + ' } } }';
-    var f = F('title', 'names', 'string', 'title');
+    var f = MARKER_FIELD;
     this.loadingWhat = 'Markers';
     function page(p) {
       self.alive();
@@ -3212,7 +3328,7 @@
           if (exclusionOf(self.excl, 'markers', m) === 'entity') { self.excludedSeen.entity++; return; }
           var ctx = { namer: self.ctxBase.namer, words: self.ctxBase.words, names: self.ctxBase.names, type: 'markers', id: String(m.id) };
           // A marker's title may be empty, which no rule but the words has anything to do with.
-          var r = treat(ctx, f, m.title, way === 'blank' ? 'blank' : way);
+          var r = treat(ctx, f, m.title, way);
           if (r) self.addHit('markers', m, m.title || '', f, null, m.title, r[0]);
         });
         self.progress();
@@ -3326,33 +3442,33 @@
       })[0];
       var aliased = ((data.byAlias || {}).tags || []);
       if (!tag && aliased.length > 1) {
-        self.note('"' + name + '" is an alias of ' + aliased.length + ' tags (' + aliased.map(function (t) { return '"' + t.name + '"'; }).join(', ') +
+        self.note('"' + name + '" is an alias of ' + aliased.length + ' tags (' + aliased.map(function (t) { return tagQuoted(t.name, t.id); }).join(', ') +
           '), so nothing is listed for removal: type the one tag\'s name.');
         return null;
       }
       if (!tag && aliased.length) {
         tag = aliased[0];
-        self.msg('WARN', 'No tag is named "' + name + '"; it is an alias of "' + tag.name + '", which is used instead.');
+        self.msg('WARN', 'No tag is named "' + name + '"; it is an alias of ' + tagQuoted(tag.name, tag.id) + ', which is used instead.');
       }
       if (!tag) {
         self.note('No tag is named "' + name + '", so nothing is listed for removal.');
         return null;
       }
-      self.msg('INFO', 'Listing for removal everything carrying the tag "' + tag.name + '" or a tag under it.');
+      self.msg('INFO', 'Listing for removal everything carrying the tag ' + tagQuoted(tag.name, tag.id) + ' or a tag under it.');
       self.removeCrit = { tags: { value: [String(tag.id)], modifier: 'INCLUDES', depth: -1 } };
       return REMOVE_TYPES.filter(function (t) { return self.rules.types[t.key] !== false; }).reduce(function (p, t) {
         return p.then(function () {
           var x = self.excl;
           return self.removalQuery(t).then(function (list) {
-              list.forEach(function (ent) {
-                // Left alone means not removed either.
-                if (exclusionOf(x, t.key, ent) === 'entity') { self.excludedRemovals = (self.excludedRemovals || 0) + 1; return; }
-                var nm = displayName(ent) || ent.title || '';
-                // The files it has, so a removal that keeps them can still offer to delete them after.
-                var files = (ent.files || ent.visual_files || []).map(function (f) { return String(f.id); }).filter(Boolean);
-                self.hits.push({ typeKey: t.key, entId: String(ent.id), entName: nm, field: '(entity)', cat: 'remove',
-                  shape: 'remove', label: 'Removed', slot: null, before: nm, after: 'remove', checked: true, files: files });
-              });
+            list.forEach(function (ent) {
+              // Left alone means not removed either.
+              if (exclusionOf(x, t.key, ent) === 'entity') { self.excludedRemovals = (self.excludedRemovals || 0) + 1; return; }
+              var nm = displayName(ent) || ent.title || '';
+              // The files it has, so a removal that keeps them can still offer to delete them after.
+              var files = (ent.files || ent.visual_files || []).map(function (f) { return String(f.id); }).filter(Boolean);
+              self.hits.push({ typeKey: t.key, entId: String(ent.id), entName: nm, untitled: !(ent.title || ent.name) || undefined, field: '(entity)', cat: 'remove',
+                shape: 'remove', label: 'Removed', slot: null, before: nm, after: 'remove', checked: true, files: files });
+            });
             });
         });
       }, Promise.resolve());
@@ -3369,6 +3485,12 @@
       this.msg('INFO', 'Left alone: ' + plural(owners.length, 'custom field') + ' another ᝯㄝₓ plugin keeps - ' +
         owners.map(function (k) { return '"' + k + '"'; }).join(', ') + '. Rewriting one would break its owner.');
     }
+    // ᝯㄝₓ Annotator's notes are your own words, left as written like every field a sibling keeps - the names and links in them
+    // too (the user, 2026-11-14, Annotator's design Q12: "Name it in its report").
+    if (this.rules.goals.anonymize && this.ownedSeen[NOTES_FIELD]) {
+      this.msg('WARN', 'Anonymize is on, but ᝯㄝₓ Annotator\'s annotations, "' + NOTES_FIELD + '", are left as written - the names, links ' +
+        'and times in them still lead back to the originals.');
+    }
     if (this.ownedTagsSeen.length) {
       this.msg('INFO', 'Left alone: ' + plural(this.ownedTagsSeen.length, 'tag') + ' a ᝯㄝₓ plugin\'s settings name - ' +
         this.ownedTagsSeen.join(', ') + '. Renamed, the setting would name nothing.');
@@ -3376,7 +3498,7 @@
     var ex = this.excludedSeen, x = this.excl;
     if (ex.entity || ex.image || this.excludedRemovals) {
       var why = function (tag, field) {
-        return [tag ? 'carrying the tag "' + tag + '"' : '', field ? 'holding the custom field "' + field + '"' : '']
+        return [tag ? 'carrying the tag ' + tagQuoted(tag) : '', field ? 'holding the custom field "' + field + '"' : '']
           .filter(Boolean).join(' or ');
       };
       this.msg('INFO', 'Left alone, as Exclusions says: ' + [
@@ -3392,9 +3514,9 @@
     }
     if (this.lockedOut) {
       this.msg('INFO', 'Left out: ' + plural(this.lockedOut, 'custom field value') + ' in fields ' + CFBE_NAME +
-        '’s Locked Custom Fields locks.');
+        '\'s Locked Custom Fields locks.');
     }
-    // What Undo History has no place for, said before Proceed rather than after it.
+    // What Undo History has no place for, said before Apply N Changes rather than after it.
     var unkept = [];
     if (this.hits.some(function (h) { return h.field === 'stash_ids'; })) unkept.push('stash-ids');
     if (this.hits.some(function (h) { return h.typeKey === 'markers'; })) unkept.push('scene marker titles');
@@ -3465,7 +3587,7 @@
   // ── The filters ───────────────────────────────────────────────────────────
   //
   // Only the types and the kinds of data the scan found changes in. A filter decides what
-  // is shown and what Proceed covers; it never touches a tick.
+  // is shown and what Apply N Changes covers; it never touches a tick.
   Run.prototype.buildFilters = function () {
     var self = this;
     this.typeRow.textContent = '';
@@ -3520,7 +3642,7 @@
     var toggles = this.toggles(), busy = this.state !== 'listing';
     toggles.forEach(function (b) {
       b.disabled = busy;
-      b.title = busy ? 'Not while this dialog is working - what Proceed covers was decided when it started.'
+      b.title = busy ? '# Not while this dialog is working\nWhat **Apply N Changes** covers was decided when it started.'
         : 'Show or hide these lines. A hidden line is not written.';
     });
     this.allOnBtn.disabled = busy || !toggles.length || toggles.every(function (b) { return b._bag[b._key]; });
@@ -3625,9 +3747,11 @@
           return api ? api.descriptions().then(function (m) { list.forEach(function (h) { settle(h, (m || {})[h.entId]); }); }) : null;
         }
         if (type === 'markers') {
-          return gqlRequest('query DSP_PageMarkers($ids: [ID!]) { findSceneMarkers(ids: $ids) { scene_markers { id title } } }',
-            { ids: list.map(function (h) { return h.entId; }) }).then(function (d) {
-            ((d.findSceneMarkers || {}).scene_markers || []).forEach(function (m) {
+          // Through Core's `readByIds`: a marker deleted since only missing from the answer (the user, 2026-11-09).
+          return C.readByIds(list.map(function (h) { return h.entId; }), function (some) {
+            return gqlRequest('query DSP_PageMarkers($ids: [ID!]) { findSceneMarkers(ids: $ids) { scene_markers { id title } } }', { ids: some });
+          }).then(function (d) {
+            (((d || {}).findSceneMarkers || {}).scene_markers || []).forEach(function (m) {
               list.forEach(function (h) { if (h.entId === String(m.id)) settle(h, m.title); });
             });
           });
@@ -3691,14 +3815,19 @@
   Run.prototype.entityLabel = function (h) {
     var spec = ENTITIES[h.typeKey];
     if (spec.noId) return spec.label + ' "' + h.entName + '"';
-    return spec.label + ' ' + h.entId + ' "' + (h.entName || '(untitled)') + '"';
+    // Its id in brackets after the name (`id-brackets.md`); no title: "Untitled Scene beach.mp4 [12]" (Core's `entityText`).
+    return (h.entName && h.typeKey === 'tags' ? spec.label + ' ' + tagQuoted(h.entName, h.entId)
+      : C.entityText(spec.label, h.untitled ? '' : h.entName, h.untitled ? h.entName : '')) + ' [' + h.entId + ']';
   };
 
+  // A write's flash is for the rows in view as it ends: one on another page or filtered out would ring long after, when nothing changes.
+  Run.prototype.settledDrawn = function () { this.hits.forEach(function (h) { h.settled = false; }); };
   Run.prototype.hitRow = function (h) {
     var self = this;
     // A div with a click of its own rather than a `<label>`: the row holds a link to the
     // entity, and a label would tick the line on the way out to it.
     var row = el('div', 'dsp-hitrow' + (h.done ? ' dsp-hitrow-off' : ''));
+    if (h.settled) { h.settled = false; C.updated(row); }
     var box = el('input');
     box.type = 'checkbox';
     box.checked = h.checked !== false;
@@ -3711,39 +3840,44 @@
       self.syncFooter();
     }
     box.addEventListener('change', function () { set(!!box.checked); });
-    row.addEventListener('click', function (ev) {
-      var t = ev && ev.target;
-      if (t === box || (t && t.tagName === 'A')) return;
-      set(!box.checked);
-    });
+    // On the words only, a Shift-click there a range (Core's `tickLine`).
+    C.tickLine(row, box, function () { set(!box.checked); });
     row.appendChild(box);
     var route = ENTITIES[h.typeKey].route;
     if (route) {
-      var link = el('a', 'dsp-ent', (h.entName || '(untitled)') + ' (' + h.entId + ')');
+      // With no title, its file in italics (Core's `gttx-file`; the user, 2026-11-16: "Go ahead as suggested").
+      var link = el('a', 'dsp-ent' + (h.untitled && h.entName ? ' gttx-file' : ''), (h.entName || C.entityText(ENTITIES[h.typeKey].label, '', '')) + idTag(h.entId, h.entName));
       link.href = route + h.entId;
       link.target = linkTarget();
       link.rel = 'noopener noreferrer';
       entityTip(link, h.typeKey, h.entId);
+      if (h.untitled && h.entName) C.fileLink(link, h.typeKey, h.entId, h.entName);   // two of one file name: each its path
       row.appendChild(link);
     } else {
-      row.appendChild(el('span', 'dsp-ent', (h.entName || '(untitled)') + (ENTITIES[h.typeKey].noId ? '' : ' (' + h.entId + ')')));
+      row.appendChild(el('span', 'dsp-ent' + (h.untitled && h.entName ? ' gttx-file' : ''), (h.entName || C.entityText(ENTITIES[h.typeKey].label, '', '')) + (ENTITIES[h.typeKey].noId ? '' : idTag(h.entId, h.entName))));
     }
     var attr = row.appendChild(el('span', 'dsp-attr', ENTITIES[h.typeKey].label + ' · ' + hitLabel(h)));
     if (h.shape === 'remove') C.markLevel(attr, 'strong');
     var a = valueText(h, 'before'), b = valueText(h, 'after');
     var wholeA = valueText(h, 'before', true), wholeB = valueText(h, 'after', true);
-    var was = el('span', 'dsp-before'), now = el('span', 'dsp-after', '→ ');
+    // The arrow between the two, off their black grounds.
+    var was = el('span', 'dsp-before dsp-diffval'), arrow = el('span', 'dsp-arrow', '→ '), now = el('span', 'dsp-after dsp-diffval');
     if (a !== wholeA || b !== wholeB) {
+      was.className += ' dsp-split';
+      now.className += ' dsp-split';
       var parts = changedParts(wholeA, wholeB);
       drawParts(was, parts[0]);
       drawParts(now, parts[1]);
+      was.setAttribute('data-gttx-whole', wholeA);   // and a copy takes it whole (Core's `copyWhole`)
+      now.setAttribute('data-gttx-whole', wholeB);
     } else {
       was.textContent = a;
-      now.textContent = '→ ' + b;
+      now.textContent = b;
     }
     was.title = wholeA;
     now.title = wholeB;
     row.appendChild(was);
+    row.appendChild(arrow);
     row.appendChild(now);
     return row;
   };
@@ -3778,17 +3912,17 @@
   // ── Writing ───────────────────────────────────────────────────────────────
 
   Run.prototype.go = function () {
-    if (this.changes.length) { this.undo(); return; }
-    var self = this, lost = this.unkeptUndo(this.plan());
-    if (!lost.length) { this.apply(); return; }
-    if (this._armedKey !== 'goBtn') {
-      this.msg('WARN', 'This run will have no Undo for ' + lost.join(', nor for ') + '. Press Proceed again within ' +
-        ARM_SECONDS + ' seconds to write it anyway.');
+    if (this.changes.length) return;   // written: Undo has its own button
+    // Where part of the run has no Undo it asks whatever Core's switches say (`always`), the part said at the first press; else
+    // it is an other write (the user, 2026-11-25: "DSP's Apply: only when part of the run has no Undo, as before").
+    var lost = this.unkeptUndo(this.plan());
+    if (lost.length && this.confirming !== this.goBtn) {
+      this.msg('WARN', 'This run will have no Undo for ' + lost.join(', nor for ') + '. Press again to write it anyway.');
     }
-    this.armed('goBtn', function () { return self.apply(); });
+    if (C.pressTwice(this, this.goBtn, lost.length ? 'always' : 'write', 'confirm')) this.apply();
   };
 
-  // What no Undo will cover once this plan is written, said before Proceed: an entity picture
+  // What no Undo will cover once this plan is written, said before Apply N Changes: an entity picture
   // never is; past UNDO_KEEP the dialog keeps no copy, so Undo History is the only way back, and it
   // drops a run over half its Size Limit and, under Core's Record Library-Wide Image Writes off,
   // leaves Image entities out.
@@ -3801,19 +3935,19 @@
     p.entities.forEach(function (e) { e.hits.forEach(function (h) { if (h.shape === 'counter') counters++; }); });
     if (counters) {
       lost.push(plural(counters, 'counter') + ' (O-counter, play count, resume time): Undo History cannot put one back, ' +
-        (p.entities.length <= UNDO_KEEP ? 'only this dialog\u2019s Undo while it stays open'
+        (p.entities.length <= UNDO_KEEP ? 'only this dialog\'s Undo while it stays open'
           : 'and past ' + UNDO_KEEP + ' entities the dialog keeps no copy, so nothing does'));
     }
     if (p.entities.length <= UNDO_KEEP) return lost;
     if (!this.recordUndo) return ['any of it: Record in Undo History is off, and the dialog keeps no copy past ' + UNDO_KEEP + ' entities'];
     var lim = coop().journal.limits(), mb = function (n) { return Math.ceil(n / 1048576) + ' MB'; };
     if (this.journalBytes > lim.bytes / 2) {
-      return ['any of it: at about ' + mb(this.journalBytes) + ' it is over half Undo History\u2019s Size Limit (' +
+      return ['any of it: at about ' + mb(this.journalBytes) + ' it is over half Undo History\'s Size Limit (' +
         mb(lim.bytes) + '), which records it whole or not at all'];
     }
     var images = p.entities.filter(function (e) { return e.typeKey === 'images'; }).length;
     return lost.concat(images && !lim.imageRuns ? [plural(images, 'Image entity', 'Image entities') +
-      ': ᝯㄝₓ Core\u2019s Record Library-Wide Image Writes is off'] : []);
+      ': ᝯㄝₓ Core\'s Record Library-Wide Image Writes is off'] : []);
   };
 
   // One write per entity, carrying every ticked change it has - none for an entity that is to be
@@ -3826,7 +3960,7 @@
     hits.forEach(function (h) {
       var key = h.typeKey + '/' + h.entId;
       if (h.shape === 'remove' || gone[key]) return;
-      if (!by[key]) { by[key] = { typeKey: h.typeKey, entId: h.entId, entName: h.entName, hits: [] }; order.push(key); }
+      if (!by[key]) { by[key] = { typeKey: h.typeKey, entId: h.entId, entName: h.entName, untitled: h.untitled, hits: [] }; order.push(key); }
       by[key].hits.push(h);
     });
     return { entities: order.map(function (k) { return by[k]; }), removals: removals };
@@ -3869,12 +4003,14 @@
       self.wrote = true;
       self.setState('listing');
       self.renderHits();
+      self.settledDrawn();
       return self.finalCheck();
     }, function (e) {
       lease.release();
       self.wrote = true;
       self.setState('listing');
       self.renderHits();
+      self.settledDrawn();
       self.msg('ERROR', 'The write stopped: ' + (e && e.message ? e.message : String(e)));
       self.checkPhrase = 'not run, since the write stopped.';
     }).then(function () { if (!self.closed) self.summarize(); });
@@ -3898,9 +4034,9 @@
       l.unticked ? num(l.unticked) + ' unticked' : '', l.hidden ? num(l.hidden) + ' filtered out' : ''].filter(Boolean).join(' · ');
   }
 
-  // The closing block, once Proceed and its final check are done: what was written, removed and left,
+  // The closing block, once Apply N Changes and its final check are done: what was written, removed and left,
   // the log's warnings and errors - each count narrowing the log to its lines - and the check's word.
-  // The progress line opens with the same figures; Copy log and Save log carry the block.
+  // The progress line opens with the same figures; Copy Log and Save Log carry the block.
   var SUMMARY_WORD = { names: 'names', text: 'details', links: 'links', fields: 'custom fields', fieldnames: 'custom field names', facts: 'facts',
     dates: 'dates', ratings: 'ratings', filters: 'saved filters', files: 'files', images: 'images' };
   Run.prototype.summarize = function () {
@@ -3962,7 +4098,7 @@
   // must come out the same the next time. The record of the names this run made goes with every
   // write that made one, so the next run knows them for pseudonyms (`isInvented`).
   // Each is taken into memory only once the settings write succeeds: after a failed one, the next
-  // Proceed stores them all again.
+  // Apply N Changes stores them all again.
   Run.prototype.storeSalt = function () {
     var self = this, fresh = (this.ctxBase && this.ctxBase.namer ? this.ctxBase.namer.fresh : []).filter(function (k) {
       return !hasOwn(self.record, k);
@@ -3993,7 +4129,7 @@
   };
 
   // The two exclusion fields, documented in Custom Fields Bulk Editor's description store where they
-  // have no description yet - with a Proceed, not on a page: nothing is written without a plan in front of it.
+  // have no description yet - with an Apply N Changes, not on a page: nothing is written without a plan in front of it.
   var EXCLUSION_DESCRIPTIONS = {
     entityField: 'Set to anything, keeps ' + PLUGIN_NAME + ' from changing this entity at all: its name, text, ' +
       'images and files stay as they are, it is not removed, and its name is not replaced where other entities ' +
@@ -4038,11 +4174,12 @@
     if (ent.typeKey === 'filters') return this.buildFilterUpdate(ent);
     if (ent.typeKey === 'descriptions') return this.buildDescriptionUpdate(ent);
     if (ent.typeKey === 'markers') {
-      return gqlRequest('query DSP_Marker($id: ID!) { findSceneMarkers(ids: [$id]) { scene_markers { id title } } }',
-        { id: ent.entId }).then(function (data) {
-        var live = ((data.findSceneMarkers || {}).scene_markers || [])[0];
+      return C.readByIds([ent.entId], function (some) {
+        return gqlRequest('query DSP_Marker($id: ID!) { findSceneMarkers(ids: [$id]) { scene_markers { id title } } }', { id: some[0] });
+      }).then(function (data) {
+        var live = (((data || {}).findSceneMarkers || {}).scene_markers || [])[0];
         var h = ent.hits[0];
-        if (!live) throw new Error('Marker ' + ent.entId + ' no longer exists.');
+        if (!live) throw new Error('Marker [' + ent.entId + '] no longer exists.');
         if (hashOf(live.title) !== h.hash) { self.moved(ent, h); return null; }
         return { spec: spec, input: { id: ent.entId, title: self.recompute(h, live.title) }, before: { id: ent.entId, title: live.title },
           count: 1, hits: ent.hits, noJournal: true };
@@ -4050,7 +4187,7 @@
     }
     return gqlRequest(rereadQuery(spec, ent.hits), { id: ent.entId }).then(function (data) {
       var live = data[spec.one];
-      if (!live) throw new Error(spec.label + ' ' + ent.entId + ' no longer exists.');
+      if (!live) throw new Error(spec.label + ' [' + ent.entId + '] no longer exists.');
       var input = { id: ent.entId }, before = { id: ent.entId }, partial = {}, oldPartial = {}, n = 0, done = [];
       var images = [], moves = [], remove = [], notes = [], renames = [], beforeRemove = [], counters = [];
       ent.hits.forEach(function (h) {
@@ -4127,6 +4264,7 @@
         return p.then(function () { return self.drawImage(ent, h, input, pair[1]); }).then(function (r) {
           if (r.keep) {
             h.done = true;
+            h.settled = true;
             self.imagesKept++;
             notes.push(hitLabel(h).toLowerCase() + ' left alone - ' + (r.keep === 'blurred' ? 'blurred' : 'drawn') +
               ' by De-Spicer already');
@@ -4211,7 +4349,7 @@
     });
   };
 
-  // Left out of every later Proceed: written now, it would only be found moved again. A Rescan lists it afresh.
+  // Left out of every later Apply N Changes: written now, it would only be found moved again. A Rescan lists it afresh.
   Run.prototype.moved = function (ent, h) {
     h.moved = true;
     this.entityLine('WARN', ent, ': ' + hitLabel(h) + ' has changed since the scan and is left alone.');
@@ -4222,7 +4360,7 @@
     return gqlRequest('query DSP_Filters { findSavedFilters { id mode name find_filter { q page per_page sort direction } ' +
       'object_filter ui_options } }', null).then(function (data) {
       var live = (data.findSavedFilters || []).filter(function (f) { return String(f.id) === ent.entId; })[0];
-      if (!live) throw new Error('Saved filter ' + ent.entId + ' no longer exists.');
+      if (!live) throw new Error('Saved filter [' + ent.entId + '] no longer exists.');
       var after = { id: live.id, mode: live.mode, name: live.name, find_filter: live.find_filter,
         object_filter: live.object_filter, ui_options: live.ui_options };
       var back = JSON.parse(JSON.stringify(after)), n = 0, done = [];
@@ -4348,13 +4486,13 @@
             var kept = pass && !job.write && !job.noJournal;
             if (self.undoKept) {
               entry = { spec: job.spec, input: job.before, write: job.write, label: what,
-                run: kept ? pass.id : null, moves: [], counters: [], sceneName: ent.entName };
+                run: kept ? pass.id : null, moves: [], counters: [], sceneName: ent.entName, sceneFile: !!(ent.untitled && ent.entName) };
               self.changes.push(entry);
             }
             if (kept && Object.keys(job.input).length > 1) {
-              pass.add(job.spec.key, job.input.id, ent.entName || '', withoutImages(job.input), job.before);
+              pass.add(job.spec.key, job.input.id, ent.entName || '', withoutImages(job.input), job.before, { file: !!(ent.untitled && ent.entName) });
             }
-            job.hits.forEach(function (h) { if (h.shape !== 'file' && h.shape !== 'counter') h.done = true; });
+            job.hits.forEach(function (h) { if (h.shape !== 'file' && h.shape !== 'counter') { h.done = true; h.settled = true; } });
             return self.resetCounters(job, entry).then(null, function (e) {
               var left = (job.counters || []).filter(function (c) { return !c.hit.done; }).length;
               self.written += job.count - left - moves.length;
@@ -4364,9 +4502,11 @@
             }).then(function () {
               // Named in Undo History as the scene's other fields are, never "untitled".
               job.sceneName = ent.entName;
+              job.sceneFile = !!(ent.untitled && ent.entName);
               return self.moveFiles(job, pass, false, function (mv) {
                 if (entry) entry.moves.push(mv);
                 mv.hit.done = true;
+                mv.hit.settled = true;
               }).then(null, function (e) {
                 var left = moves.filter(function (mv) { return !mv.hit.done; }).length;
                 self.written += job.count - left;
@@ -4407,18 +4547,19 @@
     return (job.counters || []).reduce(function (p, c) {
       return p.then(function () { return counterWrite(id, c, false); }).then(function () {
         c.hit.done = true;
+        c.hit.settled = true;
         if (entry) entry.counters.push(c);
       });
     }, Promise.resolve());
   };
 
-  // A scene's files, one move each, in the folder they are in: Stash refuses a name already taken
-  // there, which lands as that file's error. Recorded in Undo History as Scene Filename Manager
-  // records its own: `files.<file id>`, from and to.
   // What Stash's Clean takes, said wherever this plugin points to it.
   var CLEAN_WARNING = 'Clean removes every entry whose file is not on the disk or is outside Stash\'s library folders - ' +
     'in a copy whose folders point elsewhere, every entry';
   var MISSING_FILE = /cannot find the (?:file|path) specified|no such file or directory/i;
+  // A scene's files, one move each, in the folder they are in: Stash refuses a name already taken
+  // there, which lands as that file's error. Recorded in Undo History as Scene Filename Manager
+  // records its own: `files.<file id>`, from and to.
   Run.prototype.moveFiles = function (job, pass, back, landed) {
     var moves = job.moves || [];
     return moves.reduce(function (p, mv) {
@@ -4437,7 +4578,7 @@
           })
           .then(function () {
             if (pass) {
-              pass.entries([{ type: 'scenes', id: String(job.input ? job.input.id : job.id), name: job.sceneName || '',
+              pass.entries([{ type: 'scenes', id: String(job.input ? job.input.id : job.id), name: job.sceneName || '', file: job.sceneFile || undefined,
                 field: 'files.' + mv.file, before: from, after: to, folder: mv.folder }]);
             }
             if (landed) landed(mv);
@@ -4447,7 +4588,7 @@
   };
 
   // The removals, type by type in `REMOVE_TYPES` order, fifty ids a request, at the level the
-  // dialog says. Nothing here is undone or recorded: the log said so before Proceed.
+  // dialog says. Nothing here is undone or recorded: the log said so before Apply N Changes.
   var REMOVE_MUTATION = {
     markers: { m: 'sceneMarkersDestroy', ids: true }, groups: { m: 'groupsDestroy', ids: true },
     performers: { m: 'performersDestroy', ids: true }, studios: { m: 'studiosDestroy', ids: true },
@@ -4492,16 +4633,16 @@
           : 'mutation DSP_Remove($input: ' + mut.input + '!) { ' + mut.m + '(input: $input) }';
         var vars = mut.ids ? { ids: ids } : { input: { ids: ids, delete_file: level.files, delete_generated: level.generated } };
         return gqlRequest(q, vars).then(function () {
-          job.hits.forEach(function (h) { h.done = true; });
+          job.hits.forEach(function (h) { h.done = true; h.settled = true; });
           // Media kept on the disk by this level, which the final check offers to delete.
           if (!level.files) job.hits.forEach(function (h) { (h.files || []).forEach(function (f) { self.keptFiles.push(f); }); });
           self.removed = (self.removed || 0) + ids.length;
           self.msg('INFO', 'Removed ' + plural(ids.length, ENTITIES[job.key].label.toLowerCase()) + ': ' +
-            job.hits.map(function (h) { return '"' + (h.entName || h.entId) + '" (' + h.entId + ')'; }).join(', ') + '.');
+            job.hits.map(function (h) { return (h.entName && !h.untitled ? '"' + h.entName + '"' : C.entityText(ENTITIES[job.key].label, '', h.entName || '')) + ' [' + h.entId + ']'; }).join(', ') + '.');
         }, function (e) {
           self.failed++;
           job.hits.forEach(function (h) { h.failed = true; });
-          self.msg('ERROR', ENTITIES[job.key].plural + ' not removed (' + ids.join(', ') + '): ' +
+          self.msg('ERROR', ENTITIES[job.key].plural + ' not removed (ids ' + ids.join(', ') + '): ' +
             (e && e.message ? e.message : String(e)));
         });
       });
@@ -4527,7 +4668,7 @@
       return put.then(function () {
         // Each move once, as each counter below: one put back is taken off the list, so a retry
         // after a later failure does not move a file to the name it already has.
-        return self.moveFiles({ moves: (job.moves || []).slice(), id: job.input.id, sceneName: job.sceneName }, pass, true,
+        return self.moveFiles({ moves: (job.moves || []).slice(), id: job.input.id, sceneName: job.sceneName, sceneFile: job.sceneFile }, pass, true,
           function (mv) { job.moves.splice(job.moves.indexOf(mv), 1); });
       }).then(function () {
         // Each counter once: one put back is taken off the list, so a retry does not add it twice.
@@ -4552,9 +4693,10 @@
       self.written = self.changes.length;
       self.doneHead = '';
       // An image written stays written: the backup is the way back for it.
-      self.hits.forEach(function (h) { if (h.shape !== 'image' && h.shape !== 'remove') h.done = false; });
+      self.hits.forEach(function (h) { if (h.shape !== 'image' && h.shape !== 'remove') { if (h.done) h.settled = true; h.done = false; } });
       self.setState('listing');
       self.renderHits();
+      self.settledDrawn();
       self.msg('INFO', 'Undone: ' + plural(undone, 'entity', 'entities') + ' put back' +
         (failed ? ', ' + plural(failed, 'failure') + ' - press Undo again to retry' + (failed === 1 ? ' it' : ' them') : '') + '.');
     });
@@ -4568,40 +4710,20 @@
     this.checkBtn.disabled = busy;
     var n = this.keptFiles.length;
     this.show(this.deleteFilesBtn, n > 0);
-    if (!this._armedKey) this.deleteFilesBtn.textContent = 'Delete Media Files (' + n + ')';
-    this.deleteFilesBtn.title = 'Delete from the disk the ' + plural(n, 'media file') + ' of what this run removed ' +
-      'while keeping its files. Press twice: not even the backup brings them back.';
+    this.deleteFilesBtn.textContent = 'Delete Media Files (' + n + ')' + C.pressDots('always');
+    this.deleteFilesBtn.title = '# Delete from the disk the ' + plural(n, 'media file') + ' of what this run removed ' +
+      'while keeping its files\n!! Press twice: not even the backup brings them back.';
     this.deleteFilesBtn.disabled = busy;
     this.cleanBtn.disabled = busy || !!this.cleanJob;
-    this.cleanBtn.title = this.cleanJob ? 'Stash\'s Clean is running: its progress is under the progress line above.'
-      : 'Start Stash\'s Clean task. ' + CLEAN_WARNING + '. Press twice: nothing brings them back.';
+    this.cleanBtn.title = this.cleanJob ? '# Stash\'s **Clean** is running\nIts progress is under the progress line above.'
+      : '# Start Stash\'s **Clean** task\n' + CLEAN_WARNING + '.\n!! Press twice: nothing brings them back.';
   };
 
-  // A clean-up asks a second press within a few seconds, its caption counting down, before it
-  // runs: nothing it deletes can be brought back.
-  var ARM_SECONDS = 5;
+  // A clean-up asks a second press whatever Core's switches say (`pressTwice`, `always`): nothing it deletes can be brought back.
   Run.prototype.armed = function (key, run) {
-    var self = this, btn = this[key];
-    if (this._armedKey === key) { this.disarm(); return run(); }
-    this.disarm();
-    this._armedKey = key;
-    this._armLabel = btn.textContent;
-    var left = ARM_SECONDS;
-    var tick = function () {
-      btn.textContent = 'Press again to confirm (' + left + ')';
-      if (left-- <= 0) self.disarm();
-    };
-    tick();
-    this._armTimer = setInterval(tick, 1000);
-    return null;
+    return C.pressTwice(this, this[key], 'always', 'confirm') ? run() : null;
   };
-  Run.prototype.disarm = function () {
-    if (this._armTimer) clearInterval(this._armTimer);
-    this._armTimer = null;
-    if (!this._armedKey) return;
-    this[this._armedKey].textContent = this._armLabel;
-    this._armedKey = null;
-  };
+  Run.prototype.disarm = function () { C.pressDisarm(this); };
 
   // The same scan, from the start, into a run of its own that writes nothing and shows nothing:
   // what it lists is what these goals and rules would still change.
@@ -4782,7 +4904,7 @@
   // ── The settings page ─────────────────────────────────────────────────────
   //
   // Core's shared treatment of the group - the description split with the rest behind **Show
-  // more**, a labelled README link, the stale-script banner - and every setting in a row of its
+  // more**, a labeled README link, the stale-script banner - and every setting in a row of its
   // own opening a dialog (Core's `settingsDialog`): a heading, a line saying what is inside,
   // what the settings say now, and a button. Nothing is a row of Stash's own.
   var page = C.settingsPage({
@@ -4809,17 +4931,24 @@
 
   var GOAL_FIELDS = [
     { key: 'a1Anonymize', label: 'Anonymize', warn: 'semi',
-      tip: 'Nothing in the library names a real person, studio, place, site or file.\n\nOn: each kind of data ' +
-        'that follows the goals takes Anonymize\'s treatment - names and custom field values become pseudonyms, ' +
-        'links made-up ones, free text, performer\'s facts and dates are blanked, images replaced by a card, scene ' +
-        'files renamed. Off: they are kept, unless Vanillify asks otherwise. A rule of its own in Rules wins ' +
-        'over either.' },
+      tip: '# Anonymize\n' +
+        'Nothing in the library names a real person, studio, place, site or file.\n' +
+        'On :: each kind of data that follows the goals takes Anonymize\'s treatment:\n' +
+        '- names and custom field values become pseudonyms, links made-up ones\n' +
+        '- free text, performer\'s facts and dates are blanked\n' +
+        '- images replaced by a card\n' +
+        '- scene files renamed\n' +
+        'Off :: they are kept, unless **Vanillify** asks otherwise.\n' +
+        '---\n' +
+        'A rule of its own in **Rules** wins over either.' },
     { key: 'a2Vanillify', label: 'Vanillify', warn: 'semi',
-      tip: 'Nothing in the library\'s text is explicit.\n\nOn: every term in Explicit Terms is rewritten wherever ' +
-        'text is kept - names, free text, custom field values and names, saved filters, file names - and images are blurred ' +
-        'unless Anonymize replaces them. Off: no term is rewritten.\n\nIt makes text inoffensive, not anonymous: ' +
-        'each term has a replacement of its own, so the rewording can be undone, and kept text can be searched ' +
-        'online. Anonymity is Anonymize\'s blank and pseudonym rules.' },
+      tip: '# Vanillify\n' +
+        'Nothing in the library\'s text is explicit.\n' +
+        'On :: every term in **Explicit Terms** is rewritten wherever text is kept - names, free text, custom field values and ' +
+        'names, saved filters, file names - and images are blurred unless **Anonymize** replaces them.\n' +
+        'Off :: no term is rewritten.\n' +
+        '!! It makes text inoffensive, not anonymous: each term has a replacement of its own, so the rewording can be undone, ' +
+        'and kept text can be searched online. Anonymity is **Anonymize**\'s blank and pseudonym rules.' },
   ];
   function goalsSummary(st) {
     return ['Anonymize ', { text: onOff(st.a1Anonymize), hl: st.a1Anonymize ? 'semi' : null }, ', Vanillify ',
@@ -4830,9 +4959,10 @@
     var plural = ENTITIES[t[1]].plural;
     // Two to a line, saved filters - no entity-type - on a line of their own after them.
     return { key: t[0], label: plural, warn: 'semi', half: t[1] !== 'filters',
-      tip: 'Whether a run reads ' + plural.toLowerCase() + '.\n\nOn: they are read, and every rule applies to ' +
-        'them. Off: none is read or changed, and the run is faster for it. The dialog can turn a type on or ' +
-        'off for one run.' };
+      tip: '# ' + plural + ' ((on by default))\nWhether a run reads ' + plural.toLowerCase() + '.\n' +
+        'On :: they are read, and every rule applies to them\n' +
+        'Off :: none is read or changed, and the run is faster for it\n' +
+        '---\nThe dialog can turn a type on or off for one run.' };
   });
   // Saved filters are the ninth switch but no entity-type, so the summary names them apart.
   function typesSummary(st) {
@@ -4854,8 +4984,8 @@
       aside: function (v, boxes) {
         return autoNote(v, { anonymize: boxes.a1Anonymize.checked, vanillify: boxes.a2Vanillify.checked }, k[1]);
       },
-      tip: c.tip + '\n\nAs the goals say: ' + wayLabel(k[1], ANONYMIZE[k[1]]).toLowerCase() + ' under Anonymize; ' +
-        (VANILLIFY[k[1]] ? wayLabel(k[1], VANILLIFY[k[1]]).toLowerCase() : 'kept') + ' under Vanillify alone. Any other ' +
+      tip: c.tip + '\nAs the goals say :: ((default)) ' + wayLabel(k[1], ANONYMIZE[k[1]]).toLowerCase() + ' under **Anonymize**; ' +
+        (VANILLIFY[k[1]] ? wayLabel(k[1], VANILLIFY[k[1]]).toLowerCase() : 'kept') + ' under **Vanillify** alone\n---\nAny other ' +
         'choice holds whatever the goals say.' };
   });
   // Right after Free text, which it narrows: a tag's name is looked for in other text, or only renamed in
@@ -4870,11 +5000,13 @@
         return text === 'pseudonym' || filters !== 'keep' ? ''
           : '→ no effect while Free text is ' + wayLabel('text', text);
       },
-      tip: 'On: a tag\'s name is replaced in free text as other names are - a one-word name in its own family of ' +
-        'tags, a name of several words wherever it appears. Off: a tag is still renamed in its own name field, ' +
-        'but its name is never looked for in other text, as its aliases never are.\n\nTag names are mostly ' +
-        'ordinary words: turn it off where a name of several words, like "Hair Color", reads in your scenes\' ' +
-        'details as a phrase rather than as the tag. On by default.' });
+      tip: '# Tag Names in Free Text ((on by default))\n' +
+        'Tag names are mostly ordinary words: turn it off where a name of several words, like "Hair Color", reads in your ' +
+        'scenes\' details as a phrase rather than as the tag.\n' +
+        'On :: a tag\'s name is replaced in free text as other names are - a one-word name in its own family of tags, a name ' +
+        'of several words wherever it appears.\n' +
+        'Off :: a tag is still renamed in its own name field, but its name is never looked for in other text, as its aliases ' +
+        'never are.' });
   RULE_FIELDS = RULE_FIELDS.concat([{ key: 'd1BlurStrength', label: 'Blur Strength', warn: 'semi', number: true, dflt: '5',
     range: [1, 10], demo: blurDemo,
     // Gray, "(inactive)", while Entity images does not blur - what the goals make of it where it is left to them.
@@ -4882,9 +5014,10 @@
       var w = boxes.c9Images.value;
       return (w === 'auto' ? presetOf({ anonymize: boxes.a1Anonymize.checked, vanillify: boxes.a2Vanillify.checked }, 'images') : w) !== 'blur';
     },
-    tip: 'How strongly an image is blurred where its rule says blur, as a percentage of its longer side - the ' +
-      'side Stash fits a card by, so a wide logo and a photo blur alike: 5 by default, 1 to 10. The sample beside ' +
-      'the slider is blurred as a run would blur it.' }]);
+    tip: '# Blur Strength ((5 by default))\n' +
+      'How strongly an image is blurred where its rule says blur, as a percentage of its longer side - the side Stash fits a ' +
+      'card by, so a wide logo and a photo blur alike: `1` to `10`.\n\n' +
+      'The sample beside the slider is blurred as a run would blur it.' }]);
   function rulesSummary(st) {
     var own = RULE_KEYS.filter(function (k) { return st[k[0]] && st[k[0]] !== 'auto'; });
     var parts = own.length ? [] : ['Every kind of data as the goals say'];
@@ -4910,15 +5043,21 @@
   var REMOVAL_FIELDS = [
     { key: 'e1RemoveTag', label: 'Remove Everything Tagged', text: true, wide: true, warn: true, tag: true,
       mark: function (v) { return C.tagMark(v); },
-      tip: 'The name of a tag: every scene, image, gallery, group, performer, studio and scene marker carrying it, ' +
-        'or any tag under it, is listed for removal - a line each, to untick or keep - and removed after the rest ' +
-        'of the run, never undone. An entity What a Run Reads leaves alone is not removed. Empty, nothing is removed. 🔗 beside the box opens the tag; a red ? says no tag has ' +
-        'that name or alias.' },
+      tip: '# Remove Everything Tagged\n' +
+        'The name of a tag: every scene, image, gallery, group, performer, studio and scene marker carrying it, or any tag ' +
+        'under it, is listed for removal - a line each, to untick or keep.\n' +
+        '!! Never undone: removed after the rest of the run.\n' +
+        'An entity **What a Run Reads** leaves alone is not removed. Empty, nothing is removed.\n' +
+        '---\n' +
+        '🔗 beside the box opens the tag; a red ? says no tag has that name or alias.' },
     { key: 'e2RemoveDeletes', label: 'Removal Deletes', warn: true, dflt: 'generated',
       choices: Object.keys(REMOVE_DELETES).map(function (k) { return [k, REMOVE_DELETES[k].label]; }),
-      tip: 'What a removal deletes with the entity: nothing more, its generated files (previews, sprites, ' +
-        'screenshots), or its media files as well. Media files deleted are gone from the disk, beyond even the ' +
-        'backup. The dialog can choose otherwise for one run.' },
+      tip: '# Removal Deletes\n' +
+        'What a removal deletes with the entity: nothing more, its generated files (previews, sprites, screenshots), or its ' +
+        'media files as well.\n' +
+        '!! Media files deleted: gone from the disk, beyond even the backup.\n' +
+        '---\n' +
+        'The dialog can choose otherwise for one run.' },
   ];
   function removalSummary(st) {
     var tag = trim(st.e1RemoveTag);
@@ -4927,28 +5066,32 @@
       { text: '"' + REMOVE_DELETES[deletesOf(st.e2RemoveDeletes)].label + '"', hl: true }, '.'];
   }
 
-  var EXCLUSION_TAG_TIP = ' Matched by the tag\'s name or an alias, in any case, carried directly - a parent of it does ' +
-    'not count; a marker\'s primary tag counts. The tag itself is left alone too. 🔗 beside the box opens the tag; a red ? ' +
-    'says no tag has that name or alias, so nothing carries it yet, and a run warns and holds Proceed back unless the box ' +
+  var EXCLUSION_TAG_TIP = '\n\nMatched by the tag\'s name or an alias, in any case, carried directly - a parent of it does ' +
+    'not count; a marker\'s primary tag counts. The tag itself is left alone too.\n---\n🔗 beside the box opens the tag; a red ? ' +
+    'says no tag has that name or alias, so nothing carries it yet, and a run warns and holds **Apply N Changes** back unless the box ' +
     'holds its default. Empty, this exclusion is off.';
-  var EXCLUSION_FIELD_TIP = ' Only the presence of the field matters - any value at all, even an empty one. ' +
-    'Scene markers and saved filters have no custom fields. Empty, this exclusion is off.';
+  var EXCLUSION_FIELD_TIP = '\n\nOnly the presence of the field matters - any value at all, even an empty one. ' +
+    'Scene markers and saved filters have no custom fields.\n---\nEmpty, this exclusion is off.';
   var EXCLUSION_FIELDS = [
     { key: 'h1ExcludeEntityWithTagName', warn: 'semi', label: 'Leave Alone Entities Carrying This Tag', text: true, wide: true,
       tag: true, mark: function (v) { return C.tagMark(v); },
-      tip: 'An entity carrying this tag is left out of every run: its name, text, links, facts, images and files ' +
+      tip: '# Leave Alone Entities Carrying This Tag\n' +
+        'An entity carrying this tag is left out of every run: its name, text, links, facts, images and files ' +
         'stay as they are, it is not removed, and its name is not replaced where other entities mention it.' +
         EXCLUSION_TAG_TIP },
     { key: 'h2ExcludeEntityWithCustomFieldName', warn: 'semi', label: 'Leave Alone Entities Marked via This Custom Field', text: true,
       wide: true, cf: true, mark: function (v) { return v ? C.cfTipMark(v) : null; },
-      tip: 'An entity holding this custom field is left out of every run, as with the tag above.' + EXCLUSION_FIELD_TIP },
+      tip: '# Leave Alone Entities Marked via This Custom Field\n' +
+        'An entity holding this custom field is left out of every run, as with the tag above.' + EXCLUSION_FIELD_TIP },
     { key: 'h3ExcludeImageWithTagName', warn: 'semi', label: 'Keep the Image of Entities Carrying This Tag', text: true, wide: true,
       tag: true, mark: function (v) { return C.tagMark(v); },
-      tip: 'An entity carrying this tag keeps its image - neither blurred nor replaced by a card - and the rest of it ' +
+      tip: '# Keep the Image of Entities Carrying This Tag\n' +
+        'An entity carrying this tag keeps its image - neither blurred nor replaced by a card - and the rest of it ' +
         'is rewritten as usual - a studio\'s logo, say.' + EXCLUSION_TAG_TIP },
     { key: 'h4ExcludeImageWithCustomFieldName', warn: 'semi', label: 'Keep the Image of Entities Marked via This Custom Field',
       text: true, wide: true, cf: true, mark: function (v) { return v ? C.cfTipMark(v) : null; },
-      tip: 'An entity holding this custom field keeps its image, as with the tag above.' + EXCLUSION_FIELD_TIP },
+      tip: '# Keep the Image of Entities Marked via This Custom Field\n' +
+        'An entity holding this custom field keeps its image, as with the tag above.' + EXCLUSION_FIELD_TIP },
   ];
   function exclusionSummary(st) {
     var x = exclusionsOf(st);
@@ -4971,23 +5114,26 @@
 
   // Three settings for the one question of what this library is, so either answer is one press:
   // the dialog's All On and All Off say in their tooltips what each end means.
-  var REAL_TIP = 'This library is your real one: a run is recorded in Undo History so it can be undone after the ' +
-    'dialog closes, all but what Record in Undo History names, Stash\'s backup is offered before it, and Scene Filename Manager\'s archive of original ' +
-    'filenames is kept, so its Restore Original Filenames still works.';
-  var COPY_TIP = 'This library is a copy - a second Stash opened on a backup of your library: a run is not ' +
-    'recorded in Undo History, no backup is offered, and Scene Filename Manager\'s archive of original ' +
-    'filenames is cleared, since it names your real files.';
+  var REAL_TIP = '# This library is your real one\n- a run is recorded in **Undo History** so it can be undone after the ' +
+    'dialog closes, all but what **Record in Undo History** names\n- Stash\'s backup is offered before it\n- and Scene Filename Manager\'s archive of original ' +
+    'filenames is kept, so its **Restore Original Filenames** still works';
+  var COPY_TIP = '# This library is a copy\nA second Stash opened on a backup of your library:\n- a run is not ' +
+    'recorded in **Undo History**\n- no backup is offered\n- and Scene Filename Manager\'s archive of original ' +
+    'filenames is cleared, since it names your real files';
   var LIBRARY_FIELDS = [
     { key: 'g1RecordUndo', label: 'Record in Undo History', warn: true,
-      tip: 'On: a run is recorded in ᝯㄝₓ Core\'s Undo History, so it can be undone after the dialog closes - ' +
-        'all but its images, its removals, stash-ids, scene marker titles and saved filters. Off: nothing is ' +
-        'recorded, and Undo in the dialog is the only way back while it stays open.' },
+      tip: '# Record in Undo History ((on by default))\n' +
+        'On: a run is recorded in ᝯㄝₓ Core\'s **Undo History**, so it can be undone after the dialog closes - ' +
+        'all but its images, its removals, stash-ids, scene marker titles and saved filters.\n\nOff: nothing is ' +
+        'recorded, and **Undo** in the dialog is the only way back while it stays open.' },
     { key: 'g2OfferBackup', label: 'Offer Stash\'s Backup First',
-      tip: 'On: the dialog carries Back Up Now, which runs Stash\'s own backup before you press Proceed. Off: it ' +
+      tip: '# Offer Stash\'s Backup First ((on by default))\n' +
+        'On: the dialog carries **Back Up Now**, which runs Stash\'s own backup before you press **Apply N Changes**.\n\nOff: it ' +
         'does not.' },
     { key: 'g3KeepArchive', label: 'Keep Scene Filename Manager\'s Archive', warn: true,
-      tip: 'On: the archive of original filenames ᝯㄝₓ Scene Filename Manager keeps on each scene is left as it ' +
-        'is, so Restore Original Filenames can take a renamed file back. Off: a run lists it to be cleared, a ' +
+      tip: '# Keep Scene Filename Manager\'s Archive ((on by default))\n' +
+        'On: the archive of original filenames ᝯㄝₓ Scene Filename Manager keeps on each scene is left as it ' +
+        'is, so **Restore Original Filenames** can take a renamed file back.\n\nOff: a run lists it to be cleared, a ' +
         'line per scene - it names your real files.' },
   ];
   function librarySummary(st) {
@@ -5024,7 +5170,7 @@
       'settings, in a dialog.',
     [fieldHeading('Entity-Types', 'Which of the eight entity-types a run reads, and whether it reads saved filters, which ' +
       'are not one; what is off is not read at all.', { onTip: 'A run reads every entity-type, and saved filters.',
-      offTip: 'A run reads no entity-type and no saved filter - turn on the ones it should.' })]
+      offTip: '# A run reads no entity-type and no saved filter\nTurn on the ones it should.' })]
       .concat(TYPE_FIELDS, [fieldHeading('Exclusions', 'Entities a run leaves alone, or whose image it keeps, by a tag ' +
         'they carry or a custom field they hold. An entity left alone is not removed either.')], EXCLUSION_FIELDS),
     both(typesSummary, exclusionSummary)),
@@ -5124,10 +5270,12 @@
       self.pluralsSel.appendChild(o);
     });
     this.pluralsSel.value = DEFAULTS.f2Plurals;
-    this.pluralsSel.title = 'How a plural of a term is found and replaced. English: "hand jobs" is found with ' +
-      '"hand job" and becomes "hand massages", and "orgies" is found with "orgy". None: a term is found only as ' +
-      'written, so every plural is a term of its own - for a list in another language. A plural listed as a ' +
-      'term is always found as written.';
+    this.pluralsSel.title = '# Plural Rules\n' +
+      'How a plural of a term is found and replaced.\n' +
+      'English :: `hand jobs` is found with `hand job` and becomes `hand massages`, and `orgies` is found with `orgy`.\n' +
+      'None :: a term is found only as written, so every plural is a term of its own - for a list in another language.\n' +
+      '---\n' +
+      'A plural listed as a term is always found as written.';
     this.pluralsSel.addEventListener('change', function () { self.sync(); });
     bar.appendChild(this.pluralsSel);
     this.filterEl = el('input', 'dsp-textbox');
@@ -5147,16 +5295,19 @@
       self.list.unshift({ from: '', to: '' });
       self.render();
     });
-    this.importBtn = tool('Import YAML...', 'Add the terms of a YAML file - one this editor exported, or any ' +
-      '"term: replacement" lines. A term already listed takes the file\'s replacement.', function () { self.pick(); });
+    this.importBtn = tool('Import YAML...', '# Add the terms of a YAML file\nOne this editor exported, or any ' +
+      '"`term: replacement`" lines. A term already listed takes the file\'s replacement.', function () { self.pick(); });
     this.exportBtn = tool('Export YAML', 'Save the list as it stands here as a YAML file.', function () { self.exportYaml(); });
-    this.defaultsBtn = tool('Restore Defaults', 'Put the list the plugin ships, and English plural rules, back in place ' +
-      'of these. Nothing is stored until Save.', function () {
+    this.defaultsBtn = tool('Restore Defaults', '# Put the list the plugin ships, and English plural rules, back in place ' +
+      'of these\n---\nNothing is stored until **Save**.', function () {
       self.list = parseTerms(defaultTerms());
-      self.pluralsSel.value = DEFAULTS.f2Plurals;
+      if (self.pluralsSel.value !== DEFAULTS.f2Plurals) {
+        self.pluralsSel.value = DEFAULTS.f2Plurals;
+        C.updated(self.pluralsSel);
+      }
       self.render();
     });
-    this.clearBtn = tool('Clear All', 'Take every term out of the list. Nothing is stored until Save; Close keeps ' +
+    this.clearBtn = tool('Clear All', '# Take every term out of the list\n---\nNothing is stored until **Save**; **Close** keeps ' +
       'the list as it was.', function () { self.list = []; self.render(); });
     this.modal.appendChild(bar);
 
@@ -5201,17 +5352,18 @@
       from.type = 'text';
       from.value = t.from;
       from.placeholder = 'term';
-      from.title = 'The term: one word or several. It cannot hold = or start with #, which the stored list ' +
+      from.title = '# The term\nOne word or several. It cannot hold `=` or start with `#`, which the stored list ' +
         'reads as a separator and a note.';
       from.addEventListener('input', function () { t.from = from.value; self.sync(); self.markDups(); });
       var to = el('input', 'dsp-textbox dsp-termto');
       to.type = 'text';
       to.value = t.to;
       to.placeholder = '(removed)';
-      to.title = 'What replaces it, in the case the term was written in. Empty, the term is removed.';
+      to.title = '# What replaces it, in the case the term was written in\nEmpty, the term is removed.';
       to.addEventListener('input', function () { t.to = to.value; self.sync(); self.markDups(); });
       var del = button('×', 'dsp-termdel');
       del.title = 'Take "' + (t.from || 'this term') + '" out of the list.';
+      del.setAttribute('aria-label', del.title);
       del.addEventListener('click', function () {
         var at = self.list.indexOf(t);
         if (at !== -1) self.list.splice(at, 1);
@@ -5272,7 +5424,7 @@
     var moved = this.stored != null && (formatTerms(this.clean()) !== this.stored || this.pluralsSel.value !== this.storedPlurals);
     this.saveBtn.disabled = !moved;
     this.saveBtn.title = this.stored == null ? 'Still reading the current settings.'
-      : moved ? 'Store this list and its plural rules in the Explicit Terms setting.' : 'Nothing has changed since this opened.';
+      : moved ? '# Store this list and its plural rules in the **Explicit Terms** setting' : 'Nothing has changed since this opened.';
     this.clearBtn.disabled = !this.list.length;
     this.exportBtn.disabled = !n;
   };
@@ -5307,7 +5459,7 @@
   };
   TermsEditor.prototype.importText = function (text) {
     var self = this, got = parseTermsYaml(text), added = 0, changed = 0, lang = yamlPlurals(text);
-    if (lang) this.pluralsSel.value = lang;
+    if (lang && lang !== this.pluralsSel.value) { this.pluralsSel.value = lang; C.updated(this.pluralsSel); }
     got.forEach(function (t) {
       var have = self.list.filter(function (x) { return termKey(x.from) === termKey(t.from); })[0];
       if (!have) { self.list.push(t); added++; } else if (have.to !== t.to) { have.to = t.to; changed++; }
@@ -5341,7 +5493,7 @@
     window.addEventListener('load', function () { tick(); });
     window.addEventListener('popstate', function () { setTimeout(tick, 300); });
   }
-  setInterval(tick, TICK_MS);
+  C.pageTick(tick);
   tick();
 
   // The question Find & Replace's Term counts asks of every phrase it counted: is it an Explicit Term,

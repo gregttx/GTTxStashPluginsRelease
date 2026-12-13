@@ -1,0 +1,38 @@
+name: ᝯㄝₓ Stash-Box Sync
+description: "Which of your performers, tags and studios linked to StashDB - or another stash-box - no longer match their entry there? Stash's own batch update rewrites them without showing anything first; this plugin first shows, field by field, what is missing here, what differs and what only your library holds, and which links the stash-box has merged, deleted or never had.\n\nRun it from Settings - Tasks - Plugin Tasks. Nothing is written until you press for it: an official name recorded, an alias added, a missing field taken - each read again first and recorded in ᝯㄝₓ Core's Undo History. Nothing is ever sent to the stash-box. Each field is read as Stash's own tagger reads it, so a difference listed is one the tagger would change. Tag parents are not compared.\n\nThe stash-box is asked directly from the page, with the API key set for it in Stash's settings and no faster than the rate set there. StashDB and the other public stash-boxes work as installed; another stash-box needs its address added to this plugin's files first, as the README says.\n\nRequires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-StashBoxSync/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: Stash topologically sorts on this, so
+  # ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - StashBoxSync.js
+  # The stash-boxes the page may ask directly: Stash adds these to its Content-Security-Policy.
+  # Another stash-box needs its address here, then Reload Plugins.
+  csp:
+    connect-src:
+      - https://stashdb.org
+      - https://fansdb.cc
+      - https://pmvstash.org
+      - https://javstash.org
+      - https://theporndb.net
+tasks:
+  - name: Compare With Stash-Box...
+    description: Compare every performer, tag and studio linked to a stash-box with its entry there, field by field - missing here, different, only here - and list the links the stash-box merged, deleted or does not have. Nothing is written until you press for it, and nothing is ever sent to the stash-box.
+  - name: Find Entities With Multiple Stash-IDs...
+    description: List every performer, tag, studio and scene that holds more than one stash-id, or more than one on the same stash-box - or as many as you set - by type, each with a link to its page and to each of its entries - and, where you ask for it, add a tag of yours to the ones you tick. Read from Stash alone; nothing is written until you press Apply.
+settings:
+  a1CacheDays:
+    displayName: Cache Duration in Days (7 to 365)
+    description: "How long each entry read from a stash-box is kept in this browser, so a Rescan asks the stash-box only for what is older: 7 to 365, clamped. Default 14.\n\nAn entry older than that is read from the stash-box again by the next scan, without asking; where the stash-box does not answer, the old copy is listed and marked. Refresh Cache Now in the dialog reads one stash-box's entries again at once, whatever this says."
+    type: STRING
+  a2FixUrlForms:
+    displayName: Fix URL Forms Without Asking
+    description: "Put a URL written otherwise than on the stash-box into the stash-box's form as the list is drawn, without listing it. On by default.\n\nOn: a URL that differs only by http or https, a leading www., the site's case or a trailing / is rewritten in place - each entity read again first, one log line, one Undo History run that Undo in the dialog takes back. Off: each one is listed as Different - URL form with Take Their URL, to decide one by one."
+    type: BOOLEAN
+  a2bListUnlinked:
+    displayName: List Tags and Performers Not Linked to the Stash-Box as Only Here
+    description: "On a scene, list as Only here each tag and performer linked to another stash-box or to none that the stash-box's entry does not name, with Keep Tag or Keep Performer - its reason or source typed beside it - and Remove unless another stash-box's recorded entry names it. On by default.\n\nOff: only the tags and performers linked to the stash-box compared are listed, and a review kept on one of the others stays as it is, never listed stale. Either way, a tag that a tag below it on the scene implies is no line. Each Keep writes a line in the scene's \"ᱜ╦╦🞮_StashBox_Reviewed\" field, so on a library with many personal tags it lists, and can write, many lines."
+    type: BOOLEAN

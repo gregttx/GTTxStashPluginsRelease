@@ -19,17 +19,13 @@
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
   //
-  // These used to be copies in this file, pinned byte-identical by a test that could
-  // prove the copies agreed and never that this plugin could run one. They are bound
-  // here instead: `ui: requires:` in the .yml is topologically sorted by Stash and
+  // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
-  // Binding rather than looking up per call is what keeps every call site below
-  // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.27.0 or newer, told by the newest export it binds (`sharedRead`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.sharedRead !== 'function') {
-    var NAME = 'ᝯㄝₓ Tag Bundle Clipboard', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.27.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Tag Bundle Clipboard', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[tbc] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -54,11 +50,14 @@
     mark();
     return;
   }
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idMarks = C.idMarks || function (n) { return n; };
   // Shared with every ᝯㄝₓ plugin, from Core.
   var nptApi = C.nptApi, button = C.button;
+  var tagText = C.tagText, tagDecor = C.tagDecor;
   var hasOwn = C.hasOwn, el = C.el, gqlRequest = C.gqlRequest,
-    tipText = C.tipText, tagTipNames = C.tagTipNames, displayName = C.displayName, pickControl = C.pickControl,
-    findEditContainer = C.findEditContainer, coop = C.coop, domBus = C.domBus, plural = C.plural,
+    tipText = C.tipText, tagTipNames = C.tagTipNames, pickControl = C.pickControl,
+    findEditContainer = C.findEditContainer, coop = C.coop, plural = C.plural,
     copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, holdWidth = C.holdWidth, tagTip = C.tagTip,
     staleReloadButton = C.staleReloadButton, ensureRowSpacing = C.ensureRowSpacing,
     insertBeforeImportantAction = C.insertBeforeImportantAction,
@@ -80,12 +79,11 @@
   // The one version that proves anything. The settings page reads the manifest over
   // GraphQL and goes current the moment plugins are reloaded, while the browser can
   // still be running a script it cached before the edit - so a heading reading one
-  // version over the previous one's behaviour is the normal look of a stale script,
+  // version over the previous one's behavior is the normal look of a stale script,
   // not a contradiction.
   // This constant travels inside the file. Bump it with the manifest and the yml;
   // the `version` suite fails if the three disagree.
-  //
-  var PLUGIN_VERSION = '4.0.0';
+  var PLUGIN_VERSION = '5.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is told
   // apart from one that never loaded at all: banner plus error means the new code is
@@ -140,7 +138,7 @@
   //                placement gap that keeps PropagateTagsAndPerformers from giving
   //                its two marker paths a source button.
   //
-  // `route` recognises the page, `one` and `fields` name the entity for the bundle
+  // `route` recognizes the page, `one` and `fields` name the entity for the bundle
   // label. Nothing here names a mutation, because this plugin makes none.
   var ENTITIES = {
     scene: {
@@ -186,12 +184,11 @@
     return null;
   }
 
-  // `Scene "Cool Shoot" (42)`. The one shape every label in this plugin takes, so a
-  // bundle in the picker and an entity in a log line read the same way.
+  // `Scene "Cool Shoot" [42]`, as Core names an entity; one with no title by its file, `Untitled Scene cool.mp4 [42]`. The one
+  // shape every label in this plugin takes, so a bundle in the picker and an entity in a log line read the same way.
   function entityLabel(type, ent, id) {
-    var e = ENTITIES[type];
-    var name = displayName(ent);
-    return (e ? e.label : type) + (name ? ' "' + name + '"' : '') + ' (' + id + ')';
+    var e = ENTITIES[type], own = (ent && (ent.title || ent.name)) || '';
+    return C.entityText(e ? e.label : type, own, own ? '' : C.entityFile(ent)) + ' [' + id + ']';
   }
 
   // ── Settings ──────────────────────────────────────────────────────────────
@@ -205,6 +202,8 @@
     b1CopyKeys: 't c',
     b2PasteKeys: 't v',
   };
+  // Every setting's default, for Core's Reset to Default Settings.
+  C.settingDefaults(PLUGIN_ID, function () { return DEFAULTS; });
   // Shown in its box on Stash's settings page from its first paint (Core's `showDefaults`),
   // so the box says the 5 in force rather than standing empty.
   showDefaults(PLUGIN_ID, function () { return { a1MaxBundles: DEFAULTS.a1MaxBundles }; });
@@ -245,7 +244,7 @@
   //                        there is no path id that would not be a lie.
   //
   // What it does register is the ordering priority, because its buttons genuinely do
-  // share a row with two other plugins' - `insertOrdered` below. 5 sits under
+  // share a row with two other plugins' - Core's `insertBeforeImportantAction` places them. 5 sits under
   // PropagateTagsAndPerformers' 10 and MergePerformerTagsToScenes' 20, so these land
   // furthest from Save/Delete, which is right for the most casual pair of buttons in
   // the repo.
@@ -254,7 +253,7 @@
   // ── Button gating diagnostics ────────────────────────────────────────────
   //
   // Core's `[tbc gate]` channel: off unless `__GTTx__.StashPluginCoop.logButtonVisInfo = true`
-  // is typed into the browser console (or Dev Mods' Debug is on), read at call time so it
+  // is typed into the browser console (or Dev Mods' Log Button Visibility to the Browser Console is on), read at call time so it
   // takes effect on the next tick. On the shared object because every plugin here that
   // draws a button into these rows answers to it, and "why is this button missing" is
   // rarely a question about only one of them. `once` prints a channel's line only when it
@@ -388,8 +387,8 @@
 
   // ── The tag hierarchy ─────────────────────────────────────────────────────
   //
-  // Fetched once, on the first dialog that needs it, and kept for the life of the
-  // page. It buys two things at once, which is why it is one query rather than two:
+  // Fetched by each paste dialog as it opens, and kept until the next one does (`_graph`
+  // is dropped there). It buys two things at once, which is why it is one query rather than two:
   // the hover text on a tag row (aliases, parents, children, description) and the
   // ancestor/descendant walks Prune and Roll-Up are defined in terms of.
   //
@@ -406,9 +405,8 @@
   var _graph = null, _graphWait = null;
 
   // Everything here is for the hover text and for naming a row: the parent edge is
-  // what the hover shows and what the child edge is inverted from. Nothing in this
-  // file evaluates a tag exclusion any more, so the fields no longer depend on the
-  // sibling's settings and the query is a constant again.
+  // what the hover shows and what the child edge is inverted from. No field a tag
+  // exclusion is read from: those are the sibling's to evaluate.
   var TAG_GRAPH_QUERY = 'query TBCTagGraph { findTags(filter: { per_page: -1 }) ' +
     '{ tags { id name sort_name description aliases parents { id } } } }';
 
@@ -461,27 +459,29 @@
     return String((g && g.sort_name) || tag.name || '').toLowerCase();
   }
 
-  // The hover text on a tag row. A plain `title`, not the settings page's built
-  // tooltip: that one exists because Stash's own opens under the pointer over the very
-  // text it is explaining, and a tag row has no such problem - the native box is free,
-  // it wraps, and it is reachable by keyboard.
+  // The hover text on a tag row: a `title`, which Core draws.
   var TIP_DESC_CHARS = 240;   // Core's own cap on a description excerpt
+  // Laid out by Core, each name before its value a row (the user, 2026-11-18: "make the 'Tag' and 'Reason:' a different font to distinguish from the following values? Do same in
+  // other places with name value"; "do scope (b)").
   function tagTitle(tag) {
-    var lines = [tag.name];
+    var lines = ['# ' + C.tipEsc(tagText(tag.name, tag.id))];
     var g = _graph && _graph.byId[String(tag.id)];
     if (!g) return lines.join('\n');
     var aliases = tagTipNames(g.aliases);
-    if (aliases) lines.push('Also: ' + aliases);
-    var parents = tagTipNames((g.parents || []).map(function (p) { return graphName(p.id); })
-      .filter(function (n) { return !!n; }).sort());
-    if (parents) lines.push('Parents: ' + parents);
-    var children = tagTipNames((_graph.children[String(tag.id)] || []).map(graphName)
-      .filter(function (n) { return !!n; }).sort());
-    if (children) lines.push('Children: ' + children);
+    if (aliases) lines.push('Also :: ' + C.tipEsc(aliases));
+    // Tags as `{ name, id }`, which Core's list names with their synthetic marks; sorted by the stored name.
+    var named = function (id) { var n = graphName(id); return n ? { name: n, id: id } : null; };
+    var byName = function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; };
+    var parents = tagTipNames((g.parents || []).map(function (p) { return named(p.id); })
+      .filter(Boolean).sort(byName), true);
+    if (parents) lines.push('Parents :: ' + C.tipEsc(parents));
+    var children = tagTipNames((_graph.children[String(tag.id)] || []).map(named)
+      .filter(Boolean).sort(byName), true);
+    if (children) lines.push('Children :: ' + C.tipEsc(children));
     // Capped like Core's own tag tooltip: a hub tag's children or a long description
     // would otherwise make a box taller than the screen.
     var desc = tipText(g.description);
-    if (desc) lines.push('', desc.length > TIP_DESC_CHARS ? desc.slice(0, TIP_DESC_CHARS) + '…' : desc);
+    if (desc) lines.push('', C.tipEsc(desc.length > TIP_DESC_CHARS ? desc.slice(0, TIP_DESC_CHARS) + '…' : desc));
     return lines.join('\n');
   }
 
@@ -502,37 +502,27 @@
   // change between two presses. It is a module variable so the choice survives closing
   // the dialog, and is deliberately not persisted past a reload - `as they are` is the
   // answer nobody has to think about, and it is where every page starts.
-  // ── NormalizeParentTags' exclusion rules, mirrored ────────────────────────
+  // ── NormalizeParentTags' two operations, asked for ───────────────────────
   //
   // **Prune and Roll-Up are only offered where `NormalizeParentTags` is loaded in this
   // page, and they are computed by it rather than here.** Both halves are the same
   // decision: these two operations are that plugin's, and a borrowed operation that
   // ignored the owner's "never touch this tag" settings would be worse than not
   // offering it - the user would have one plugin protecting a tag and another quietly
-  // acting on it in the same library.
-  //
-  // This file used to mirror those settings: `splitTerms`, `nameMatchesAny` and
-  // `blockReason` were copied from it byte-for-byte, with a scan that named any
-  // exclusion key it did not recognise so a newer sibling could not drift past
-  // silently. That scan working as designed is what retired the copy - a plugin whose
-  // best answer to "is this still right?" is "here is what I could not check" should
-  // stop guessing and ask. Everything the copy did is now one `prepare()` call:
+  // acting on it in the same library. So everything is one `prepare()` call:
   //
   //   - a new exclusion filter over there applies here the day it ships, with nothing
   //     to update and nothing to warn about;
-  //   - `autoMode` is a **question** rather than a settings read, so the day that
-  //     plugin splits its two auto toggles into a mode per entity-type, this file does
-  //     not care;
-  //   - the hierarchy query here stops paying for `custom_fields`, which was only ever
-  //     fetched to answer a filter this file no longer evaluates.
+  //   - `autoMode` is a **question** rather than a settings read, so however that plugin
+  //     keeps its automatic modes, this file does not care;
+  //   - the hierarchy query here asks for no field a filter is read from.
   //
   // The cost is a floor: an older sibling has no `api` entry, so both modes are hidden
-  // and the log says what to upgrade. That is the right trade - the alternative is a
-  // copy of the rules that is wrong in a way nobody can see.
+  // and the log says what to upgrade.
   //
-  // Presence is still `coop().respecters[NPT_ID]`, which that plugin sets
-  // unconditionally at load, and it is what tells "installed but too old" apart from
-  // "not on this page" for the message.
+  // Presence is `coop().respecters[NPT_ID]`, which that plugin sets unconditionally at
+  // load, and it is what tells "installed but too old" apart from "not on this page" for
+  // the message.
   var NPT_ID   = 'NormalizeParentTags';
   var NPT_NAME = 'ᝯㄝₓ Normalize Parent Tags';
   var NPT_API_MIN = '3.2.0';   // the release that publishes `prepare`, for the log line
@@ -569,32 +559,32 @@
   // ── Styles ────────────────────────────────────────────────────────────────
 
   var CSS =
-    // Kept literally identical to the three siblings' CSS wherever the four dialogs
+    // Kept literally identical to the sibling plugins' CSS wherever the dialogs
     // overlap, down to the hex values. They are separate strings because the plugins
     // share no module, not because they are meant to look different - and two of them
     // did drift, from #202b33 to #30404d, because nothing compared them.
-    // `.tests/style.test.js` pins the overlap now, across all four. #202b33 is
+    // `.tests/style.test.js` pins the overlap. #202b33 is
     // Blueprint's dark-gray2, the step Stash's own page uses; every dim gray in these
-    // dialogs was chosen against it - the log's #a7b6c2 and #7d8f9c - and they separate
+    // dialogs was chosen against it - the log's #a7b6c2 and #a0b0bc - and they separate
     // better on it than on the lighter #30404d.
     '.tbc-backdrop{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);' +
     'z-index:1600;display:flex;align-items:center;justify-content:center;}' +
     '.tbc-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.tbc-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.tbc-title{font-size:1.1rem;font-weight:600;}' +
+    '.tbc-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.tbc-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.tbc-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.tbc-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.tbc-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.tbc-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
     '.tbc-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;' +
-    'font-size:.8rem;line-height:1.35;min-height:14rem;}' +
+    'font-size:var(--gttx-fs-body,.8rem);line-height:1.35;min-height:14rem;}' +
     '.tbc-line{white-space:pre-wrap;word-break:break-word;}' +
-    '.tbc-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.tbc-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
-    '.tbc-ERROR{color:#ff7373;} .tbc-WARN{color:var(--gttx-highlight,#ffc107);} .tbc-TAG{color:#84d68a;}' +
+    '.tbc-ERROR{color:var(--gttx-error,#ff7373);} .tbc-WARN{color:var(--gttx-highlight,#ffc107);} .tbc-TAG{color:var(--gttx-good,#84d68a);}' +
     '.tbc-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     '.tbc-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
@@ -612,7 +602,7 @@
     // changes the Add button's caption and the counters, and a content-sized modal
     // would resize under the pointer between two ticks. This is the modifier pattern
     // CustomFieldsBulkEditor established - a class beside the pinned rule,
-    // never an edit to what four other plugins share - and the same 88vh, because two
+    // never an edit to what the other plugins share - and the same 88vh, because two
     // plugins defining `.tall` differently is exactly the drift `style` exists to stop.
     '.tbc-modal.tbc-tall{height:88vh;}' +
     // `.tbc-cols` rather than `.tbc-panes`: CustomFieldsBulkEditor already has a
@@ -632,16 +622,16 @@
     // columns to fill the pane - so a wide modal gets fewer, wider columns and a
     // narrow one gets a single column, with no breakpoint of ours to maintain.
     '.tbc-taglist{column-width:20rem;column-gap:1.5rem;padding:0 1rem;}' +
-    '.tbc-empty{padding:.5rem 1rem;color:var(--gttx-dim,#7d8f9c);}' +
-    '.tbc-bundle{display:flex;align-items:baseline;gap:.5rem;padding:.35rem 1rem;' +
+    '.tbc-empty{padding:.5rem 1rem;color:var(--gttx-dim,#a0b0bc);}' +
+    // The name on a line of its own, what the bundle holds and its trash can under it: beside a button the name was left a
+    // few characters a line, and broke inside its words (seen 2026-12-13).
+    '.tbc-bundle{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;padding:.35rem 1rem;' +
     'cursor:pointer;border-left:3px solid transparent;}' +
     '.tbc-bundle:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.tbc-bundle-on{background:var(--gttx-raised,#425a6b);border-left-color:var(--gttx-accent,#7cc4ff);}' +
-    '.tbc-bundle-name{flex:1 1 auto;word-break:break-word;}' +
-    '.tbc-bundle-meta{color:var(--gttx-dim,#7d8f9c);font-size:.8rem;white-space:nowrap;}' +
-    '.tbc-bundle-drop{border:0;background:none;color:var(--gttx-dim,#7d8f9c);cursor:pointer;padding:0 .25rem;' +
-    'font-size:.9rem;line-height:1;}' +
-    '.tbc-bundle-drop:hover{color:#ff7373;}' +
+    '.tbc-bundle-on{background:var(--gttx-chosen,#404346);border-left-color:var(--gttx-accent,#7cc4ff);}' +
+    '.tbc-bundle-name{flex:1 1 100%;word-break:break-word;}' +
+    '.tbc-bundle-meta{flex:1 1 auto;color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-body,.8rem);white-space:nowrap;}' +
+    '.tbc-bundle-drop{flex:0 0 auto;padding:.05rem .4rem;line-height:1.3;}' +
     // `break-inside:avoid` is what keeps a row from being split across two columns.
     '.tbc-tagrow{display:flex;align-items:flex-start;gap:8px;padding:3px 4px;margin:0;line-height:20px;' +
     'cursor:pointer;break-inside:avoid;-webkit-column-break-inside:avoid;}' +
@@ -651,7 +641,7 @@
     // that floor, and once released the word still needs permission to break
     // mid-word, which only `overflow-wrap:anywhere` gives (`break-word` leaves the
     // item's min-content contribution unchanged, so the column stays too wide).
-    // A column box does not clip, so anything that overflows lands on its neighbour.
+    // A column box does not clip, so anything that overflows lands on its neighbor.
     '.tbc-tagname,.tbc-have-mark{min-width:0;overflow-wrap:anywhere;word-break:break-word;}' +
     '.tbc-tagname{flex:1 1 auto;}' +
     // Same floor on the row itself: without it the row refuses to be narrower than
@@ -662,9 +652,9 @@
     '.tbc-tagrow>*{min-width:0;}' +
     '.tbc-tagrow input{flex:0 0 auto;width:13px;height:13px;margin:4px 0 0;}' +
     '.tbc-tagrow:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.tbc-tagrow-fixed{cursor:default;color:var(--gttx-dim,#7d8f9c);}' +
+    '.tbc-tagrow-fixed{cursor:default;color:var(--gttx-dim,#a0b0bc);}' +
     '.tbc-tagrow-fixed:hover{background:none;}' +
-    '.tbc-have-mark{font-size:.8rem;color:var(--gttx-dim,#7d8f9c);}' +
+    '.tbc-have-mark{font-size:var(--gttx-fs-body,.8rem);color:var(--gttx-dim,#a0b0bc);}' +
     // ── One color per reason a box is in the state it is in ────────────────
     //
     // Five states, and the two axes are independent: *ticked* says whether the tag
@@ -682,14 +672,14 @@
     // checkbox, no rebuilt control. It is muted on a disabled box, which is the
     // effect wanted anyway - the three fixed states are meant to read as quieter
     // than the two live ones.
-    '.tbc-tag-off input{accent-color:#ff7373;}' +
-    '.tbc-tag-have input,.tbc-tag-pruned input,.tbc-tag-gone input{accent-color:var(--gttx-dim,#7d8f9c);}' +
+    '.tbc-tag-off input{accent-color:var(--gttx-error,#ff7373);}' +
+    '.tbc-tag-have input,.tbc-tag-pruned input,.tbc-tag-gone input{accent-color:var(--gttx-dim,#a0b0bc);}' +
     '.tbc-tag-rolled input{accent-color:var(--gttx-highlight,#ffc107);}' +
     '.tbc-tag-rolled,.tbc-tag-rolled .tbc-have-mark{color:var(--gttx-highlight,#ffc107);}' +
     // The redundancy mode, in the footer beside Add - the control that decides what
     // one press covers, the same place CustomFieldsBulkEditor puts its "Apply to".
-    '.tbc-mode{background:var(--gttx-card,#30404d);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
-    'border-radius:3px;padding:.15rem .35rem;font-size:.85rem;max-width:100%;}' +
+    '.tbc-mode{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    'border-radius:3px;padding:.1rem .35rem;font-size:var(--gttx-fs-strong,.85rem);max-width:100%;}' +
     // Highlighted while it is set to something, the same highlight the rolled-up rows wear
     // and the same rule the repo's buttons follow: this is the control that makes
     // the press add or drop a tag the bundle did not name. A <select> has no
@@ -706,11 +696,11 @@
     // open over are `overflow:auto` boxes that would clip a positioned child against
     // their own top edge. `pointer-events:none` is load-bearing: a box that took the
     // pointer would fire mouseleave on the node, close, hand the pointer back and
-    // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
+    // reopen. Unprefixed, like the Reload UI button's id: the plugins all draw this one
     // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
@@ -722,9 +712,9 @@
     // `title` opens below-right of the pointer, exactly where the arrow sits, so its
     // first line arrives half covered, and its size cannot be reached from CSS.
     //
-    // These rules are shared with all three sibling plugins and `.tests/style.test.js`
-    // compares them with the prefix stripped: keep them byte-identical, or change all
-    // four together.
+    // These rules are shared with the sibling plugins and `.tests/style.test.js`
+    // compares them with the prefix stripped: keep them byte-identical, or change them
+    // all together.
     '.tbc-tipped{position:relative;}' +
     '.tbc-tip{margin-left:.35rem;cursor:pointer;opacity:.65;font-style:normal;' +
     'font-size:1.05em;}' +
@@ -736,7 +726,7 @@
     '.tbc-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.tbc-tipped.tbc-tip-open .tbc-tipbox{display:block;}' +
     // The group description sits in the group header, outside the <Collapse>, so it is
@@ -744,11 +734,11 @@
     // the first paragraph is the only thing that shortens it.
     '.tbc-desc-collapsed .tbc-p:not(:first-child){display:none;}' +
     '.tbc-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // Our own row under the tab strip, for the detail pages that render no action row
     // (Scene, Gallery, and Image if it is the same). This is the one container the
-    // plugin creates itself, so there is no neighbour to measure a gap off and none of
+    // plugin creates itself, so there is no neighbor to measure a gap off and none of
     // `applyButtonSpacing`'s branches apply - the row spaces its own children instead,
     // which is the `column-gap` case that helper already knows to keep its hands off.
     '.tbc-src-row{display:flex;flex-wrap:wrap;column-gap:.5rem;row-gap:.25rem;' +
@@ -845,17 +835,6 @@
     return (control.values || []).map(function (t) { return String(t.id); });
   }
 
-  // The staged item's shape mirrors what MergePerformerTagsToScenes has working live:
-  // `aliases` and `image_path` empty rather than omitted, on the chance the control's
-  // renderer expects the keys to exist even when there is nothing in them.
-  //
-  // **The diff lives in `picked()`, not here.** It was in both for one round, and a
-  // mutant that gutted this copy passed the whole suite - which is the tell that it was
-  // never deciding anything: `picked()` reads the same live control through the same
-  // `findControl`, synchronously, on the same press. Two filters over one list are two
-  // places to be right about a rule that has one answer, so this one is gone rather
-  // than covered by a second check. What is left is honest about what it does: it
-  // appends what it is handed.
   // The one writer into the form, so an Add and an Undo cannot disagree about what
   // "put this list in the box" means.
   function setFormTags(control, type, id, values) {
@@ -882,6 +861,14 @@
     return findControl(type, id, expected);
   }
 
+  // The staged item's shape mirrors what MergePerformerTagsToScenes has working live:
+  // `aliases` and `image_path` empty rather than omitted, on the chance the control's
+  // renderer expects the keys to exist even when there is nothing in them.
+  //
+  // **The diff lives in `picked()`, not here**: it reads the same live control through the
+  // same `findControl`, on the same press, and two filters over one list are two places to
+  // be right about a rule that has one answer. This appends what it is handed.
+  //
   // Returns what the box held *before*, which is the whole of this plugin's undo: it
   // issues no mutation, so taking a paste back is handing the control the exact list
   // it had. A snapshot rather than a diff - the user may edit the box by hand between
@@ -1032,7 +1019,7 @@
           'unavailable and a tag hover shows its name only');
       } else if (!nptPresent()) {
         self.log('INFO', 'Prune and Roll-Up are not offered: they are ' + NPT_NAME +
-          '’s operations, and it is not running on this page.');
+          '\'s operations, and it is not running on this page.');
       } else if (!api) {
         // COMPAT: a NormalizeParentTags older than 3.2.0, which publishes no `prepare` (since TBC
         // 0.5.0); remove when never on its own: that plugin is installed and upgraded separately.
@@ -1054,7 +1041,7 @@
   }
 
   // One expression for the head, because the scope it names is filled in behind the
-  // open dialog: the press has only the route's `Scene 42` to go on, and the name
+  // open dialog: the press has only the route's `Scene [42]` to go on, and the name
   // arrives with the reads below.
   PasteRun.prototype.setTitle = function () {
     this.titleEl.textContent = PLUGIN_SHORT_NAME + ' - Paste Tags - ' + this.scope;
@@ -1078,18 +1065,20 @@
     // this dialog writes nothing to the library, so telling the user to back up first
     // would be false. What replaces it is the sentence saying where the tags actually go.
     head.appendChild(el('div', 'tbc-note', 'Nothing is written to your library. The tags ' +
-      'you add go into the tag box on the form behind this dialog, and Stash’s own ' +
+      'you add go into the tag box on the form behind this dialog, and Stash\'s own ' +
       'Save is what commits them - closing the form without saving leaves nothing behind.'));
     this.noteEl = el('div', 'tbc-warn');
     head.appendChild(this.noteEl);
-    head.appendChild(el('div', 'tbc-legend', 'A bundle is named for the entity it was ' +
-      'copied from, with its database id in brackets. A box you can tick is blue when ' +
+    var foldPart1 = head.appendChild(el('div', 'tbc-legend', 'A bundle is named for the entity it was ' +
+      'copied from, with its id in brackets. A box you can tick is blue when ' +
       'it is on and red when you have turned it off; a box you cannot tick says who ' +
       'decided instead - gray and ticked for a tag this ' +
       (ENTITIES[this.type] ? ENTITIES[this.type].label : 'entity') +
       ' already carries, gray and clear for one Prune found redundant, orange and ' +
       'ticked for one Roll-Up brings in. Hover a tag for its aliases, parents, ' +
       'children and description.'));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(this.titleEl, [foldPart1], 'tbc');
     this.modal.appendChild(head);
 
     this.progressEl = el('div', 'tbc-progress');
@@ -1110,8 +1099,8 @@
     this.modal.appendChild(this.logEl);
 
     var foot = el('div', 'tbc-foot');
-    // Add leads, matching the four plugins' harmonised footer order. The caption is
-    // **Add**, not the siblings' Proceed, for the reason CustomFieldsBulkEditor says
+    // Add leads, matching the siblings' harmonized footer order. The caption is
+    // **Add**, not the siblings' Apply N Changes, for the reason CustomFieldsBulkEditor says
     // Apply: there is no plan above to proceed with - the press is the whole action.
     // Orange, not the footer's gray: it is the press that changes the form behind the
     // dialog, and it is the same color as the button that opened it.
@@ -1128,18 +1117,18 @@
       self.modeSel.appendChild(opt);
     });
     this.modeSel.value = _mode;
-    this.modeSel.title = 'Prune drops a tag the entity will already imply through one ' +
-      'of its descendants. Roll-Up adds every ancestor of a tag you are adding. ' +
+    this.modeSel.title = '# Prune drops a tag the entity will already imply through one ' +
+      'of its descendants\nRoll-Up adds every ancestor of a tag you are adding. ' +
       'Either way nothing already on the entity is removed.';
     this.modeSel.addEventListener('change', function () {
       _mode = self.modeSel.value;
       self.render();
     });
-    this.copyBtn = button('Copy log');
+    this.copyBtn = button('Copy Log');
     this.copyBtn.title = 'Copy every line of the log as plain text.';
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
-    this.saveLogBtn = button('Save log');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.saveLogBtn = button('Save Log');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.saveLogBtn.addEventListener('click', function () { saveLogFile('tag-bundle-clipboard', self.lines.join('\n')); });
     this.undoBtn = button('Undo');
@@ -1151,18 +1140,20 @@
     this.cancelBtn = null;
     foot.appendChild(this.addBtn);
     foot.appendChild(this.modeSel);
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    foot.appendChild(this.closeBtn);
+    foot.appendChild(this.undoBtn);
     foot.appendChild(this.copyBtn);
     foot.appendChild(this.saveLogBtn);
-    foot.appendChild(this.undoBtn);
-    foot.appendChild(this.closeBtn);
     // At the row's right end, as in the siblings' pick lists. Gray: they only move the
     // ticks, and Add is still the press that changes the form.
     this.unselAllBtn = button('Unselect All');
     this.unselAllBtn.className += ' tbc-selall';
-    this.unselAllBtn.title = 'Untick every tag in the bundle that is not already on this entity.';
+    this.unselAllBtn.title = '# Untick every tag in the bundle that is not already on this entity';
     this.unselAllBtn.addEventListener('click', function () { self.tickAll(false); });
     this.selAllBtn = button('Select All');
-    this.selAllBtn.title = 'Tick every tag in the bundle that is not already on this entity.';
+    this.selAllBtn.title = '# Tick every tag in the bundle that is not already on this entity';
     this.selAllBtn.addEventListener('click', function () { self.tickAll(true); });
     foot.appendChild(this.unselAllBtn);
     foot.appendChild(this.selAllBtn);
@@ -1216,7 +1207,7 @@
   PasteRun.prototype.log = function (kind, message) {
     var line = '[' + kind + '] ' + message;
     this.lines.push(line);
-    this.logEl.appendChild(el('div', 'tbc-line tbc-' + kind, line));
+    this.logEl.appendChild(idMarks(el('div', 'tbc-line tbc-' + kind, line)));
     while (this.logEl.childNodes.length > linesDrawn()) {
       this.logEl.removeChild(this.logEl.childNodes[0]);
     }
@@ -1262,7 +1253,7 @@
       var was = _npt;
       _npt = p;
       if (self.planSignature() === before) return;
-      self.log('INFO', NPT_NAME + '’s settings changed; the list below has been ' +
+      self.log('INFO', NPT_NAME + '\'s settings changed; the list below has been ' +
         're-planned against them.');
       // Only where it moved: it names what will happen on Save, which is worth
       // repeating when the answer is new and noise when it is not.
@@ -1316,7 +1307,7 @@
       var gone = el('div', 'tbc-bundle tbc-bundle-on');
       gone.appendChild(el('span', 'tbc-bundle-name', held.label));
       gone.appendChild(el('span', 'tbc-bundle-meta', plural(held.tags.length, 'tag') + ' · gone from the clipboard'));
-      gone.title = 'Another tab took this bundle off the clipboard. It stays here, as you saw it, until you pick another.';
+      gone.title = '# Another tab took this bundle off the clipboard\nIt stays here, as you saw it, until you pick another.';
       this.bundlesEl.appendChild(gone);
     }
     if (!bundles.length && !held) {
@@ -1329,11 +1320,18 @@
       row.appendChild(el('span', 'tbc-bundle-name', b.label));
       row.appendChild(el('span', 'tbc-bundle-meta',
         plural(b.tags.length, 'tag') + ' · ' + ago(b.at)));
-      var drop = el('button', 'tbc-bundle-drop', '✕');
-      drop.type = 'button';
-      drop.title = 'Remove this bundle from the clipboard';
+      // A trash can in a red button (the user, 2026-12-13: "Make the ✕ icon a trashcan icon instead, inside a red button"), drawn
+      // as Find Duplicate URLs draws its own: the glyph is text, so Core's `pressTwice`, which swaps the caption, puts it back whole.
+      var drop = button('🗑' + C.pressDots('tick'), 'tbc-bundle-drop');
+      C.paintButton(drop, 'btn-danger');   // red: it deletes, and nothing brings the bundle back
+      // The label is read out as it is; the tooltip is the same words in Core's form.
+      drop.setAttribute('aria-label', 'Remove this bundle from the clipboard' + (C.asks('tick') ? ': asks for a second press' : ''));
+      drop.title = '# Remove this bundle from the clipboard' + (C.asks('tick') ? '\nAsks for a second press.' : '');
       drop.addEventListener('click', function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
+        // Beside a row a press selects, and the bundle is in no Undo History: asked as a line's button is (Core's `pressTwice`;
+        // the user, 2026-11-25: "(d) Ok").
+        if (!C.pressTwice(self, drop, 'tick')) return;
         dropBundle(b.at);
         if (self.selected === b.at) { self.selected = null; self.checked = {}; }
         self.log('INFO', 'dropped ' + b.label + ' from the clipboard');
@@ -1484,7 +1482,7 @@
           continue;
         }
         // Roll-Up overrides an unticked box on purpose: the ancestor is implied by
-        // a tag that *is* going on, so leaving it out would not honour the mode.
+        // a tag that *is* going on, so leaving it out would not honor the mode.
         if (existing) existing.state = 'rolled';
         else put({ id: a, name: known.name }, 'rolled');
       }
@@ -1536,12 +1534,12 @@
       box.addEventListener('change', function () {
         self.checked[r.key] = !!box.checked;
         // A full render, not just the counters: Prune and Roll-Up both depend on this
-        // box, so its neighbours' states and the list's order can change with it.
+        // box, so its neighbors' states and the list's order can change with it.
         self.render();
       });
     }
     row.appendChild(box);
-    row.appendChild(el('span', 'tbc-tagname', r.tag.name));
+    row.appendChild(tagDecor(el('span', 'tbc-tagname', r.tag.name), r.tag.id));
     if (r.tag.was) row.appendChild(el('span', 'tbc-have-mark', 'in place of "' + r.tag.was + '", merged into it'));
     var mark = this.stateMark(r.state);
     if (mark) row.appendChild(el('span', 'tbc-have-mark', mark));
@@ -1697,13 +1695,21 @@
   // Keyboard Shortcuts: the two key sequences, in a dialog of Core's, each box saying what clashes.
   var SHORTCUT_FIELDS = [
     { key: 'b1CopyKeys', label: 'Copy Tags Keys', text: true,
-      tip: 'The keys that press ⮺ Tags: one or two single keys, a space between, as Stash writes its own - "t c" ' +
-        'is T, then C within a second. Empty turns the shortcut off. Nothing fires while you type in a box, or with ' +
-        'Ctrl, Alt or Meta held. Change it where it clashes with another plugin\'s keys.',
+      tip: '# Copy Tags Keys\n' +
+        'The keys that press **⮺ Tags**: one or two single keys, a space between, as Stash writes its own - "t c" is T, then C ' +
+        'within a second.\n\n' +
+        'Empty turns the shortcut off.\n' +
+        '---\n' +
+        'Nothing fires while you type in a box, or with Ctrl, Alt or Meta held. Change it where it clashes with another ' +
+        'plugin\'s keys.',
       aside: function (v, boxes) { return keysProblem(v, boxes.b2PasteKeys && boxes.b2PasteKeys.value); } },
     { key: 'b2PasteKeys', label: 'Paste Tags Keys', text: true,
-      tip: 'The keys that press 📋Tags... on an Edit tab: one or two single keys, a space between - "t v" is T, then ' +
-        'V within a second. Empty turns the shortcut off. In the dialog it opens, Enter presses Add.',
+      tip: '# Paste Tags Keys\n' +
+        'The keys that press **📋Tags...** on an Edit tab: one or two single keys, a space between - "t v" is T, then V ' +
+        'within a second.\n\n' +
+        'Empty turns the shortcut off.\n' +
+        '---\n' +
+        'In the dialog it opens, Enter presses **Add**.',
       aside: function (v, boxes) { return keysProblem(v, boxes.b1CopyKeys && boxes.b1CopyKeys.value); } },
   ];
   function shortcutSummary(s) {
@@ -1718,9 +1724,7 @@
     saved: function (patch) { var c = settings(); for (var k in patch) if (hasOwn(patch, k)) c[k] = patch[k]; },
   });
 
-  // No MutationObserver here, unlike the button injection: this is decoration in a
-  // settings panel, not something that has to land before the user can click it, and a
-  // second of delay after a re-render costs nothing.
+  // Decoration in a settings panel, drawn on the same tick as the buttons.
   function settingsTick() {
     var group = page.group();
     page.decorate(group);
@@ -1737,9 +1741,6 @@
   // this plugin's own row under the tab strip - its reasoning beside it.
   var SRC_ROW_CLASS = 'tbc-src-row';
 
-  // The navbar where there is one, our own row under the tab strip where there is not.
-  // Order matters: Performer and Group render a navbar *and* no tab strip, so the first
-  // branch is the only one they ever reach.
   function findCopyContainer() {
     return C.detailButtonContainer(SRC_ROW_CLASS);
   }
@@ -1768,7 +1769,7 @@
     var btn = el('button', 'btn ' + variant + ' ' + BTN_CLASS, label);
     btn.type = 'button';
     btn.id = id;
-    btn._coopOwner = PLUGIN_ID;  // read by `insertOrdered`'s cross-plugin priority scan
+    btn._coopOwner = PLUGIN_ID;  // read by `insertBeforeImportantAction`'s cross-plugin priority scan
     btn._tbcLabel = label;
     btn.title = title;
     btn.style = 'align-self:flex-start;';
@@ -1802,7 +1803,7 @@
     var rt = currentRoute();
     if (!rt) return;
     btn.disabled = true;
-    btn.textContent = 'Working...';
+    btn.textContent = 'Working…';
     copyBundle(rt.type, rt.id).then(function (r) {
       btn.disabled = false;
       // A tick and the count: "Copied 12 tags" is three times the width of the icon
@@ -1812,7 +1813,8 @@
       btn.disabled = false;
       btn.textContent = btn._tbcLabel;
       console.error('[tbc]', err);
-      alert('Error: ' + (err && err.message ? err.message : err));
+      // Core's notice, not the browser's alert box (the user, 2026-11-03).
+      C.notice(PLUGIN_SHORT_NAME, 'Copy Tags failed: ' + (err && err.message ? err.message : err));
     });
   }
 
@@ -1824,7 +1826,7 @@
     // restored immediately rather than flashed underneath a modal nobody can see.
     // The scope opens as the route names it, with no round trip between the press and
     // the dialog; `scopeName` fills the entity's own name in behind it.
-    openPaste(rt.type, rt.id, e.label + ' ' + rt.id);
+    openPaste(rt.type, rt.id, e.label + ' [' + rt.id + ']');
   }
 
   // Both titles open with the words the caption gave up when it took an icon. A
@@ -1832,7 +1834,7 @@
   // title is where that is spelled out, and it belongs on the first line rather than
   // buried in the sentence. The same shape as `tagTitle`: a heading, then the detail.
   function copyTitle() {
-    return 'Copy Tags\n\nPut every tag on this entity onto the clipboard as one ' +
+    return '# Copy Tags\nPut every tag on this entity onto the clipboard as one ' +
       'bundle, ready to paste onto another entity. Nothing is written and nothing ' +
       'is removed.\n\n' + keysLine('copy', '');
   }
@@ -1872,15 +1874,23 @@
     });
   }
 
+  // And after anyone's write to an entity asked about - another plugin's, another tab's (the UI audit's F15, 2026-11-23).
+  // Marked only: the next tick asks, so a save made in this tab - which `watchSaves` also hears, and ticks for - is asked once.
+  if (typeof C.onWritten === 'function') C.onWritten(function (w) {
+    Object.keys(_copyState).forEach(function (k) {
+      if (w.ids.indexOf(k.slice(k.indexOf(':') + 1)) !== -1) _copyState[k].stale = true;
+    });
+  });
+
   function copyEmpty(rt) {
     var st = _copyState[rt.type + ':' + rt.id];
     return !!st && st.empty;
   }
 
   function pasteTitle() {
-    return 'Paste Tags\n\nPick a bundle from the clipboard and choose which of its ' +
+    return '# Paste Tags\nPick a bundle from the clipboard and choose which of its ' +
       'tags to add to the tag box on this form. Tags already here cannot be picked, ' +
-      'and Stash’s own Save is what commits what you add.\n\n' +
+      'and Stash\'s own Save is what commits what you add.\n\n' +
       keysLine('paste', ' It opens with the newest bundle picked, and Enter adds.');
   }
 
@@ -1897,7 +1907,7 @@
       return;
     }
     injectStyle();
-    gate.once('route', 'on ' + ENTITIES[rt.type].label + ' ' + rt.id);
+    gate.once('route', 'on ' + ENTITIES[rt.type].label + ' [' + rt.id + ']');
 
     // The copy button, on the detail view.
     var copyBox = findCopyContainer();
@@ -1908,7 +1918,7 @@
     _copyRoute = here;
     if (copyBox) probeCopy(rt);
     if (copyBox && copyEmpty(rt)) {
-      gate.once('copy', ENTITIES[rt.type].label + ' ' + rt.id + ' carries no tags - "⮺ Tags" not shown');
+      gate.once('copy', ENTITIES[rt.type].label + ' [' + rt.id + ']' + ' carries no tags - "⮺ Tags" not shown');
       if (copy && copy.parentNode) copy.parentNode.removeChild(copy);
     } else if (!copyBox) {
       gate.once('copy', 'no detail button row or tab strip on ' + ENTITIES[rt.type].label +
@@ -1926,7 +1936,7 @@
         ensureRowSpacing(copyBox);
         insertBeforeImportantAction(copyBox, copy);
       }
-      gate.once('copy', '"⮺ Tags" shown on ' + ENTITIES[rt.type].label + ' ' + rt.id);
+      gate.once('copy', '"⮺ Tags" shown on ' + ENTITIES[rt.type].label + ' [' + rt.id + ']');
     }
 
     // The paste button, on the edit form. It needs somewhere to put the tags, so a
@@ -1958,25 +1968,16 @@
       ensureRowSpacing(editBox);
       insertBeforeImportantAction(editBox, paste);
     }
-    gate.once('paste', '"📋Tags..." shown on ' + ENTITIES[rt.type].label + ' ' + rt.id);
+    gate.once('paste', '"📋Tags..." shown on ' + ENTITIES[rt.type].label + ' [' + rt.id + ']');
   }
 
   // ── Wiring ────────────────────────────────────────────────────────────────
   //
-  // A `MutationObserver` for the buttons, unlike the settings page's plain tick: a
-  // button has to land before the user can click it, and Stash's edit forms re-render on
-  // every keystroke, so polling alone would leave it flickering in and out. A burst of
-  // mutations is coalesced into one tick.
-  var _tickTimer = null;
-
+  // One tick for both, on Core's page tick and its page changes (`mutations`): a button has
+  // to land before the user can click it, and Stash's edit forms re-render on every keystroke.
   function tick() {
     try { settingsTick(); } catch (e) { console.error('[tbc] settings tick:', e); }
     try { buttonsTick(); } catch (e) { console.error('[tbc] buttons tick:', e); }
-  }
-
-  function scheduleTick() {
-    if (_tickTimer) return;
-    _tickTimer = setTimeout(function () { _tickTimer = null; tick(); }, 100);
   }
 
   // A save that names the entity on screen - Stash's own form, or a sibling's bulk write
@@ -2112,10 +2113,6 @@
     return true;
   }
 
-  // The DOM is watched through the shared bus rather than an observer of our own (`domBus`), subscribed
-  // at script bottom *and* from the `load` handler, so that a script evaluated after `load` has already
-  // fired is still observed; `subscribe` is idempotent, which is what stops the ordinary case
-  // registering twice for the life of the page.
   // Patches have to be registered before the components they target first render, so
   // this runs at script load. The load-event retry only covers Stash setting
   // window.PluginApi later than usual.
@@ -2124,7 +2121,6 @@
   if (window.addEventListener) {
     window.addEventListener('load', function () {
       if (!_patchInstalled) installTagSelectPatch();
-      domBus().subscribe(scheduleTick);
       tick();
     });
     window.addEventListener('popstate', function () { setTimeout(function () { tick(); }, 300); });
@@ -2133,10 +2129,11 @@
     setTimeout(function () { tick(); }, 0);
     setTimeout(function () { tick(); }, 300);
   }, true);
-  setInterval(function () { tick(); }, 1000);
+  // The page watched through Core's shared page tick (`C.pageTick`): on its one-second timer, and on the frame after Stash's page
+  // changes.
+  C.pageTick(tick, { mutations: true });
   settings();   // warm the settings cache so the first copy knows the bundle limit
   watchSaves();
   watchKeys();
-  domBus().subscribe(scheduleTick);
   tick();
 }());

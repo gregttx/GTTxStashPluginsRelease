@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console. Tag custom fields (two of the exclusion filters) and the
 `organized` flag on studios both depend on that Stash.
 
@@ -21,22 +21,29 @@ Settings → Tasks and in the browser console. Tag custom fields (two of the exc
 > automatic ones included, but it lives in this browser and is no backup either.
 > Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo).
 
-A front-end-only Stash plugin that adds three tasks to **Settings → Tasks → Plugin Tasks**:
+A front-end-only Stash plugin that adds four tasks to **Settings → Tasks → Plugin Tasks**:
 
 - **Normalize Parent Tags...** — the one that changes tag assignments. Each [<abbr title="Which kind of entity an item is - scene, image, gallery, performer, studio, group, tag or scene marker. Much here is set, searched or run per entity-type.">entity-type</abbr>](../GLOSSARY.md#entity-type) is set to
   **Prune** (remove every tag on an [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entity</abbr>](../GLOSSARY.md#entity) that another tag on the *same* entity already implies),
   **[<abbr title="Normalize Parent Tags adding the parents implied by an entity's tags.">Roll-Up</abbr>](../GLOSSARY.md#roll-up)** (add every [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">parent</abbr>](../GLOSSARY.md#parent) tag, recursively, of the tags already there) or **Off**, in the
   dialog, before anything is scanned.
+- **Unprune Tags...** — puts back every tag **Never Remove Tags Whose Name Contains** protects - an
+  important-tag mark such as `✨` - that another tag on an entity implies and the entity lacks: the
+  ones a Prune took off before they were protected. Such a tag is an **[<abbr title="An Unprunable Tag is one Normalize Parent Tags' Prune leaves on beside a tag under it, and Unprune Tags puts back where it is missing: its name holds a word Never Remove Tags Whose Name Contains lists - often the Important Tag Mark, such as ✨ - and Never Add Tags Whose Name Contains lets Roll-Up add it. An Unprunable Parent Tag is one another tag on the same entity implies. A tag Prune leaves alone only through Ignore Auto Tag is not one: Unprune does not put it back.">Unprunable</abbr>](../GLOSSARY.md#unprunable) Tag** - not one a Never Add filter
+  keeps off, which Unprune cannot add, nor one Prune leaves only for Ignore Auto Tag - and one another tag on the same
+  entity implies is an **Unprunable Parent Tag**. The same dialog, each type **Unprune** or **Off**,
+  Images off to start with. With Never Remove Tags Whose Name Contains empty there is nothing to put back,
+  and it stops with an error before reading the library.
 - **[<abbr title="A plugin's reaction to every save, switched on per entity type: Normalize Parent Tags' Auto-Prune and Auto-Roll-Up, Propagate's two directions.">Auto-Mode</abbr>](../GLOSSARY.md#auto-mode) Settings...** — sets what happens by itself whenever Stash saves an entity. Writes
   the setting and nothing else.
 - **Show Tag Hierarchy...** — a read-only browser of your tag tree. Writes nothing.
 
-The first lists every change *before* anything is written; nothing is saved until you press
-**Proceed**. The third never writes at all.
+The first two list every change *before* anything is written; nothing is saved until you press
+**Apply N Changes**. The last never writes at all.
 
-The colors on that page say which is which. All three task buttons are **orange**, the color
-of every ᝯㄝₓ plugin's task; **Normalize Parent Tags...** is the one that rewrites your library, while
-the other two edit a setting and only read. What is set to run by itself is shown on the settings
+The colors on that page say which is which. **Normalize Parent Tags...** and **Unprune Tags...**, which rewrite
+your library, and **Auto-Mode Settings...**, which saves a setting, are **orange**, the color of what writes;
+**Show Tag Hierarchy...** only reads and is Stash's blue. What is set to run by itself is shown on the settings
 page, in the **Auto-mode per entity-type** row, with every type that is not Off in the Highlighted Text Color.
 
 Either direction can also be kept up **automatically**, per entity-type, applying as Stash saves
@@ -58,19 +65,27 @@ saying why on hover, rather than disappearing and letting the row close up under
 They are independent questions, and a tag with two parents can leave one redundant ancestor to
 remove and another parent to add, so both can be live at once.
 
+**While the entity's tags and the tag hierarchy are read, both read Reading Tags… and are off** -
+and while Stash is still filling the form's tag box, which on an entity with many tags comes a
+moment after the form itself. The read starts as the page opens, not when you open the edit form,
+so it is usually over by then.
+After a tag is edited - by you, by a plugin, in this tab or another - the hierarchy held here is
+dropped and the page in front of you is read again a second after the last such edit.
+
 **Neither writes on the click.** They change the tag box in front of you — Prune takes the
 [<abbr title="A tag implied by a more specific one on the same entity.">redundant</abbr>](../GLOSSARY.md#redundancy) tags out of it, Roll-Up puts the missing parents in — and **Stash's own Save is what
 commits it**, exactly as if you had picked the tags from the dropdown yourself. Close the form
-without saving and nothing happened. That is why the captions have no trailing "...": in these
-plugins the dots mean *this click opens a dialog first*, and a [<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply or Proceed.">staging</abbr>](../GLOSSARY.md#staging) button is its own plan.
+without saving and nothing happened. From the press until the box has changed the button says what it is doing: Prune
+reads Removing Tags…; Roll-Up reads Reading Tags… while it asks the server for the tags it will add, then Adding Tags…
+while they go into the box - on a long tag list Stash takes a moment to draw it. Then, briefly, how many it took out or
+put in. That is why the captions have no trailing "...": in these
+plugins the dots mean *this click opens a dialog first*, and a [<abbr title="Holding changes for you to review rather than writing them - in Stash's edit form until you press Save, or in a plugin's dialog until you press Apply N Changes.">staging</abbr>](../GLOSSARY.md#staging) button is its own plan. On a Stash whose
+box this plugin cannot reach, the captions gain the dots and a click opens the review dialog for this one entity, which
+writes it on Apply N Changes, with **Undo** to take it back - so there the buttons are grayed out while the edit form holds unsaved edits: save or cancel them first.
 
 **The buttons follow the box, not the server.** Stage a roll-up and the Roll-Up button grays out;
 take a redundant tag out by hand and Prune's count drops with it. A button says how many tags it would
 move in its tooltip, and the count is what is in the box right now.
-
-On a Stash too old to let a plugin reach the tag box, the click opens the scoped review dialog
-instead — every change listed, **Proceed** to write, **Undo** to take it back — and the caption
-grows a "..." to say so.
 
 Every exclusion filter still applies, exactly as in a full run. The auto-modes are a separate
 question: a button is offered whether or not this plugin does that direction on its own, because
@@ -117,9 +132,9 @@ whole-library pass.
 
 Beside the keep-this-selection box, **Set All:** **Prune**, **Roll-Up** and **Off** move all seven
 at once. Change a selector, by hand or with one of those, and the plan on screen stops being what
-**Proceed** would write, so Proceed is disabled and **Rescan** appears; pressing it re-plans
-against the new selection. **Keep this
-selection for the next time this dialog opens** does what it says — it lives in your browser, not
+**Apply N Changes** would write, so Apply N Changes is disabled and **Rescan** appears; pressing it re-plans
+against the new selection. **Remember Choices** keeps this
+selection for the next time this dialog opens — it lives in your browser, not
 in the plugin settings, so it is yours and not every tab's.
 
 **Press Escape** to close the dialog, exactly as Cancel or Close would. While a write is actually in flight it does nothing - there is no Cancel to reach at that moment, and Stop is not something a stray keypress should do.
@@ -128,15 +143,15 @@ in the plugin settings, so it is yours and not every tab's.
 and a log of every change it *would* make:
 
 ```
-[REMOVE] Scene "My Scene" (123) - Tag "Hair Color" (45) - due to "Platinum" (47)
-[REMOVE] Image "IMG_0042" (900) - Tag "Hair Color" (45) - due to "Blonde" (46)
-[ADD]    Performer "Jane" (7) - Tag "Hair Color" (45) - due to "Platinum" (47)
+[REMOVE] Scene "My Scene" [123] - Tag "Hair Color" [45] - due to "Platinum" [47]
+[REMOVE] Image "IMG_0042" [900] - Tag "Hair Color" [45] - due to "Blonde" [46]
+[ADD]    Performer "Jane" [7] - Tag "Hair Color" [45] - due to "Platinum" [47]
 [ERROR]  Scenes page 5 - findScenes failed: ...
-[INFO]   2 tags to remove: "Blonde" (46) x1, "Hair Color" (45) x250
+[INFO]   2 tags to remove: "Blonde" [46] x1, "Hair Color" [45] x250
 ```
 
 **The number in brackets after a name is that entity's or tag's id** — `Scene "My Scene"
-(123)` is the scene with id 123, and `Tag "Hair Color" (45)` the tag with id 45. It is never a
+[123]` is the scene with id 123, and `Tag "Hair Color" [45]` the tag with id 45. It is never a
 count, and it is never part of the name: the id deliberately sits *outside* the quotes, so a scene
 actually called `My Scene (2)` cannot be misread. It is what tells two tags with the same name
 apart.
@@ -147,7 +162,7 @@ and the **due to** tag that explains why. **Hovering any of them opens a card** 
 the thing carries, which is the other half of deciding whether a removal is right. A Scene Marker
 is the one exception and stays plain text with no card, because Stash gives a marker neither a
 page of its own nor a way to ask about one. The tags in the summary line link the same way,
-and still hover for what they are. **Copy log** hands over the plain text either way — a link is
+and still hover for what they are. **Copy Log** hands over the plain text either way — a link is
 not text. Counts in the log are written differently — `x250` after a tag in the summary
 line, `2 children` in the hierarchy viewer — so a bracketed number always means the same thing.
 The dialog says this in a line under its warning, so you do not have to remember it.
@@ -167,7 +182,7 @@ it opens the tag:
 
 ```
 Hair Color
-tag id 45
+Tag id: 45
 Aliases: Hair Colour, Haircolour, and 2 more
 Description: Every hair color that occurs naturally, plus the dyed ones…
 ```
@@ -187,9 +202,13 @@ so that repeated runs log identically.
 
 Nothing has been written at this point. **Cancel** walks away with your library untouched — and where the review found nothing to do, the button says **Close** instead, in green, since there is nothing to cancel and nothing left to write.
 
-**Phase 2 — apply.** **Proceed** — orange, the color every control in these plugins that writes
-wears — performs the changes and continues the log with what was actually written, plus any
-errors. The log is scrollable throughout, **Copy log** puts the whole
+**Each line of the plan has a box, ticked**, once the review has finished: untick a change you do not want, and Apply N Changes
+writes the ticked ones alone - each entity's changes stand alone, so leaving one out changes no other. A click on a line's words ticks or unticks it too, and a Shift-click, on a box or on the words, every line between it and the last one clicked ([Ticking a range](../GTTx-Core/README.md#ticking-a-range)).
+**Unselect All** and **Select All**, at the right end of the footer, set every line. A long plan is drawn a page at a time - as many lines as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1000 by default - under a bar pinned above the lines with **Previous**, **Next**, **⤒ Top** and **⤓ Bottom**; the ticks, **Select All** and **Unselect All** reach every line, not only the page.
+
+**Phase 2 — apply.** **Apply N Changes** — orange, the color every control in these plugins that writes
+wears — performs the ticked changes and continues the log with what was actually written, plus any
+errors. The log is scrollable throughout, **Copy Log** puts the whole
 thing on the clipboard, **Rescan** starts a fresh review pass without closing the dialog, and
 **Close** dismisses it — green once the pass has run clean, gray if it stopped early or hit an error.
 
@@ -199,7 +218,7 @@ sibling plugin described below — is not in the plan being applied. Rescanning 
 comes back empty is how you know the library has settled.
 
 On a large library the log can run to many thousands of lines. Only the most recent are kept on
-screen (the dialog says how many are hidden); **Copy log** always copies all of them.
+screen (the dialog says how many are hidden); **Copy Log** always copies all of them.
 
 **A cursor cycles under the last line while the dialog is working** — scanning, applying or
 undoing. The counters say how far it has got; the cursor says it is still going, which is the
@@ -207,7 +226,7 @@ question a pass that spends several seconds on one page of a large library leave
 
 **The log stays until you close the dialog.** A **Rescan** writes a `--- Rescan ---` line and
 carries on below it, so a run you applied, rescanned and applied again reads top to bottom on
-screen and not only through **Copy log**. Once changes have been written, ᝯㄝₓ Core's Undo History keeps
+screen and not only through **Copy Log**. Once changes have been written, ᝯㄝₓ Core's Undo History keeps
 what was written; the log is the only record of why each line was listed, so copy it before you close ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
 
 ## Undo
@@ -239,13 +258,17 @@ back for the rest.
 
 ## Browsing the tag hierarchy
 
-A third task, **Show Tag Hierarchy...**, opens a read-only browser of your whole tag tree. It writes
+Another task, **Show Tag Hierarchy...**, opens a read-only browser of your whole tag tree. It writes
 nothing, so it is safe to open at any time — and it is the quickest way to understand what Prune
 and Roll-Up would do before running either.
 
 <img src="screenshots/hierarchy.png" alt="Show Tag Hierarchy: the tag tree, each tag with its counts">
 
-Each row reads **tag name followed by its id in brackets** — `Hair Color (45)` is the tag
+A tag's own page carries **Show in Tag Hierarchy**, before Delete: it opens the tree with that tag selected and
+scrolled into view - under its first parent, where it has several. **Show in Tag Hierarchy Button on a Tag**, on by
+default, turns it off.
+
+Each row reads **tag name followed by its id in brackets** — `Hair Color [45]` is the tag
 with id 45, the same id the plan names it by and the one in `/tags/45`. The numbers that
 *are* counts sit outside the brackets, in the badges on the right (`2 children`, `◆ 2 parents`),
 and the inspector's headings spell them out the same way — `Parents: 3`, never `Parents (3)`.
@@ -255,7 +278,7 @@ aliases and its description:
 
 ```
 Hair Color
-tag id 45
+Tag id: 45
 Aliases: Hair Colour, Haircolour, Hårfarge, and 4 more
 Description: Every hair color that occurs naturally, plus the dyed ones that pass for…
 ```
@@ -270,9 +293,16 @@ page has the whole of both.
   treats *every* ancestor on *every* branch as implied. **Click the badge to go and see the next
   one**: it opens that branch and scrolls the tag into the middle of the view, so clicking it *n*
   times tours every parent and comes back to where you started. Hovering it lists them all.
-- **↩ shown under X** — the same tag reached by a second path. It is drawn in full in one place
-  only, so the tree stays readable. **Click the badge** to jump to that full copy.
-- **⛔** — an exclusion filter you have configured protects this tag, and it names which one.
+- **↩ branch under X** — the same tag reached by a second path: it has more than one parent. Its
+  [<abbr title="A tag's children in Stash's tag hierarchy.">sub-tags</abbr>](../GLOSSARY.md#sub-tag) are drawn under its first parent only, X, so the tree stays readable; everywhere else it
+  is one line. **Click the badge** to jump to where its sub-tags are drawn.
+- **⛔** — an exclusion filter you have configured protects this tag. Hover it for what it blocks - Prune never
+  removing the tag, Roll-Up never adding it - and why: which filter, and what about the tag it matched.
+- **A shield** — ᝯㄝₓ Orphan Cleanup keeps this tag: it, or a tag above it, carries the custom field OC's
+  Exclusion Filters name (`ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan` by default). An outline with a line down its middle,
+  red on a leaf, the tags a cleanup would otherwise take; faint on the rest. Hovering it names the tag holding
+  the field. None while OC is not installed or its filter is empty.
+- **A green leaf** — nothing hangs under this tag. A copied row says `leaf`.
 - **⚠ cycle** — a loop in the hierarchy. Both tasks refuse to touch tags in one; this is where you
   can find them.
 
@@ -280,15 +310,25 @@ Two boxes sit above the tree, and they do different things:
 
 - **Find tag and jump to it** — takes you *to* a tag and leaves the tree intact. It opens the path
   down to the first tag whose name contains what you typed, selects it and scrolls it to the middle
-  of the view, so you see it where it lives, with its parents and siblings around it. The counter
-  beside the box shows `2 of 7`; press **Enter** to walk to the next match, wrapping at the end. If
-  a filter was active, finding clears it — there is nowhere to show a tag in context inside a flat
-  list. A **×** clears the box and the counter, leaving the tree where the find took you.
+  of the view, so you see it where it lives, with its parents and siblings around it. After the box
+  come its **kept** number, **▲** and **▼**, and the counter. **Enter**, **↓** or **▼** goes to the
+  next place a match is drawn and **↑** or **▲** to the one before, wrapping at either end. A tag
+  under several parents is visited under each of them in turn — where its sub-tags are drawn first,
+  then the others in the order the **◆** badge tours them — so the counter counts tags and adds the
+  place while it is on one of several: `3 of 17 · ◆ 2 of 3` is the third matching tag, under the
+  second of its three parents; hover the counter for that parent's name. With no match, or one
+  match drawn in one place, the two buttons are disabled, and the arrows open the box's recent finds
+  instead. If a filter was active, finding clears it — there is
+  nowhere to show a tag in context inside a flat list. A **×** clears the box and the counter,
+  leaving the tree where the find took you.
 - **Filter by name** — reduces the tree *to* the matches, listed flat. Useful for "how many tags
   contain this" rather than "where is this one". A **×** appears in the box once you have typed
-  something; clicking it clears the filter and puts the whole tree back. It also **remembers the
-  last ten things you filtered on** and offers them back as you type, in this browser. The find box
-  keeps none: a find is typed to get you somewhere once, and Enter already walks the matches.
+  something; clicking it clears the filter and puts the whole tree back.
+
+**Both boxes remember what you typed in them**, each its own list, and offer it back in a list under the box - a press on the box shows it whole, typing narrows it - in
+this browser. An entry is kept when you press Enter or leave the box. The **kept** number beside
+each box says how many — 10 to start with, at most 50; set it to 0 to keep none, which also empties
+the list.
 
 Both boxes carry the **×** on the right-hand side, and it only appears once there is something to
 clear.
@@ -296,16 +336,46 @@ clear.
 Both match **any part of a tag's name and ignore case**, so `color` finds `Hair Color`. Neither is one of the exclusion filters, which decide what actually gets written and keep their
 own matching (the exclusion tag: its exact name, then the name in any case, then an alias).
 
-Select any tag to see its parents, ancestors, children and descendants, plus a plain-language
-answer for what Prune and Roll-Up would do with it. **Its name at the top of that panel is a link
-to the tag's own page in Stash, and by default it opens in a new tab** — the viewer holds a scan of
-the whole hierarchy, and leaving the page in this tab would throw it away, which is worth knowing
-before switching ᝯㄝₓ Core to open links here. Every tag named in those lists is clickable and
-takes you to it — which is the direct way to reach one particular parent of a multi-parent tag,
-where the **◆** badge walks them one at a time. **Load counts** adds how many scenes, images,
-galleries and performers carry each tag — a separate query over the whole tag list, so it is only
-made if you ask. Hover the button for what it fetches; once it has, it reads **Refresh counts** and
-a second click re-fetches.
+Select any tag and the panel on the right shows everything the tooltip does, in full: the tag's
+picture, every alias, the whole description and its custom fields. Below them are its parents,
+ancestors, children and descendants, plus a plain-language answer for what Prune and Roll-Up would
+do with it.
+
+- **The name at the top, followed by 🔗, is a link to the tag's own page in Stash, and by default it
+  opens in a new tab.** The viewer holds a scan of the whole hierarchy, and leaving the page in this
+  tab would throw it away — worth knowing before switching ᝯㄝₓ Core to open links here.
+- **Every tag in those lists is followed by ↖: clicking it shows that tag in the tree on the left.**
+  That is the direct way to reach one particular parent of a multi-parent tag, where the **◆**
+  badge walks them one at a time.
+- Tag names in the panel read as they do in the tree — `Hair Color [45]` — with any [<abbr title="Drawn on the page from what a tag is - its parents, children, stash-ids - rather than stored in its name or description, and shown dimmed.">synthetic</abbr>](../GLOSSARY.md#synthetic) marks
+  a plugin draws on tags.
+
+**Expand All** and **Collapse All** work on the whole tree until a tag is selected. With one
+selected, they keep to that tag:
+- **Expand All** opens every branch leading to it — under each of its parents, not only the one it
+  has its sub-tags drawn under — and everything below it, and leaves the rest of the tree as it was.
+- **Collapse All** folds everything else, and the branches below the tag. The tag stays open, with
+  the paths down to it under each of its parents.
+
+**Copy View** copies the tree as it is drawn now, as text: one tag per line, indented by depth,
+with its badges after it. With a filter on, the matches are copied, under a `Filter: "…"` line.
+
+**Load Counts** adds how many scenes, markers, images, galleries, performers, studios and groups carry each
+tag — what Orphan Cleanup counts too — a separate query over the whole tag list, so it is only made if you
+ask. A tag nothing carries reads **unused**, and a leaf nothing carries **unused, orphan**: Orphan Cleanup
+lists it, unless its Exclusion Filters leave it out. Hover the button for what it fetches;
+once it has, it reads **Rescan Counts** and a second click re-fetches.
+
+**Rescan** reads the tag tree, this plugin's settings and the synthetic tag marks again, for changes
+made in another tab while the viewer was open — a tag given a [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">stash-box</abbr>](../GLOSSARY.md#stash-box) id there loses its personal
+mark here. Your place survives it:
+- the branches you opened, the selected tag, the find and filter boxes and the scroll position all
+  stay;
+- a tag deleted since drops out;
+- a new top-level tag opens, as on first load;
+- counts, if you loaded them, are fetched again.
+
+If the read fails, the tree stays as it was and the line above it says why.
 
 ## Entity-types
 
@@ -349,10 +419,19 @@ that is not mentioned at all is OFF.
 **The Auto-Mode Settings... dialog is the editor for it** — seven selectors, the same **Set All:**
 buttons under them, and an orange **Save**, so nobody has to type the line.
 
+**Modes that would loop with ᝯㄝₓ Propagate Tags & Performers are not saved.** A type set to Prune
+here, a tag path of that plugin's into that type, and its **Skip tags Normalize Parent Tags would
+prune again** box unticked: it copies a parent tag, Prune takes it off on that very save, and its
+next pass copies it again, without end. **Save** goes off and a line names the path and what stops
+it, the best first - tick that box, with a **Path Settings...** button that opens the dialog it is
+in; or leave the type on Roll-Up or Off. Where such modes are already stored, the same is said
+under this plugin's heading in **Settings → Plugins** until one of the three changes; nothing is
+held back meanwhile.
+
 <img src="screenshots/auto-mode.png" alt="The Auto-Mode Settings dialog: Off, Prune or Roll-Up for each entity-type, Scenes set to Prune">
 
-**On the settings page you get that dialog instead of Stash's text editor.** In the **Automatic
-mode per entity-type** row, the value is shown in words — `Performers=Off, Scenes=Prune, Scene
+**On the settings page you get that dialog instead of Stash's text editor.** In the **Auto-mode per
+entity-type** row, the value is shown in words — `Performers=Off, Scenes=Prune, Scene
 Markers=Roll-Up`, with every type that is not Off in the Highlighted Text Color — and the **Edit** button beside it is
 replaced by **Auto-Mode Settings...**, which opens the dialog. The row's heading and the button are
 in the Highlighted Text Color and orange, and so are the type names in the dialog: each is a mode
@@ -367,7 +446,7 @@ Whatever it understood is written back in the canonical form above.
 
 > ### ⚠ There is no dialog out here
 >
-> The task shows you a plan and waits for **Proceed**. Auto-mode does not: it writes the
+> The task shows you a plan and waits for **Apply N Changes**. Auto-mode does not: it writes the
 > moment you press Save. **A type set to PRUNE has tag assignments deleted**, silently, one save at
 > a time. Every save's writes are recorded in ᝯㄝₓ Core's
 > [Undo History](../GTTx-Core/README.md#undo-history), which is the only way to take them back, and
@@ -391,8 +470,8 @@ Things worth knowing:
 - **All the [exclusion filters](#exclusion-filters) still apply**, entity-level and tag-level alike.
 - **Bulk edits count.** Editing 500 scenes from Stash's bulk edit dialog normalizes all 500. This
   is usually what you want and it is also the largest thing this mode does without asking.
-- **The console lines read like the dialog's**, `[NormalizeParentTags] Scene "My Scene" (123) -
-  Tag "Hair Color" (45) - due to "Platinum" (47)`, so the bracketed numbers are ids there
+- **The console lines read like the dialog's**, `[NormalizeParentTags] Scene "My Scene" [123] -
+  Tag "Hair Color" [45] - due to "Platinum" [47]`, so the bracketed numbers are ids there
   too. The plugin says so once, before the first line it writes.
 - **It only [<abbr title="A plugin's automatic response to a save you just made in Stash - auto-propagation, auto-prune.">reacts</abbr>](../GLOSSARY.md#reaction) in the tab it is running in**, like anything else that lives in the browser. A
   change made by the server, by a scan, or in another browser is picked up the next time that
@@ -403,7 +482,7 @@ Things worth knowing:
 
 ## Exclusion filters
 
-All eight are in one dialog, opened from the **Exclusion Filters** row of the plugin's settings,
+All ten settings are in one dialog, opened from the **Exclusion Filters** row of the plugin's settings,
 which says which of them do something now. Each is stored under its own key as a row of its own
 would be, so `config.yml` still edits them, and each has its whole description when you hover it
 in the dialog.
@@ -421,15 +500,27 @@ Two filters protect whole entities:
   more types, they are covered automatically.
 
 Five more protect individual tags, split by direction so you can, for example, let a tag be added
-but never removed, plus one that sets how the two name filters are written:
+but never removed; two say what Never Remove also does; and one sets how the two name filters are written:
 
 - **Never Add or Remove Tags Set to Ignore Auto Tag** — applies in both directions. Such tags
   still count as present, so they can still make their own parents redundant.
 - **Never Add Tags Whose Name Contains** / **Never Remove Tags Whose Name Contains** — enter one or more substrings separated by spaces;
   a tag whose name contains **any** of them anywhere is skipped. Case-sensitive, and any Unicode
   character works, which makes it a good fit for [<abbr title="A character put in the names of the tags that only group other tags - the headings of a tag tree, never put on an entity - so one assigned by mistake stands out wherever it lands. A naming convention the name filters here make easy to use; Stash itself has no such notion.">namespace-markers</abbr>](../GLOSSARY.md#namespace-marker) in tag names. Because spaces
-  separate the substrings, a single substring cannot contain one.
-
+  separate the substrings, a single substring cannot contain one. Never Add starts as `❌`, which
+  a namespace and a to-do tag hold in their names, so Roll-Up never puts one on an entity. A filter still holding
+  an old default, `ꗈ` or `ꗈ❌`, is read as `❌` and changed to it once, recorded in Undo History.
+- **Unprune While Pruning** — on by default: a type set to Prune, in the dialog or on save, also puts
+  back every tag **Never Remove Tags Whose Name Contains** protects that another tag on the entity implies
+  and the entity lacks, as **Unprune Tags...** does - so a protected tag is not only kept but present.
+  A Never Add filter still keeps a tag off. The **Prune** button on an entity only removes either way.
+  Where a plugin publishing an Important Tag Mark runs, a run that unprunes warns when **Never Remove
+  Tags Whose Name Contains** is anything but that mark, unless the next setting is on.
+- **Follow the Important Tag Mark** — where a plugin publishing an Important Tag Mark runs: on, **Never
+  Remove Tags Whose Name Contains** also protects that mark, put in front of its own words, so a new mark
+  is followed without editing the box; off, only the box's words. Until you set it, it starts on where the
+  box holds exactly the mark and off where the two differ, and that first value is stored once, so editing
+  the box later does not turn it off.
 - **Separator for the Two "Name Contains"** — leave empty to separate those substrings on
   spaces. Enter any character instead — a comma, a pipe, or any Unicode character you never use in
   tag names — and the substrings are separated on that, which is how a substring can then contain a
@@ -437,7 +528,8 @@ but never removed, plus one that sets how the two name filters are written:
   four. The separator is matched literally, so punctuation needs no escaping, and spaces around
   each substring are trimmed.
 - **Never Add Tags Marked via This Custom Field** / **Never Remove Tags Marked via This Custom Field** —
-  enter a custom field name. **Only the presence of the field matters** — the value is never
+  enter a custom field name. Never Add starts as `ᱜ╦╦🞮_Tag_Namespace`, the field a namespace tag carries,
+  which still marks it once the namespace mark is off its name. **Only the presence of the field matters** — the value is never
   looked at, so any value at all (including a blank one) applies the exclusion. To lift it,
   remove the field from the tag rather than setting it to something falsy. Where ᝯㄝₓ Custom Fields
   Bulk Editor describes the field, a **ⓕ** appears beside its box in the dialog; hover it for what
@@ -466,7 +558,7 @@ Pure client-side JavaScript (`ui.javascript` in the manifest). It calls Stash's 
 endpoint from your browser using your existing logged-in session — no server-side plugin runtime,
 no Python.
 
-The three tasks are declared in the manifest so that Stash lists them natively under **Plugin
+The four tasks are declared in the manifest so that Stash lists them natively under **Plugin
 Tasks**, but they are handled entirely in the browser: the click is caught before it can queue a
 server-side job, which is why the dialog appears instead of a job in the queue.
 
@@ -476,21 +568,24 @@ mid-run, that means the changes already written stay written and the rest are ne
 ## Settings
 
 All in **Settings → Plugins → ᝯㄝₓ Normalize Parent Tags**; every switch is off and every box empty
-until you change it.
+until you change it, but for the defaults the table names.
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Auto-mode per entity-type** | every type Off | What happens by itself whenever Stash saves an entity, one mode per type — see [Auto-mode](#auto-mode). |
-| **Exclusion Filters** | nothing excluded | One row and a dialog holding the eight filters below — see [Exclusion filters](#exclusion-filters). |
+| **Exclusion Filters** | namespace and to-do tags kept from Roll-Up (`❌` and the `ᱜ╦╦🞮_Tag_Namespace` field) | One row and a dialog holding the ten settings below — see [Exclusion filters](#exclusion-filters). |
 | &emsp;Exclude Entities Carrying This Tag | empty | An entity carrying this tag is left alone. |
 | &emsp;Exclude Entities Marked as Organized | off | An entity with Stash's Organized flag set is skipped. |
 | &emsp;Never Add or Remove Tags Set to Ignore Auto Tag | off | Such a tag is neither added by Roll-Up nor removed by Prune. |
-| &emsp;Never Add Tags Whose Name Contains | empty | Roll-Up does not add a tag whose name contains any of these. |
-| &emsp;Never Remove Tags Whose Name Contains | empty | Prune does not remove a tag whose name contains any of these. |
+| &emsp;Never Add Tags Whose Name Contains | `❌` | Roll-Up does not add a tag whose name contains any of these. |
+| &emsp;Never Remove Tags Whose Name Contains | empty | Prune does not remove a tag whose name contains any of these; Unprune puts them back. |
+| &emsp;Follow the Important Tag Mark | on where Never Remove holds exactly the mark, otherwise off | Never Remove also protects the Important Tag Mark, put first. |
+| &emsp;Unprune While Pruning | on | A Prune also puts back what the line above protects, where another tag on the entity implies it. |
 | &emsp;Separator for the Two "Name Contains" | empty (spaces) | The character those two lists are split on. |
-| &emsp;Never Add Tags Marked via This Custom Field | empty | Roll-Up does not add a tag carrying this custom field. |
+| &emsp;Never Add Tags Marked via This Custom Field | `ᱜ╦╦🞮_Tag_Namespace` | Roll-Up does not add a tag carrying this custom field. |
 | &emsp;Never Remove Tags Marked via This Custom Field | empty | Prune does not remove a tag carrying this custom field. |
 | **Show Prune and Roll-Up Buttons on an Entity** | off | Draws the two staging buttons on an entity's edit form (scene, image, gallery, performer, studio or group), for a scene on its Edit tab — see [Prune and Roll-Up on a single entity](#prune-and-roll-up-on-a-single-entity). |
+| **Show in Tag Hierarchy Button on a Tag** | on | Draws **Show in Tag Hierarchy** on a tag's page, before Delete: it opens Show Tag Hierarchy with that tag selected and scrolled into view, under its first parent where it has several. Read-only. |
 
 ## Relationship to the other plugins in this repo
 
@@ -547,6 +642,8 @@ Its **Skip tags Normalize Parent Tags would prune again** filter asks this plugi
 it would copy an [<abbr title="Prune and Roll-Up as auto-modes: done by Normalize Parent Tags on every save of an entity type set to them.">Auto-Prune</abbr>](../GLOSSARY.md#auto-prune) here would take off again, so your
 [exclusion filters](#exclusion-filters) apply there too; that needs **ᝯㄝₓ Normalize Parent Tags
 3.2.0 or newer**. Its task dialog also warns when an entity-type is set to PRUNE or ROLLUP here.
+That box is ticked by default. Unticked, a tag path into a type pruned here is a loop, and neither
+plugin saves the setting that would complete it - see [Auto-mode](#auto-mode).
 
 ### If you also use the Scene Variants plugin
 
@@ -557,7 +654,7 @@ here are set to. It needs 3.2.0 or newer; without it that plugin says so instead
 ### Every plugin that writes in bulk
 
 [Auto-mode](#auto-mode) stands down while any plugin holds the
-[bulk-edit lease](../GTTx-Core/README.md#the-bulk-edit-lease) — a task, a dialog's Proceed or Undo,
+[bulk-edit lease](../GTTx-Core/README.md#the-bulk-edit-lease) — a task, a dialog's Apply N Changes or Undo,
 an undo in ᝯㄝₓ Core's Undo History — not only the Merge Performer Tags To Scenes task above, so a
 bulk write is never re-normalized entity by entity as it lands ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)).
 
@@ -583,14 +680,13 @@ other edit. If you have one that touches tags, disable it for the run.
   under the plain rule, every tag in a cycle implies every other one, so all of them would
   otherwise be deleted.
 - Installing this plugin does not undo anything you have already tagged. Out of the box it only
-  ever acts when you run the task and press Proceed — every type is Off for auto-mode until
+  ever acts when you run the task and press Apply N Changes — every type is Off for auto-mode until
   you say otherwise.
 - Settings are read at the start of each run, so a change takes effect on the next run without a
   page reload. Auto-mode re-reads them at most every ten seconds, so a change there can take
   a few seconds to bite.
 - Entities that need the same change are updated together in one request, so a run makes far
   fewer requests than it lists changes.
-
 - **A misspelled exclusion tag** stops a run with an error rather than running unprotected; in
   auto-mode, where there is no dialog, it and any other failure are reported only in the browser
   console.
@@ -601,13 +697,14 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Normalize Parent Tags | 733 MB | 1112 MB | 1006 MB |
+| Normalize Parent Tags | 679 MB | 1107 MB | 1004 MB |
+| Unprune Tags | 681 MB | 1107 MB | 1002 MB |
 | Auto-Mode Settings | 1 MB | — | — |
-| Show Tag Hierarchy | 15 MB | — | — |
+| Show Tag Hierarchy | 17 MB | — | — |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole.
@@ -634,7 +731,7 @@ It says which script is running in your browser's console too (**F12** → Conso
 load:
 
 ```
-[npt] NormalizeParentTags.js <version> loaded. This is the running script own version - the settings
+[npt] NormalizeParentTags.js <version> loaded. This is the running script's own version - the settings
 page reads the manifest instead, which can be newer than the script your browser has cached.
 ```
 
@@ -643,9 +740,9 @@ page, and check that the new `.js` really is in `<stash-config-dir>/plugins/` �
 never copied cannot be refreshed into existence.
 
 **Normalize Parent Tags... also refuses to write.** Opening it asks Stash which version is
-installed and compares it with the script that is running; on a mismatch **Proceed stays disabled**
+installed and compares it with the script that is running; on a mismatch **Apply N Changes stays disabled**
 until you reload the page, since the plan would otherwise be computed by the code you replaced. The
-warning goes into the log as well as the head, so **Copy log** carries it. Nothing is blocked when
+warning goes into the log as well as the head, so **Copy Log** carries it. Nothing is blocked when
 the answer is simply unknown (an older Stash, a failed request); only a definite mismatch holds a
 run back.
 
@@ -669,7 +766,7 @@ describes the old ones.
 1. Find your Stash plugins directory: the `plugins` folder next to your `config.yml` (the same
    place as your Stash database, shown at the top of **Settings → System**). Create it if it does
    not exist.
-2. Copy the whole `NormalizeParentTags` folder into it:
+2. Copy the whole `GTTx-NormalizeParentTags` folder - and `GTTx-Core` beside it - into it:
    ```
    <stash-config-dir>/plugins/GTTx-NormalizeParentTags/NormalizeParentTags.yml
    <stash-config-dir>/plugins/GTTx-NormalizeParentTags/NormalizeParentTags.js

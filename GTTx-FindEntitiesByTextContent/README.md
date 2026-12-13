@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 Which [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entities</abbr>](../GLOSSARY.md#entity) in your library mention this text — and can I change it everywhere at once?
@@ -42,7 +42,7 @@ so on — on unless you turn it off, and changing as the types do. Turn URLs off
 search nor an export reads a URL. They start on, and turning every one off leaves Search and
 Export disabled, saying so.
 
-Which of those your Stash actually has is settled by asking it, once per search, rather than
+Which of those your Stash actually has is settled by asking it, once, rather than
 assumed — a field this plugin looks for and your server does not have is skipped instead of
 failing the whole search.
 
@@ -69,19 +69,19 @@ attribute's chip from the ones that also matched elsewhere, so a line never clai
 hiding; the next search does not read it at all. The orange **All On** / **All Off** pair covers
 both rows.
 
-**De-Spicer changes** and **De-Spicer leaves**, just before them, set both rows to the entity-types
+**De-Spicer Changes** and **De-Spicer Leaves**, just before them, set both rows to the entity-types
 ᝯㄝₓ De-Spicer's run reads and, of their attributes:
 
-- **De-Spicer changes** — the ones its goals and rules rewrite: a rule other than Keep, or [<abbr title="De-Spicer's goal of making the library's metadata and entity images non-explicit: the words you list rewritten, and the images blurred or replaced.">Vanillify</abbr>](../GLOSSARY.md#vanillify)
+- **De-Spicer Changes** — the ones its goals and rules rewrite: a rule other than Keep, or [<abbr title="De-Spicer's goal of making the library's metadata and entity images non-explicit: the words you list rewritten, and the images blurred or replaced.">Vanillify</abbr>](../GLOSSARY.md#vanillify)
   rewriting the Explicit Terms in what a rule keeps. For seeing what a run will reach.
-- **De-Spicer leaves** — the ones where your original words survive it: kept, never renamed, or a
+- **De-Spicer Leaves** — the ones where your original words survive it: kept, never renamed, or a
   [<abbr title="A made-up value De-Spicer puts in place of a real one. Consistent: the same original always becomes the same pseudonym, so a performer's name in a title still matches the performer.">pseudonym</abbr>](../GLOSSARY.md#pseudonym) in free text, which keeps every word but the names. A blank, a placeholder, random words
   or a pseudonym for a name replaces the whole value, so nothing of it is left. For finding by hand
   what De-Spicer will not clean — a word missing from its Explicit Terms, say. The log names the
   types De-Spicer does not read at all, whose text it leaves entirely.
 
 The button in use reads **Back to mine**, which puts your own choice back, and the other switches
-straight across. Remember filters keeps the view in use beside your own choice: the next time the
+straight across. Remember Choices keeps the view in use beside your own choice: the next time the
 dialog opens it asks De-Spicer again, so the view follows De-Spicer's settings as they are then, and
 Back to mine still puts yours back. A toggle clicked while a view is on is not kept. Where De-Spicer
 is not installed or enabled when the dialog opens, your own choice is on, the log says so, and the
@@ -126,41 +126,53 @@ searched fields on is left out of the breakdown — the log says it was skipped.
   page. Next turns on as soon as a result lands past the page, and works while the search reads;
   the page you are on stays put while more arrive. Every result is kept, so going back reads
   nothing again.
-- **Copy log** hands over the counters, the messages and every result the attribute filters
+- **Copy Log** hands over the counters, the messages and every result the attribute filters
   leave, as plain text — every page, not only the one on screen. A filter is a choice
   about what you are looking at, so it is honored; the page is not a choice, so it is not.
 - **Search** is off once a search has finished, until something it was run with changes — the
   text, **Case-sensitive**, **Whole word**, a type or an attribute — or a Replace or Undo writes.
   Its tooltip says so.
-- **Refresh** throws away what this search has found and starts it again from the
+- **Rescan** throws away what this search has found and starts it again from the
   beginning, with whatever the box now says. It appears while the other button has
   become Pause or Resume — where **Search** carries the current search *on* and there is no
   other way to say *start over* — and once a search has finished with Search off, to read
   the library again after a change made somewhere else. When Search is on and would do the
-  same thing, Refresh is not offered.
-- **Cancel**, or the Escape key, closes it. Once a search has run out it reads **Close**
-  instead — the same button, saying which of the two pressing it now means — and that Close is
-  green when the list holds nothing to replace, gray while Replace still has something to do.
+  same thing, Rescan is not offered.
+- **Close**, or the Escape key, closes it. While a search runs or is paused, and while a
+  replacement or a tag waits for its press, it reads **Cancel** instead — the same button, saying
+  which of the two pressing it now means — and after a replacement or a tag is written it reads
+  Close again. That Close is green when a search has left nothing to replace, gray otherwise.
 
 The **×** at the right-hand end of the box empties it. It is there only while there is
 something to empty.
 
+## Searching under one tag, studio or group
+
+Tags, studios and groups have a [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">hierarchy</abbr>](../GLOSSARY.md#parent). With one of them switched on, an **under:** box for it appears: type a tag's,
+a studio's or a group's name - a tag or a studio by an alias too - and that type is searched only in that one and every
+level below it. Beside the box, a link to what it found, or a red **?** where nothing has that name; two groups with the
+same name make Search wait until the box names one. **Direct children only** narrows each to that one and its own
+children; the **×** in a box empties it. The other types are searched as before, and the log says how many each box
+covers. Export reads the same.
+**Remember Choices** keeps the boxes, and looks each up again when the dialog opens.
+
 ## Remembering
 
-Two things the dialog can keep, both off until you ask for them, and both in **this browser**
-rather than on the server:
+Three things the dialog can keep, all in **this browser** rather than on the server:
 
-- **Remember filters** — the entity-types you turned on, and the attributes you turned off, come
-  back the next time it is opened.
+- **Remember Choices** — the entity-types you turned on, the attributes you turned off, the **under:** boxes, the
+  **Contains** and **Replace by** boxes and the **Replace** tick come back the next time it is opened.
 - **Recent searches kept** — how many previous searches the **box itself** offers back as you
-  type, the way the other boxes in these plugins do. Setting it to **zero** keeps none, and is
-  also what throws away the ones already kept. The **Replace by** box keeps its own list of
-  the same size: one number to answer, two lists, because offering a replacement back in the
-  search box would suggest a value that has never been typed there.
+  type, the way the other boxes in these plugins do, 10 to start with. Setting it to **zero** keeps
+  none, and is also what throws away the ones already kept.
+- **Recent replacements kept** — the same for the **Replace by** box, on its own line and with its
+  own number, 10 to start with: a replacement joins its list each time Replace is pressed. Two lists,
+  because offering a replacement back in the search box would suggest a value never typed there.
 
-**Replace itself is never remembered.** It is off every time the dialog opens.
+**With Remember Choices, what you typed comes back too**: the **Contains** box, the **Replace by** box and the
+**Replace** tick. A remembered tick writes nothing by itself - the list is the plan, and it is empty until a new search runs.
 
-Neither is a plugin setting, and neither writes anything: they live in the browser's own
+None is a plugin setting, and none writes anything: they live in the browser's own
 storage. A private window, or a browser set to block site data, simply remembers nothing.
 
 ## Replacing
@@ -169,18 +181,30 @@ storage. A private window, or a browser set to block site data, simply remembers
 
 Tick **Replace** and a second line appears: what to put in place of the text you searched
 for. The tick is only available once the box above says what to look for - a replacement
-replaces what a search found, so there is nothing for it to offer before that. The **Replace** button then rewrites every entity on the list — so **the list you are
-looking at is the plan**, every page of it, not only the one on screen. There is no second review dialog: the list already names every
+replaces what a search found, so there is nothing for it to offer before that. The **Apply N Changes** button then rewrites every entity on the list — so **the list you are
+looking at is the plan**, every page of it, not only the one on screen - in the entity-types switched on: one switched off after the
+search is left out, as Add Tag leaves it. There is no second review dialog: the list already names every
 entity, which attributes matched and how many times each.
+
+With **Replace** ticked, each line shows its text as found and as it will be - `👫🔵Norwegian → 👫🌐⚪Norwegian`, the
+match red on the left, the replacement green on the right, both on a black ground as the other plugins' differences, the
+arrow orange - following the **Replace by** box as you type, whether you type it before the search or after. A long value
+is cut the same way on both sides; another match in what is shown is replaced on the right too, as Replace will. An empty
+box shows what is left, or `(empty)`; an unticked line shows its text alone, since nothing changes there.
+
+With **Replace** or **Tag** ticked, every line has a box, ticked to start: untick a line to leave that entity alone. Above the
+list, **Ticked: N of M** counts them over every page; **Unselect All** and **Select All**, at the right end of the footer,
+untick or tick every line at once; a Shift-click ticks or unticks every line between it and the last box clicked. Replace and Add Tag both cover the
+ticked lines alone, and the log says how many they left alone. A new search ticks every line again.
 
 <img src="screenshots/replace.png" alt="Find & Replace with Replace ticked: “beach” to be replaced by “seaside” in every entity listed, the Replace button waiting">
 
-Three things follow from that, and all three are worth knowing before the first press:
-
-Every entity it rewrites gets its own **`[EDIT]`** line in the log, naming the entity and which
-attributes were rewritten. It is the only kind of line that says something in your library
+Every entity it rewrites gets its own **`[EDIT]`** line in the log, naming the entity and each attribute
+before → after - `Name "👫🔵Ukrainian" → "👫🌐⚪Ukrainian"`, a long value cut around the change as on the list. It is the only kind of line that says something in your library
 changed — everything else the dialog writes is about the run — so a long log can be read for the
 writes alone.
+
+Three things follow from the list being the plan, and all three are worth knowing before the first press:
 
 - **The attribute filters narrow what a press covers.** Turn Details off and a scene that
   matched in Title and Details is still on the list as a Title match — and only its title is
@@ -216,15 +240,18 @@ Every entity is **re-read immediately before it is rewritten**: the values the s
 are as old as the search, which on a large library is minutes. And every field is checked
 against the update input your Stash actually has, so a field it spells differently is left
 alone with a line saying so, rather than failing that entity's whole write. If those inputs
-cannot be read at all, nothing is written and the log says so; pressing **Replace** again retries.
+cannot be read at all, nothing is written and the log says so; pressing **Apply N Changes** again retries.
+
+After a replacement the write button stays, off, saying it is written: the list is from before it,
+and a new search — or Undo — brings the button back.
 
 **Undo** puts back what every press since the last Undo changed, newest first, field by field,
 while the dialog stays open. It
 is an exact per-field inverse, not a restore of the whole record, so an unrelated edit made
 in between is not reverted. The list on screen still describes what was found *before* the
-write — press **Refresh** to search again. **Replace** is off while the box says something other
+write — press **Rescan** to search again. **Apply N Changes** is off while the box says something other
 than what was searched: the list, and so the write, is what the search found. If another tab changes your library meanwhile, ᝯㄝₓ Core
-marks **Search** (or **Refresh**, while it is showing) to say the list may be out of date. Every Replace, and every Undo, is also kept in ᝯㄝₓ Core's
+marks **Search** (or **Rescan**, while it is showing) to say the list may be out of date. Every Replace, and every Undo, is also kept in ᝯㄝₓ Core's
 [Undo History](../GTTx-Core/README.md#undo-history), where it can be undone after this dialog has closed. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo).
 
 ## Tagging the results
@@ -232,15 +259,15 @@ marks **Search** (or **Refresh**, while it is showing) to say the list may be ou
 Tick **Tag** and a line appears for a tag, typed by its name or an alias - a list under the box
 offers the tags whose name or an alias holds what you type; the mark beside the box
 links the tag it found, or shows a red ? where no tag has that name - none is made here. **Add Tag**
-then puts that tag on every entity on the list, in the entity-types switched on and the attributes
+then puts that tag on every ticked entity on the list, in the entity-types switched on and the attributes
 shown, that does not carry it yet - switch a type off after the search to leave it out: a way to gather what a search found into a tag kept for a temporary collection.
-A tag the search found is left out, since a tag carries [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">parent</abbr>](../GLOSSARY.md#parent) tags, not tags.
+A tag the search found is left out, since a tag carries parent tags, not tags.
 
 Each batch is read again for the tags it carries now, and one bulk write per entity-type adds the
 tag where it is missing; an entity that carries it already is counted and left alone. **Undo**
 takes the tag off only the entities this press put it on, and the press is kept in
 [Undo History](../GTTx-Core/README.md#undo-history) as one run, like a Replace. **Stop** halts it
-after the batch in flight. Tag is off every time the dialog opens, as Replace is.
+after the batch in flight. Tag is off every time the dialog opens; Replace's tick comes back with Remember Choices.
 
 ## Exporting
 
@@ -289,7 +316,7 @@ beaches,1,7,2,2,0,yes,shores,
 
 The file opens in a spreadsheet as it is: it starts with the mark that tells Excel it is UTF-8.
 
-**Stop export** ends a read part way, and **Close** does too; neither saves anything. While an
+**Stop Export** ends a read part way, and **Close** does too; neither saves anything. While an
 export reads, the entity-types, the format and Search wait for it.
 
 ## Nothing is written until you ask
@@ -344,13 +371,13 @@ remembered in this browser, as is Whole word.
 
 ## Relationship to the other plugins in this repo
 
-While **Replace** writes, this plugin takes a
+While **Replace**, **Add Tag** or their **Undo** writes, this plugin takes a
 [bulk-edit lease](../GTTx-Core/README.md#the-bulk-edit-lease), so the other ᝯㄝₓ plugins' automatic
 modes stand down for it; while another plugin holds one, the dialog's head says so. Nothing else
 overlaps: no other plugin here searches text, and the descriptions ᝯㄝₓ Custom Fields Bulk Editor
 keeps are reached by ᝯㄝₓ Entity Name Maintainer, not by this search.
 
-**[<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locked</abbr>](../GLOSSARY.md#lock) custom fields.** Before **Replace** writes, it asks
+**[<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locked</abbr>](../GLOSSARY.md#lock) custom fields.** Before **Replace** writes, it asks
 [ᝯㄝₓ Custom Fields Bulk Editor](../GTTx-CustomFieldsBulkEditor/README.md#locked-custom-fields) which custom
 fields are locked. A locked field keeps its name and its value, no field is renamed onto a locked
 name, and the log lists what was left alone. If that plugin is installed but cannot answer, no
@@ -391,12 +418,12 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Find & Replace Entities by Text Content | 830 MB | 1818 MB | 1629 MB |
-| Find & Replace: Export, Term counts | 144 MB | — | — |
+| Find & Replace Entities by Text Content | 1137 MB | 2391 MB | 2391 MB |
+| Find & Replace: Export, Term counts | 153 MB | — | — |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole.
@@ -419,7 +446,7 @@ stale-script banner and the Reload UI button](../GTTx-Core/README.md#the-stale-s
 
 ## Installing
 
-Copy the `FindEntitiesByTextContent` folder into your Stash plugins directory
+Copy the `GTTx-FindEntitiesByTextContent` folder - and `GTTx-Core` beside it - into your Stash plugins directory
 (`<stash-config-dir>/plugins/`) and press **Reload plugins** in Settings → Plugins.
 
 ## License

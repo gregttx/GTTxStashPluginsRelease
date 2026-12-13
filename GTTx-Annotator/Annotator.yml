@@ -1,0 +1,13 @@
+name: ᝯㄝₓ Annotator
+description: "An annotation of your own on any field or value of an entity - why a tag is on a scene, where a date comes from - in an Annotations section under Stash's own Custom Fields on the Edit page of scenes, performers, studios, tags, groups, galleries and images.\n\nPick a field or a value with \"Add an annotation to...\", type the annotation, and Stash's own Save writes it with the rest of the form. A web address in an annotation is a link; @12:34 on a scene opens it there.\n\nThe annotations are kept in one custom field per entity, ᱜ╦╦🞮_Annotations, which ᝯㄝₓ Custom Fields Bulk Editor locks by default. Nothing is written but by Save. Requires Stash 0.31.0 or newer."
+url: "https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-Annotator/README.md"
+version: 1.0.0
+ui:
+  # Loaded before this script, and installed with it: ᝯㄝₓ Core has finished running before this file begins.
+  requires:
+    - GTTxCore
+  javascript:
+    - Annotator.js
+tasks:
+  - name: Find and Edit Annotations...
+    description: List every annotation, every stash-box review and, when ticked, every difference from a stash-box's recorded entry that no review keeps yet - across the library, by type, kind, field, stash-box, date, annotation and search, sorted and counted, copied or saved as tab-separated text. An annotation is typed over in its row and written by Apply, which Undo History can take back; nothing else is written. It reads Stash alone, never a stash-box; each entity links to its own page.

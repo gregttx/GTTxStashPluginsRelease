@@ -2,7 +2,7 @@
 # ᝯㄝₓ Scene Variants
 
 Requires Stash 0.31.0 or newer, the floor [ᝯㄝₓ Core](../GTTx-Core/README.md) sets, and Core itself,
-installed and enabled alongside it. A source index installs Core for you; a hand copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+installed and enabled alongside it. A source index installs Core for you; a hand copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 A scene is often in your library twice: the whole thing, and a cut out of it. Stash has no way to
@@ -36,10 +36,12 @@ shows no badge.
 <img src="screenshots/variants-tab.png" alt="A scene page with the Variants tab open, listing the scene's two promos">
 
 The tab sits just before **Edit**, which stays last, and is drawn in the Highlighted Text Color — the one tab in the tab strip
-Stash did not put there. It appears once the variants have been looked up, and only where there is
-at least one: a scene with no other variant and no performer has no tab. Where the lookup failed,
+Stash did not put there. It appears once the variants have been looked up, on every scene the variants are
+kept by - one with a variant, a stash-id, a line in the variant field or a duration tag - and on one with performers. A scene with
+none of those has no tab. Where the lookup failed,
 the tab reads just **Variants**, and its first line says what went wrong; so it does on a scene
-nothing names a variant of that has performers, for its **Widen** button (below).
+nothing names a variant of, its first line saying why none is listed - with its **Widen** button (below), gray on a scene with
+no performer.
 
 **Where no stash-id names a set** - the scene has none, or no other scene shares it - the tab
 falls back on your naming: this plugin's **Partial-duration Title Postfix** is taken off the
@@ -48,19 +50,31 @@ case, is listed - from "Song - Promo 2", "Song" and "Song - Promo 1", but not "S
 Live". Its first
 line says the set was matched on the title, so check each one, and it offers no **Synchronize**:
 the synchronize task, the flags and the stash-id question read a set by its stash-ids and its
-field alone. Give the set those - with the flag task's hand-grouping, say - to synchronize it.
+field alone. Give the set those - with **Join as Variant...** on a row (below), or the flag task's hand-grouping - to synchronize it.
 
 **Widen to Shared Performers**, where nothing is found, lists every scene carrying all of this
 one's performers - the loosest match there is, since a performer's other works share them too,
 asked only when you press it, the first 100 by title. Its first line says so; **Narrow** goes back.
 Both only read.
 
+Each scene on that list, and on the list a title match gives, has a **Join as Variant...** button, for the one that is the same work. It adds a line to the
+variant custom field so the two name the same work: this scene's - its stash-id, or what its field holds - onto the
+listed scene; where this scene has none, the listed scene's onto this one, as for a promo joining its full scene; where
+neither has one, a new `pseudo:` line on both. Its dialog reads both scenes again and lists each write first; nothing
+a field holds is taken out, and no stash-id or tag is touched. A listed scene that already names another work is said
+to before you approve, since it would then be in both sets. Once joined, **Narrow** lists the scene as a variant, with
+**Synchronize Variant...** and **Migrate & Flag Variant...** as for any set. The button is off on a scene that is a
+variant already, and while the Edit form holds unsaved edits.
+
 Under that line, a scene with variants shows its set's **[<abbr title="How far a variant set's members have moved apart - tags, performers, cover and other attributes - each difference priced by a weight.">drift-score</abbr>](../GLOSSARY.md#drift-score)** — the same number the
 [Review Variant Sets](#finding-the-sets-worth-synchronizing) listing sorts by, counted the same
 way, priced by the weights you remembered there (or that dialog's defaults until you do), and
 colored by the same bands: green at one or nothing to do, then yellow, orange and red as the
-set drifts further apart. Hovering it gives the counts behind it, the six weights in force, and
-where to change them. With **Compare Cover Images**
+set drifts further apart. Beside it, what disagrees, by name: `Drift-score: 7 · Title (1), Rating (1),
+Tags (1)` - for an attribute, the variants that differ from the set's most common value; for tags,
+performers and groups, the memberships a variant lacks that another has, and hovering one names
+those not on every variant. Hovering the score gives the counts behind it, the seven weights in force,
+and where to change them. With **Compare Cover Images**
 on, a differing cover is priced in once the pictures have been read, after the rows. The number
 is re-read whenever the pane is: after a **Synchronize Variants...** run that wrote, after a save,
 and after the review dialog's weights have been changed and remembered.
@@ -71,9 +85,19 @@ the scene's preview loop while the pointer is over it, the same preview the scen
 the first line, each stash-box entry the lookup matched on — a real stash-id, or a `host:id` line
 from the variant stash-id field — is a link opening the work's page at that stash-box
 (`https://stashdb.org/scenes/<id>`), one link per entry, so a scene named at two providers offers
-both. A `pseudo:` line names nothing upstream, so it gets none. The same links appear on the custom
+both. A `pseudo:` line names nothing upstream, so it gets none. Under those, as information, each stash-box's own
+duration for the scene, where [ᝯㄝₓ Stash-Box Sync](../GTTx-StashBoxSync/README.md#a-linked-scene) recorded it:
+`StashDB's duration for this scene, recorded 2026-11-05: 30:00.` - on a partial-duration scene, the full scene's -
+read from the scene's `ᱜ╦╦🞮_StashBox_Official_Entry` field, never from the stash-box. The same links appear on the custom
 field's own display in a detail panel's **Custom Fields** section: a `↗stashdb.org` link beside the
 value, one per `host:id` line it holds.
+
+A partial-duration scene holds no stash-id, so Stash lists none on its **File Info** tab. There, after its URLs, a
+**Full Scene's Stash-ID** row - its label on two lines, so it widens nothing - shows each `host:id` line of the field whose
+stash-box the scene holds no stash-id of: drawn as Stash's own pill, dashed and in italics, the stash-box's name as Stash knows
+it and the id linked to its page there, with *(from ᝯㄝₓ Scene Variants' field)* beside it. Its tooltip says it is not a
+stash-id of this scene, and gives the field's line. The same row is in the **Edit** tab, right under Stash's **Stash IDs** -
+a link and a note, nothing the form saves. A full-duration scene, which holds the stash-id itself, has no such row.
 
 Rows are ordered full-duration first, then longest running time. The value starts the line under
 each title, so a short list reads as a column: **Full-duration** is green and **Partial-duration**
@@ -82,28 +106,75 @@ are mutually exclusive by definition, so the contradiction is reported rather th
 two settings resolve to the **same tag**, or to two tags one of which sits under the other, the tab
 says so in a line above the list: that is a settings mistake rather than a scene one.
 
-The tab itself writes nothing: it is two read queries - three or four with its fallbacks - and a list of links. Its one writing control, the
-**Synchronize Variants...** button at the top of the pane (**Synchronize Variant...** when there is one), opens the dialog described under
-[Synchronizing a variant set](#synchronizing-a-variant-set) — orange because pressing through it
-leads to writes. While any of this plugin's dialogs is open the button is unavailable, and its
-tooltip says so; close that dialog first.
+The tab itself writes nothing: it is two read queries - three or four with its fallbacks - and a list of links. Its writing controls are two
+buttons at the top of the pane, orange because pressing through them leads to writes. The
+**Synchronize Variants...** button (**Synchronize Variant...** when there is one) opens the dialog described under
+[Synchronizing a variant set](#synchronizing-a-variant-set). Beside it, **Migrate & [<abbr title="Scene Variants' flag tag, kept on every scene that has at least one other variant, so one tag filter lists them.">Flag</abbr>](../GLOSSARY.md#flag) Variants...** shows only
+while the set still needs it, as described under [Migrating and flagging one set](#migrating-and-flagging-one-set).
+While any of this plugin's dialogs is open both are unavailable, and their tooltips say so; close that dialog first.
 
 ### The variant count on a scene card
 
 Every scene card in a list shows **⸎** and the number of other variants the scene has, in the Highlighted Text Color,
 among the counters under the card — after the tags, performers, groups, the O-counter, Organized
 and the rest, and before ᝯㄝₓ Core's ⓕ and 🖬. A scene with no other variant shows none, and **Display Variant Count ⸎ on
-Scene Cards** turns it off. Hover it for the other variants' titles; the Variants tab on the scene's own page
+Scene Cards** turns it off. Before it, on the same line, a scene tagged as full-duration shows **Full** and one tagged
+as partial-duration shows **Cut**: a word in a pill, no number, in the same color, on every such card whether or not
+the scene has variants. Hover it for the tag the scene carries; a scene carrying both tags shows neither, and
+**Display Full and Cut Marks on Scene Cards** turns them off. Hover it for the other variants' titles; the Variants tab on the scene's own page
 lists them in full. The count is matched the way the tab matches, on a shared stash-id or a shared
 line of the **Variant Stash-ID Custom Field**, and every card on the page is counted in one go.
 
 <img src="screenshots/card-count.png" alt="A scene card in the Scenes list: under it, among the tag and performer counters, ⸎ 2 - its two other variants">
 
+### Making a scene full- or partial-duration
+
+At the end of a scene's tab strip, when the scene's duration says its duration tag is wrong:
+
+- **Make Full-Duration...** when the scene's main file runs under 10% off the duration a stash-box gives it, in percent
+  of the shorter of the two;
+- **Make Partial-Duration...** when it does not and runs shorter than it - a cut is shorter than its work; a
+  scene longer than its entry, with an intro or an outro, is offered neither.
+
+Where the entry states no duration, the median of its fingerprints stands in, as ᝯㄝₓ Stash-Box Sync records it. The 10% is ᝯㄝₓ Stash-Box Sync's **Durations Match Under** where that plugin is installed. The main file alone is judged. Where another file of the scene would have said otherwise, the button's tooltip
+names it, and no more.
+
+Each only where the tags say otherwise, on a scene that carries both tags too (one longer than its entry gets
+Make Full-Duration). The stash-box's duration is the one ᝯㄝₓ Stash-Box Sync's **Record Official Entry** keeps on
+the scene, so a scene without that record gets neither button - but for one that carries both tags, which gets
+both; the tooltip names both durations.
+
+Neither is offered on a scene whose duration ᝯㄝₓ Stash-Box Sync's **Keep Duration** holds: kept, the tag is your
+reviewed choice - a partial-duration scene running as its full scene does gets no Make Full-Duration, a
+full-duration one off its entry no Make Partial-Duration. A scene that carries both tags keeps its two.
+
+Both are grayed out while the scene's Edit tab holds unsaved edits - a Save after the write would put those back
+over it - so save or cancel them first. Each reads the scene again and writes it once - after a second press where ᝯㄝₓ Core's **Ask Twice: Other Writes** is on -
+recorded in ᝯㄝₓ Core's Undo History, whose ↶ takes it back:
+
+- **Make Full-Duration**: the partial-duration tag off (any tag under it too), the full-duration tag on where
+  none is; each line of the variant stash-id field put back on the scene as a stash-id where one of your
+  stash-boxes has its host - beside the stash-ids it already has - while a `pseudo:` line, or a host none
+  of them has, stays in the field only, said; the title's partial [<abbr title="What follows the base-title in a partial's title, before its index: &quot; - Promo &quot;.">postfix</abbr>](../GLOSSARY.md#postfix) and index off. The field stays,
+  as on every full-duration scene.
+- **Make Partial-Duration**: the full-duration tag off, the partial-duration tag on; its stash-ids moved
+  into the field and taken off, as **Migrate Variant Stash-IDs** does; the title given the partial postfix
+  alone - `Song` becomes `Song - Promo` - where it wears none. Its index, where its set has several cuts, is
+  left to **Rename Variants**, which names each after its set. Lines the field already holds stay, the
+  stash-ids' lines added after them.
+
+A scene already as asked writes nothing.
+
+**Add Missing Stash-ID...** is offered beside them on a scene wearing the full-duration tag whose variant stash-id
+field holds a stash-id the scene itself lacks - one that lost its stash-id, which ᝯㄝₓ Stash-Box Sync lists under a
+`Link: no stash-id on this scene` line. It puts each such line back on the scene as a stash-id, where one of your
+stash-boxes has its host, and nothing else: its tags, its title and the field stay. Asked, read again and recorded
+as the two above; a host no stash-box of yours has is said, and nothing written.
+
 ### Opening the full-duration variant
 
 On a partial-duration scene whose set has a full-duration member, a blue **▶ Open Full-Duration**
-button sits at the end of the tab strip, after Edit. It opens that variant, in a new tab unless
-ᝯㄝₓ Core's Open Links in the Same Tab is on. Its tooltip names the scene it opens. Where the set has
+button sits at the end of the tab strip, after Edit. It opens that variant in a new tab. Its tooltip names the scene it opens. Where the set has
 several full-duration variants, the button picks one, and the tooltip says how:
 
 1. The title closest to the set's base-title, the value of the **Variant Base-Title Custom Field**
@@ -115,6 +186,10 @@ several full-duration variants, the button picks one, and the tooltip says how:
 5. Then the lowest scene id.
 
 With no base-title anywhere in the set, the list starts at step 2.
+
+The same variant is where `fullscene @12:34` opens, written in an annotation of
+[Annotator](../GTTx-Annotator/README.md) or a reason of [Stash-Box Sync](../GTTx-StashBoxSync/README.md) on a scene of the set -
+on a full-duration scene, that scene itself.
 
 Turn on **Always Open the Full-Duration Variant** and a partial-duration scene is replaced by that
 same variant as soon as it opens. A notice at the top right says which scene replaced which, and
@@ -144,7 +219,7 @@ Differing attributes: Title, Date, Performers
 
 **Extra** are the tags the variant carries and this scene does not; **missing** are the ones this
 scene carries and it does not. The last section names the attributes that disagree — title, date,
-studio, performers, groups, rating, studio code, director, details, URLs, Organized — and **only
+studio, performers, groups, rating, studio code, director, details, URLs, Organized, alternate titles — and **only
 their names**: which fields differ is what sends you to the two pages; what each of them says is a
 question for those pages. A list attribute in a different order is not a difference: the same three
 performers on both scenes agree, however each page has them sorted. A title that differs but does not count toward drift is listed as **Title (ignored)**, the "(ignored)" in gray, and left out of the badge: a partial wearing the title the naming rule expects, a scene the rule skips, or one whose base-title is pinned in the base-title field. A variant that differs in
@@ -167,32 +242,38 @@ field and takes the stash-id off:
 
 One line per stash-id, written as `<provider>:<stash-id>`, so a scene that carries two ids keeps
 both. Full-duration scenes get the same field **and keep their stash-ids**, which is what lets the tab
-find a whole variant set with one query instead of two.
+find a whole variant set with one query instead of two. A field that already holds lines keeps every
+one of them — a line you typed, or one for a stash-id the scene no longer carries — and the scene's
+own lines are added after them; each planned line names the lines it keeps.
 
 The scan also flags an inconsistent state it does not resolve: a scene carrying a `pseudo:` line —
 a hand-made variant group — **and** a real stash-id at once is making two different claims about
 what names the work. Each such scene gets a *Potential drift* line saying so, and saying that a
-Proceed would rewrite the field from the real stash-id and drop the pseudo line, taking the scene
-out of its hand-made set. A field line for a stash-id the scene no longer carries — the scene
-re-scraped, or the id taken off — gets a *Potential drift* line too: the rewrite drops it, taking the
-scene out of the set it named. A full-duration scene carrying only its real stash-id is the ordinary case
+Apply N Changes keeps the pseudo line beside the real stash-id's, so the scene stays in its hand-made set and
+is in the one the stash-id names as well. A field line for a stash-id the scene no longer carries — the
+scene re-scraped, or the id taken off — gets a *Potential drift* line too, the field line a link to the stash-box page it names: Apply N Changes keeps it, so the scene
+stays in the set it names. Take such a line out of the field by hand if it is wrong. A full-duration scene carrying only its real stash-id is the ordinary case
 and is never flagged.
 
-Nothing is written until you press **Proceed**: the review dialog lists every scene it would touch
+Each line has its box, ticked, and a **Migrate Now** button writing that line alone, at once; a click on a line's words ticks
+it too, a Shift-click a range, and **Unselect All** and **Select All**, at the right end of the footer, set every line. A **Show:**
+strip above the listing has an on/off button per kind - partials whose stash-ids move, full-duration scenes that get
+the field - with its count, and a kind switched off is hidden and left out of Apply N Changes.
+
+Nothing is written until you press **Apply N Changes**: the review dialog lists every scene it would touch
 — the plan — what the field will hold and whether the stash-ids come off, and the counters say how
-far the scan has got. **Each scene in the plan is a link to it**, and hovering one opens a card —
+far the scan has got. **Each scene in the plan, and every scene or tag a log line names, is a link to it**, and hovering one opens a card —
 its cover, its studio, its performers and its tags — since a title and an id are exactly what does
 not say which scene it is. **Undo** puts every one of them back — the field to what it said before,
 or removed where the scene had none, and the stash-ids back on — for as long as the dialog stays
-open. Every write here but a stash-id removal is also kept in ᝯㄝₓ Core's
-[Undo History](../GTTx-Core/README.md#undo-history), where it can be undone after the dialog has closed; a
-stash-id taken off is put back only by this dialog's Undo. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo).
+open. Every write here is also kept in ᝯㄝₓ Core's
+[Undo History](../GTTx-Core/README.md#undo-history), the stash-ids a partial gives up with it, where it can be undone after the dialog has closed. Not everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo).
 
-**Copy log** hands over the counters and every line as plain text, including the ones a long list
-no longer shows: the dialog keeps the last thousand lines on screen so a library-sized migration
-cannot bog the page down, and says how many it is hiding.
+**Copy Log** hands over the counters and every line as plain text, including the ones a long list
+no longer shows: the dialog keeps the last lines on screen - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by
+default - so a library-sized migration cannot bog the page down, and says how many it is hiding.
 
-**Close** (or Escape, which closes only the topmost of this plugin's dialogs) ends the scan at any point — nothing has been written, so there is nothing to
+**Close** - it reads **Cancel** while ticked lines wait to be written - (or Escape, which closes only the topmost of this plugin's dialogs) ends the scan at any point — nothing has been written, so there is nothing to
 leave half-done, and reopening the task starts a fresh one. It turns green once nothing is left to
 write: the scan found nothing, or everything it listed has been written, whether or not you take
 Undo up on its offer. Once a write is under way that exit is
@@ -210,9 +291,35 @@ them. A line in the field also finds a scene carrying that id only as a stash-id
 after the migration still meets its migrated cuts — a half-migrated library keeps working throughout,
 on the tab, on the cards' ⸎ count and in the question a save that drops a stash-id asks.
 
+### Migrating and flagging one set
+
+The two tasks around this section work on the whole library. For the set of the scene you are on, the
+**Variants** tab offers both at once: **Migrate & Flag Variants...** (**Migrate & Flag Variant...** when there is
+one other variant), beside Synchronize. It shows only while the set needs it — a member tagged full- or
+partial-duration whose stash-id is not yet in the field, or a member without the flag tag — and is gone once
+the field and the flag record the set, since that happens once per set. It comes back if the set stops being
+recorded: after an Undo of its write, or when a new scene joins.
+
+A scene with no variant here is offered it too, as **Migrate & Flag Variant...**, while it is tagged full- or
+partial-duration and its stash-id is not yet in the field. It lists that scene's migration alone: the flag tag marks
+a scene with another variant here, so none goes on, and one the scene already wears stays.
+
+Its dialog reads the set again and lists what the two tasks would list for these scenes and no others: first
+each migration, with the value the field will hold and whether the stash-ids come off, then **FLAG** for each
+scene the tag goes on. The other variants are listed only as needed; one already migrated and flagged has no
+line. **Apply N Changes** writes the ticked lines, each line has its own button, and **Undo** puts back exactly
+what the dialog wrote, as Undo History does later. The flag tag is created at Apply if your library has none,
+and only when a flag line is among what is written. No flag ever comes off here: a scene left alone wearing
+the flag is **Flag Variants**' to tidy, from the whole library.
+
+The button is unavailable while the scene's Edit form holds unsaved edits, and Apply checks again: Stash's
+Save posts the whole scene, so a Save after the write would put the stash-ids back and take the flag off.
+When the dialog has written and closes, the page reads the scene again. Where the set could not be read in
+full — the field lookup failed, or the tag list did — the button is not shown and the dialog plans nothing.
+
 ### Flagging the scenes that have variants
 
-**Settings → Tasks → ᝯㄝₓ Scene Variants → [<abbr title="Scene Variants' flag tag, kept on every scene that has at least one other variant, so one tag filter lists them.">Flag</abbr>](../GLOSSARY.md#flag) Variants...** puts the variant flag tag on every
+**Settings → Tasks → ᝯㄝₓ Scene Variants → Flag Variants...** puts the variant flag tag on every
 scene that shares a stash-id line — real or migrated — with at least one other scene, and takes it
 off every scene it marks that no longer does. Filter by that tag, or click it, and you have every
 scene offering a choice of variants.
@@ -221,17 +328,20 @@ The matching is the tab's own: a scene's lines are its stash-ids plus whatever i
 holds, and sharing any one line is sharing the work. The plan lists every scene the task would
 touch and closes with how many **multi-variant sets** the scan found — **[FLAG]** with how many other
 scenes share its ids (the count in the Accent Color for exactly one, the Highlighted Text Color for a real choice), **[UNFLAG]**
-where none does any more — and nothing is written until **Proceed**, captioned in the footer with
-**[Flag]/[Unflag]:** for what it writes. A scene with no title is named by its file, the way
+where none does any more — and nothing is written until **Apply N Changes**, captioned in the footer with
+**[Flag]/[Unflag]:** for what it writes. Each of those lines has its box, ticked, and a **Flag** or
+**Unflag** button writing that line alone, at once; a click on a line's words ticks it too, a Shift-click a range, and with no
+[GROUP?] line **Unselect All** and **Select All** set every line; the **Show:** strip has an on/off button per kind - Flag, Unflag,
+Group? - with its count, a kind switched off hidden and left out of Apply N Changes and of the footer's buttons. A scene with no title is named by its file, the way
 Stash's own lists name it, a long name cut to the start of its stem and its extension. **Undo**
 puts the tag back the way it was on every scene written, for as long as the dialog stays open.
 
-If no tag answers to the configured name yet, Proceed creates it first, fully furnished: an
+If no tag answers to the configured name yet, Apply N Changes creates it first, fully furnished: an
 **orphan** (no parents, so [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">hierarchy</abbr>](../GLOSSARY.md#parent) plugins never touch it), **ignored by [<abbr title="Stash's Auto Tag task: it tags scenes, images and galleries with performers, studios and tags whose names appear in the file paths.">auto-tagging</abbr>](../GLOSSARY.md#auto-tagging)**, aliased
 `GTTx Multiple Variants`, described so the tag's own page says what it means, carrying the
 [<abbr title="The mark on a tag that keeps the merge and propagate plugins from copying it.">never-propagate</abbr>](../GLOSSARY.md#never-propagate) mark (`ᱜ╦╦🞮_Do_Not_Propagate_Tag: 1`) the merge plugins read, and the
 hide-from-add-lists mark present but off (`ᱜ╦╦🞮_exclude_from_add_list: 0`) so you can flip it on
-without retyping the name. A tag Proceed created stays after an Undo, empty.
+without retyping the name. A tag Apply N Changes created stays after an Undo, empty.
 
 The tag is **not a source of truth**: it says what the last run found, nothing fresher. Scenes
 scraped, migrated or merged since then are out of step until the task runs again — running it twice
@@ -242,10 +352,11 @@ in a row changes nothing, so run it whenever you want the flags current.
 A scene carrying the flag with **no stash-id and no variant field value at all** is not unflagged
 by machine. The task cannot tell a flag that outlived its evidence from one you just put on
 yourself to say "these are variants of each other" — so those scenes are listed as **[GROUP?]**
-lines instead, each with a checkbox, all ticked by default, and the decision is yours, through two
-buttons in the same footer, captioned **Selected [Group?]:** and set apart from Copy log:
+lines instead, each with a checkbox, all ticked by default, and a **Remove Tag** button of its own (it [asks twice](../GTTx-Core/README.md#asking-twice), as a button beside a tick) taking the
+flag off that scene alone - grouping takes two or more, so it stays in the footer - and the decision is yours,
+through two buttons in the same footer, captioned **Selected [Group?]:** and set apart from Copy Log:
 
-- **Create Variant Group** writes one shared **[<abbr title="A stand-in stash-id Scene Variants writes to group scenes that no stash-box knows.">pseudo-stash-id</abbr>](../GLOSSARY.md#pseudo-stash-id)** — `pseudo:` and 32 hex digits,
+- **Create Variant Group** writes one shared **variant set ID** — `pseudo:` and 32 hex digits,
   minted on the press — into the variant field of the ticked scenes. From then on they are a
   variant set like any other: the Variants tab lists them, the flag task matches on them, and the
   flag they carry is now true. It takes at least two ticked scenes, because one scene cannot be a
@@ -259,7 +370,7 @@ buttons in the same footer, captioned **Selected [Group?]:** and set apart from 
 So making a set out of scenes no stash-box knows about is: put the flag tag on them, run
 **Flag Variants...**, tick them, press **Create Variant Group**. Each press mints a fresh id, so
 two presses over two selections make two separate sets. **Undo** covers both buttons the way it
-covers Proceed, and closing the dialog leaves the undecided candidates for the next run.
+covers Apply N Changes, and closing the dialog leaves the undecided candidates for the next run.
 
 ### Finding the sets worth synchronizing
 
@@ -267,23 +378,24 @@ The Variants tab and the save dialog both start from a scene you are already loo
 **Review Variant Sets...** task in Settings → Tasks starts from the library instead: it finds every
 multi-variant set and gives each a **drift-score** for how far its members have drifted apart, worst first.
 It draws as many sets as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default, plus the open set, and counts the
-rest on a line below them; **Next Set** goes on through every one of them, and **Copy log** lists
+rest on a line below them; **Next Set** goes on through every one of them, and **Copy Log** lists
 them all.
 
 <img src="screenshots/review-sets.png" alt="Review Variant Sets listing four sets by how far their members have drifted apart, one opened on its scenes">
 
-The line above the listing is the **weight strip**: six numbers, one per kind of difference, each
+The line above the listing is the **weight strip**: seven numbers, one per kind of difference, each
 editable from 0 to 100, and the listing re-scores and re-sorts as you type. The title has a weight
 of its own, one point by default where another attribute is five, because variants are named
-apart on purpose. Tick **Remember** and the six are kept in the plugin's settings for next time;
-untick it and they are forgotten — the keys are removed rather than written as zeros. The
-remembered weights are also what the Variants tab prices its own drift-score by.
+apart on purpose. An alternate title in both forms is worth 20 by default, so a set with that cleanup
+waiting sorts near the top. The numbers apply to this dialog as you type them; **Save as Defaults**, at the end of the strip, stores the
+seven in the plugin's settings for next time, and is off while the strip holds what is stored. The
+stored weights are also what the Variants tab prices its own drift-score by.
 
 Tick **Exclude Organized** and every scene marked Organized is left out of the listing: out of its
 set's drift-score, out of the scenes you can pick, and out of what Synchronize Set from Selected pushes to. A set
 left with a single scene is not listed. Ticked after a set has been listed for synchronizing, it
-withdraws the lines aimed at [<abbr title="Stash's per-scene, image and gallery flag saying you have finished organizing it.">organized</abbr>](../GLOSSARY.md#organized) scenes, and the log says how many. It is off by default and kept with the weights under
-**Remember** - and remembered, the Variants tab's own drift-score leaves organized scenes out too, so
+withdraws the lines aimed at [<abbr title="Stash's per-scene, image and gallery flag saying you have finished organizing it.">organized</abbr>](../GLOSSARY.md#organized) scenes, and the log says how many. It is off by default and stored with the weights by
+**Save as Defaults** - and stored, the Variants tab's own drift-score leaves organized scenes out too, so
 the two numbers stay the same.
 
 The drift-score is the set's counts, each priced by the weight strip: for every attribute, the members
@@ -291,14 +403,24 @@ that disagree with the set's most common value; for tags, performers and groups,
 a member is missing from what the set carries between them — then divided by the number of other
 scenes in the set and rounded up, so it reads as how far one variant typically stands from the rest
 and a pair and a set of five are scored alike. Hovering the number says so — it is a
-sorting value, not a count of anything. The full-duration, partial-duration and flag tags are **not**
+sorting value, not a count of anything — and names what disagrees, as the Variants tab does. The full-duration, partial-duration and flag tags are **not**
 counted: a cut differs from the whole work by those by definition. They are still offered in the
-plan; they never move a drift-score. Nor does the title of a scene carrying the base-title
+plan; they never move a drift-score. Nor do alternate titles or studios that Synchronize would never give a
+variant - its own title, with or without the postfix and in any letter case, or its own studio - where another variant holds
+them, nor the order a field lists them in: a difference no synchronize can settle is none. Nor does the title of a scene carrying the base-title
 custom field (`ᱜ╦╦🞮_Variant_Base_Name` by default): its name was pinned by hand, so a title that
-differs from the rest is a decision rather than drift.
+differs from the rest is a decision rather than drift. Stash-Box Sync's reviews are not compared as text,
+as each variant keeps its own: what counts is what Synchronize would give - each variant it would give a review that
+applies to it, or a reason its own review lacks, counts once, as an attribute. A review one variant has and another
+cannot hold is no drift.
+
+One count is drift even where the variants agree: an **alternate title held in both forms**, with
+the postfix and without (`Other` and `Other - Promo`). Synchronize keeps only the plain one and moves
+its Keeps onto it, so each variant holding both counts once per such title, named
+`Alternate titles in both forms` beside the score and priced by its own weight.
 
 **Hover a set line for how it is split.** A column per variant (four at most), each header naming
-the scene with its resolution and running time under it, and a row per attribute or list they do
+the scene (a name past 18 characters cut, whole on its hover) with its resolution and running time under it, and a row per attribute or list they do
 not all agree on, with a **✔** where a variant has company on that value and a **✘** where
 something else disagrees:
 
@@ -327,7 +449,7 @@ The number is colored by how far apart the set is — **green** at one or nothin
 **yellow** from two and below five of the cheapest difference the weight strip prices, **orange** from there, and
 **red** from whichever is larger of three attribute differences and ten cheap ones. The green,
 orange and red are ᝯㄝₓ Core's Good, Average and Bad Result Text Colors, which you can change in its
-UI Customizations; the yellow is fixed. The bands are
+UI / UX Customizations; the yellow is fixed. The bands are
 read off your own weights rather than fixed in points, so repricing a difference reprices the
 colors with it.
 
@@ -340,13 +462,13 @@ listed.` A set's score is worked out again as soon as a write or an Undo in its 
 
 Open a set and pick the scene whose values are right — that one radio picks the set *and* the
 source, because they are one decision — then press **Synchronize Set from Selected...**, which sits
-before Proceed. One set is open at a time: opening one closes the others and sorts the list again
-by score. **Next Set**, after Proceed, opens the set below the open one — the first where none is
+before Apply N Changes. One set is open at a time: opening one closes the others and sorts the list again
+by score. **Next Set**, after Apply N Changes, opens the set below the open one — the first where none is
 open, and the first again after the last. A set opens with its first scene picked, and a set you opened before comes back with the
 scene you last picked in it. What follows is exactly
 the plan the tab's own button produces: one checkbox line per difference, adds and replaces, the
 All boxes, the ▸ pickers, every tag, performer, group and studio named with its hover card, and
-nothing written until **Proceed**. Each press of **Synchronize
+nothing written until **Apply N Changes**. Each press of **Synchronize
 Set from Selected...** re-reads that set's scenes first, so a second source picked out of a set you have just
 written to is planned from what the library holds now rather than from what the scan saw. The
 set's drift-score and counts are restated on the line they are already drawn on — **the listing does not
@@ -382,33 +504,54 @@ scene carrying anything in the **Variant No-Rename** custom field is left alone,
 carrying the tag named in **Exclude Scenes Carrying This Tag From Renaming**, or any tag filed
 under it - by the synchronize dialogs too, which offer such a partial no title at all. It keeps its index, too: no other partial is given the index its title ends in, even where the rest of its title is not the set's shape, nor, where it wears the postfix alone, that title. When ᝯㄝₓ Custom Fields Bulk Editor is installed, both fields are described in its store.
 
-Indexes count from the **First Partial Index** setting, whose spelling is the rule: `1` counts 1,
-2, 3; `01` pads to two digits; `A` counts A to Z and then AA; `AA` runs to ZZ and then AAA. Any
-other spelling — `#1`, `A1`, `Aa`, or one too long to count exactly — counts like `1`. Empty it, and no index is ever added: every partial wears the postfix alone, however many there are. They
-are handed out longest scene first — the order the Variants tab lists them in — with the bigger
-file breaking a tie, and a partial whose title already carries an index in the expected shape keeps
-it — doubled or non-breaking spaces included, which the rename then makes single and marks
-**(spacing fixed)**, since the log line cannot show them — so a run never renumbers a set you numbered by hand. Turn on **Renumber by Duration** and the
-index a partial is expected to carry is the one its duration gives it, everywhere the rule is
-applied: a set numbered the other way round is title drift in the review and on the tab, and this
-task, Synchronize Variants, Synchronize Set from Selected and the offer after a save all propose the swap. The
-box above this task's listing starts from that setting and overrides it for the dialog only,
-re-planning at once. A set you want left as it is numbered is marked, per scene, in the no-rename
-field or with the no-rename tag.
+**Taking a partial's base for the set.** Titles flow from the full-duration scene, so a partial retitled under a new
+base - "Tune - Promo 1" in a set whose full-duration scene is "Song" - pushes nothing on its own. **Synchronize** from
+that partial (the tab's button, or **Synchronize Set from Selected** with it picked) offers its base instead: the
+full-duration scene's title becomes "Tune" and every other partial's its title under it, "Tune - Promo 2". The lines
+start unticked and tick together - ticking one ticks them all - so the set is never left half renamed; left unticked,
+no title changes, and a Synchronize from the full-duration scene keeps "Song". A base pinned in the **Variant
+Base-Title** field is not offered over: change the field instead.
 
-Every proposed title is a checkbox line, none ticked - **Unselect All** and **Select All** at
-the footer's right untick and tick every line still open - showing what changes between the old title
-and the new - red for what goes, green for what arrives, a long shared start elided so the end is
-what you see; the hover shows both titles whole and says where the base came from. Nothing is written until you press **Proceed**, and **Undo** puts
-every written title back while the dialog stays open. A partial named after its set is not drift:
-the [review](#finding-the-sets-worth-synchronizing) and the tab's own score count a title only
-where it is not the expected one. With ᝯㄝₓ Entity Name Maintainer on the page, every title
-written - here, by a Synchronize dialog or by the offer after a save - is handed to it in one
-batch once the writes are done, and it offers to update mentions of the old titles across the
-library: one dialog per renamed scene that is mentioned anywhere, each opening as the one before it
-closes, none for a title nothing mentions, and the batch's own titles never offered as mentions of
-each other, so swapping two indexes offers nothing back. Undo hands the put-back over the same way.
-The log says how many it took.
+Indexes count from the **First Partial Index** setting, whose spelling is the rule:
+
+| Spelling | What |
+|---|---|
+| `1` | counts 1, 2, 3 |
+| `01` | pads to two digits |
+| `A` | counts A to Z and then AA |
+| `AA` | runs to ZZ and then AAA |
+
+Any other spelling — `#1`, `A1`, `Aa`, or one too long to count exactly — counts like `1`. Empty it, and no
+index is ever added: every partial wears the postfix alone, however many there are.
+
+They are handed out longest scene first — the order the Variants tab lists them in — with the bigger file
+breaking a tie, and a partial whose title already carries an index in the expected shape keeps it — doubled or
+non-breaking spaces included, which the rename then makes single and marks **(spacing fixed)**, since the log
+line cannot show them — so a run never renumbers a set you numbered by hand.
+
+Turn on **Renumber by Duration** and the index a partial is expected to carry is the one its duration gives
+it, everywhere the rule is applied: a set numbered the other way round is title drift in the review and on the
+tab, and this task, Synchronize Variants, Synchronize Set from Selected and the offer after a save all propose
+the swap. The box above this task's listing starts from that setting and overrides it for the dialog only,
+re-planning at once. A set you want left as it is numbered is marked, per scene, in the no-rename field or
+with the no-rename tag.
+
+Every proposed title is a checkbox line, none ticked, showing what changes between the old title and the new -
+red for what goes, green for what arrives, a long shared start elided so the end is what you see; the hover
+shows both titles whole and says where the base came from. A click on its words ticks it too, a Shift-click a
+range, and **Unselect All** and **Select All** at the footer's right untick and tick every line still open.
+
+Nothing is written until you press **Apply N Changes**, and **Undo** puts every written title back while the dialog
+stays open.
+
+A partial named after its set is not drift: the [review](#finding-the-sets-worth-synchronizing) and the tab's
+own score count a title only where it is not the expected one.
+
+With ᝯㄝₓ Entity Name Maintainer on the page, every title written - here, by a Synchronize dialog or by the
+offer after a save - is handed to it in one batch once the writes are done, and it offers to update mentions
+of the old titles across the library: one dialog listing every mention of any of them, none if nothing
+mentions one, and the batch's own titles never offered as mentions of each other, so swapping two indexes
+offers nothing back. Undo hands the put-back over the same way. The log says how many it took.
 
 ### Synchronizing a variant set
 
@@ -421,7 +564,7 @@ breath: "…tags, performers and URLs are only ever added, a group is joined at 
 position, and nothing is written until you approve."
 
 The review dialog re-reads the variants and lists every difference first, one checkbox line per
-attribute per variant, nothing written until **Proceed**. Closing the dialog after it has written —
+attribute per variant, nothing written until **Apply N Changes**. Closing the dialog after it has written —
 or after an Undo — re-reads the list behind it, so the tab shows the variants as the run left them:
 
 <img src="screenshots/synchronize.png" alt="Synchronize Variants listing what differs between a scene and its promos, each change ticked">
@@ -430,26 +573,28 @@ or after an Undo — re-reads the list behind it, so the tab shows the variants 
 60-character cuts of one opening sentence are identical and say nothing about the edit:
 
 ```
-before   Details: "Porcelain-skinned, blonde princess flirting with th..." -> "Porcelain-skin..."
-now      Details: …flirting with the camera in a sunlit → candlelit room, then moving to the
+cuts     Details: "Porcelain-skinned, blonde princess flirting with th..." → "Porcelain-skin..."
+diff     Details: …flirting with the camera in a sunlit → candlelit room, then moving to the
                   terrace for the second half → closing act of the scene.
 ```
 
-The words only the old value has are red, the words only the new one has are green, and the text
-they share is the Accent Color every changed value wears - a light blue unless it is changed in
-ᝯㄝₓ Core's UI Customizations. It applies to short values too —
+The value sits on a black ground, the words only the old value has in red, the words only the new one has in green,
+and the text they share is the Accent Color every changed value wears - a light blue unless it is changed in
+ᝯㄝₓ Core's UI / UX Customizations. It applies to short values too —
 `Title: Ella meets Adira - Promo 1 → 2` puts the `1` in red and the `2` in green — and where two
-values share no word at all, the whole of one goes red and the whole of the other green.
+values share no word at all, the whole of one goes red and the whole of the other green. Each
+punctuation mark counts as a word of its own, so a comma that went is marked alone; nothing is struck through. A shared dash or comma alone is no common ground.
 
 **Hovering gives the same diff with nothing left out**, in a tooltip that carries the same colors,
-with the unchanged text in white. A word replaced by another is separated from it by a white arrow,
+with the unchanged text in white. A word replaced by another is separated from it by an orange arrow,
 so `sunlit → candlelit` cannot read as one invented word. Values short enough to show whole, and
-two values with no word in common to anchor on, keep the plain `"old" -> "new"`.
+two values with no word in common to anchor on, keep the plain `"old" → "new"`, the old value red and the new one green.
 
 **The change is colored, not the line** — green for what a variant gains, red for what it loses,
-blue for a value replaced, and everything around them (the label, the scene's name, the counts)
+and everything around them (the label, the scene's name, the counts)
 white. So `Add 2 tags: **Blonde, Outdoor**` is green only in the names, and
-`Date: **"2023-12-31" -> "2024-01-05"**` is blue only in the values. A line that both removes and
+`Date: **"2023-12-31" → "2024-01-05"**` has the old date in red and the new one in green, an orange arrow between
+them; blue is the text a replaced value keeps. A line that both removes and
 adds — a replaced URL, a swapped group — carries both colors in the halves that earned them. The
 same three colors read the card on the Variants tab: extra tags green, missing tags red, differing
 attributes blue. Each dialog's head says so.
@@ -458,12 +603,14 @@ The rules, each visible in the plan:
 
 - **Adds start ticked, replaces start unticked.** An add only ever adds, while a replace (orange)
   overwrites the variant's own value — so overwriting is opted into, never out of, and an [INFO]
-  line says so. Titles are replaces like any other, which is what protects a
+  line says so. Two exceptions: **Stash-box reviews** start ticked, as the line merges, keeping the newer
+  of two reviews; a **group** line starts unticked, here and in the offer after a save, since a variant is
+  put in a group by choice. Titles are replaces like any other, which is what protects a
   `- Variant <name>` postfix convention by default.
 - **The All boxes above the listing tick a whole attribute at once** — `All Date` across every
   variant in one click — and each box restates its attribute's state as you tick lines by hand.
-- **Scalars are replaces**, shown old → new: title, date, studio, rating, studio code, director,
-  details, Organized. Untick a line and that variant keeps its own value. A long value — a details
+- **Scalars are replaces**, shown old → new: title, date, production date (where your Stash keeps one), studio, rating,
+  studio code, director, details, Organized. Untick a line and that variant keeps its own value. A long value — a details
   paragraph — is cut to fit the line and flattened onto it; hover it and the tooltip has the whole
   thing, newlines included.
 - **Groups are joined at this scene's own `scene_index`** — a variant is the same work, so it
@@ -471,18 +618,25 @@ The rules, each visible in the plan:
   index differs is not listed. The write is the whole group list (the API has no add-mode for
   it), so Undo restores the variant's old list exactly.
 - **Tags, performers and URLs are added only, never removed.** A variant's extra tags — the ones
-  that make it deliberately different — are never listed and never touched, so Proceed with
+  that make it deliberately different — are never listed and never touched, so Apply N Changes with
   everything ticked cannot flatten a variant's uniqueness.
 - **A tag or performer line opens into individual picks.** The `▸` arrow on the line unfolds one
   linked checkbox per tag or performer, so two of a line's three tags can go over without the
-  third. The line re-says what is picked — `Add 1 of 2 tags: Blonde` — and a line with nothing
-  picked counts as no change at all, whatever its own checkbox says. Each name is a link with its
-  card, which is exactly what a pick is decided from.
+  third. The line re-says what is picked — `Add 1 of 2 tags: Blonde` — and its own checkbox follows
+  the picks: ticked when every one is, partly ticked when only some are, unticked when none is. A
+  line partly ticked is written with its picks. Ticking or unticking the line's checkbox ticks or
+  unticks every pick under it, and a click on one partly ticked ticks them all. Each name is a link
+  with its card, which is exactly what a pick is decided from.
 - **Unselect All** and **Select All**, at the right end of the footer, untick or tick every line
   still open, and every pick under its `▸` arrow with it. A box that cannot be changed — its line
   already written, or a write running — is dimmed well past the usual disabled gray.
 - **The full-duration, partial-duration and flag tags are never pushed at all**, descendants included:
   they are what makes a variant a variant, and the flag is the flag task's to keep.
+- **A tag a scene keeps for its own is offered unticked.** One under the tag ᝯㄝₓ Propagate Tags &
+  Performers' *Exclude This Tag and All Its Child Tags* names - a `TODO` under your scene-specifics
+  tag, say - is listed under its line like any other, its box unticked and its tooltip
+  saying why; tick it to push it all the same. Such a line opens with its list showing, so what is left
+  out is seen without a click, partly ticked - or unticked, where every tag of it is one of those.
 - **The cover is pushed too, where it differs — with *Compare Cover Images* turned on.** A variant
   that was rescanned and lost the cover that came from a stash-box gets the source's back. It is
   compared by the image bytes rather than by the URL — every scene has a URL of its own whatever
@@ -504,15 +658,18 @@ The rules, each visible in the plan:
   not this plugin's; the listing says how many it left out. It only ever changes what is
   *offered* — this plugin never [<abbr title="Normalize Parent Tags removing a tag an entity already carries through a more specific one.">prunes</abbr>](../GLOSSARY.md#prune) a scene.
 
-**Proceed** writes only the ticked lines; **Undo** appears beside it once something has been
+**Apply N Changes** writes only the ticked lines; **Undo** appears beside it once something has been
 written and puts back exactly what was replaced or added, for as long as the dialog stays open. A
 written line's checkbox is disabled until an Undo frees it, so a line cannot be written twice.
 
 ### Propagating an edit when you save
 
+<img src="screenshots/propagate-offer.png" alt="Sunset Hike saved with a new director: the offer to push it to the two promos, each line ticked, and Don't show this again at the bottom">
+
 The same dialog also opens **by itself when you save a scene that has variants** — scoped to
 exactly the attributes that save changed, so an edit made on one variant can be pushed to the
-others while it is still fresh. It only appears when the save changed something the variants do
+others while it is still fresh. It opens too when you close a scene's own **Compare With Stash-Box...**
+of [Stash-Box Sync](../GTTx-StashBoxSync/README.md) that wrote to it, for what that Compare changed. It only appears when the save changed something the variants do
 not have; an unremarkable save shows nothing at all. Because the watch saw the scene before the
 save, it also knows what the save **removed** — a tag taken off, a URL replaced — and offers the
 same removal on variants still carrying the value, which the manual button never can: it has no
@@ -524,12 +681,15 @@ is one combined *Update URLs* line per variant (an add line and a remove line wo
 whole list and clobber each other), and the full-duration, partial-duration and flag tags are
 protected from removal exactly as they are from the adds. Unlike the manual dialog, **everything
 here starts ticked** — each line is the edit you just made by hand, which is stronger evidence of
-intent than a long-standing difference — except title lines, which start unticked even when opted
-in: a title is the one value a variant most deliberately owns. The offer is on by default and
-switchable off (**Offer to Propagate Edits to Variants**), and title changes are only listed when a
+intent than a long-standing difference — except a title line copying a title as it is, which starts
+unticked even when opted in: such a title is the one value a variant most deliberately owns. A partial's
+title line under the [naming rule](#naming-the-partials-of-a-set) starts ticked: the rule gives that title. The offer is on by default and
+switchable off (**Offer to Propagate Edits to Variants**, in the **Scene Page Behavior** dialog,
+or the offer's own **Don't show this again** box, which turns it off when the dialog closes and
+then says where to turn it back on), and title changes are only listed when a
 second setting opts them in (**Rename Variants After a Title Change**, off by default; while it is
 off, a dialog raised by a save that changed the title says so in its listing). The write button
-reads **Proceed all** while every line is ticked and **Proceed selected** once any line is not.
+reads **Apply N Changes** while every line is ticked and **Apply N Changes** once any line is not.
 
 Title lines follow the [naming rule](#naming-the-partials-of-a-set) wherever the set has a base.
 Rename the full-duration "Song" to "Tune" and each partial is offered its own title under the new
@@ -541,12 +701,73 @@ then says the partials keep their titles because of it. Renaming a partial pushe
 no sibling. The same rule applies to the title lines of **Synchronize Variants** and of the review
 dialog's Synchronize Set from Selected.
 
+### Alternate titles and studios
+
+A scene's alternate titles and studios - `ᱜ╦╦🞮_Alternate_Titles` and `ᱜ╦╦🞮_Alternate_Studios` - are
+[ᝯㄝₓ Alternate Titles & Studios](../GTTx-AlternateTitlesAndStudios/README.md)': its lists in the Edit tab, its hover
+boxes and its two tasks.
+
+This plugin carries them between variants: **Synchronize Variants** and the offer after a save give a variant the
+titles and studios it lacks, after its own - each spelling a title of its own. The titles that plugin keeps off a scene
+(`ᱜ╦╦🞮_Alternate_Titles_Off`) are carried the same way, a variant getting the ones it lacks, and a variant is never given a title it keeps
+off. It is never given its own
+title or its own studio: the title its Title line gives it, where the run retitles it. Swap the full scene's title
+with one of its alternate titles and each partial, retitled under the new title, gets the old one as an alternate
+title.
+
+- Synchronize gives the scene it runs from the other variants' titles too, so every variant ends with every
+  title of the set, and never takes one off: a variant still holding a title gives it back - but for one held
+  with the postfix beside its form without it (`Other - Promo` beside `Other`, left by earlier versions that
+  carried both), which is taken off: an alternate title is recorded without the postfix, so the run leaves
+  `Other` alone on every variant.
+- The offer after a save gives the saved scene's alone, never one back to it, and offers taking off the
+  variants a title or studio the save took off - that spelling, that studio - as it offers a tag or performer
+  the save took off.
+
+And it lends that plugin its postfix - an alternate title is recorded without it - and its variant sets, whose
+studios Collect Alternate Studios offers.
+
+[ᝯㄝₓ Stash-Box Sync](../GTTx-StashBoxSync/README.md)'s reviews - `ᱜ╦╦🞮_StashBox_Reviewed`, each a Keep or Dismiss with
+its date, and its reason or source, which Stash-Box Sync keeps as an annotation in `ᱜ╦╦🞮_Annotations` - are carried the same way,
+under **Stash-box reviews**, where that plugin is installed. The line shows each review with its reason; Apply N Changes
+writes the reviews, and each reason as an annotation on the variant under its value, as Stash-Box Sync writes them, and Undo
+puts both fields back. A save that changes only a reason - in Stash-Box Sync or [ᝯㄝₓ Annotator](../GTTx-Annotator/README.md)
+- offers it to the variants too:
+
+- a variant gets each review it lacks that applies to it, as Stash-Box Sync reads them:
+  - a Keep of a tag, performer, URL or alternate title it holds,
+  - a Dismiss of one it lacks,
+  - a field's (a kept Date, Details, Title...) where the variant holds the same value as the one the review is
+    on, so it differs from the stash-box the same way - a title by its base, with or without the postfix;
+- for a review it holds already, a reason it lacks, or the newer one where the two differ - or the one the save
+  that offered the run wrote: editing a reason leaves its review's date as it was, so an edited reason carries
+  only on the save that changed it.
+- a time in a reason that points at the scene it came from, `@12:34` alone, gets that scene's id on the variant:
+  `seen @0:03` on scene 4711 arrives as `seen scene 4711 @0:03`, so it still opens the scene it was seen on. A
+  `scene 4711 @12:34` or a `fullscene @12:34` arrives as it is.
+
+A Keep of an alternate title also goes to a variant holding that title with or without the postfix, in any
+letter case, on the spelling the run leaves it - a Keep of "Other" on the full scene is a Keep of "Other - Promo"
+on a promo holding only that, its reason with it - and a variant's own Keep of a title the run takes off moves
+onto the one it keeps, the newer reason of the two kept.
+
+A review goes only where Stash-Box Sync says it would hold a line: never a Keep of an alternate title that is
+the variant's own title or the stash-box's, as recorded on it, which Stash-Box Sync never lists; and a partial's
+Title review recorded with the postfix by an earlier Stash-Box Sync is moved onto the stash-box's own title,
+which holds the line on every variant. So a Synchronize followed by a Compare settles: nothing comes back to
+drop.
+
+Nothing is taken off. Each variant keeps its own reviews, so they are not compared as text; a set's drift-score
+counts each variant Synchronize would give a review or a reason ([how](#finding-the-sets-worth-synchronizing)). Synchronize
+Variants carries every review the set holds; the offer after a save, one the save changed. A review written in
+Stash-Box Sync is no save: the next Synchronize Variants carries it.
+
 ### Taking a stash-id off a scene
 
 Deleting a stash-id in the edit form (the bin beside it) only edits the form; the id leaves the
 scene when you press **Save**. So that is when the plugin asks. If the scene has anything of this
 plugin's that the id was holding up, the save is held behind a small dialog listing what would
-follow, with **OK** and **Cancel**:
+follow, with **Apply N Changes** and **Cancel**:
 
 - the id's line comes off the scene's variant stash-id custom field (a field holding lines from
   another provider keeps those, and the field itself comes off when the deleted line was its last);
@@ -561,7 +782,7 @@ Where a lookup behind one of these fails, the flag it would have taken off stays
 scene the dialog says so: a flag left on is Flag Variants' to take off later, a flag taken off
 wrongly is a lost mark.
 
-**OK** folds the first two into the save itself — the form posts the whole tag list and the whole
+**Apply N Changes** folds the first two into the save itself — the form posts the whole tag list and the whole
 custom-field map, so a tag or line taken off separately would have been put straight back — and
 removes the survivor's tag right after the save lands, recorded in Undo History ([not everything can be undone](../GTTx-Core/README.md#what-undo-history-cannot-undo)). **Cancel** lets the save through with the
 stash-id put back into it, so every other edit you made still lands and the id stays; Escape is
@@ -570,20 +791,24 @@ is not asked about at all, and neither is a save that keeps its ids. The questio
 on the propagate setting below.
 
 The mirror case is a notice rather than a question. When a save **adds** a stash-id that other
-scenes already carry, the save goes through and a message box then says which scenes share it,
+scenes already carry, the save goes through and a message box then says which scenes share it, each a link,
 whether that creates a multi-variant set or extends one (by whether those scenes wear the flag
-tag), and that running **Migrate Variant Stash-IDs** and **Flag Variants** is recommended, since
-the field line and the flag tag that record the set are those two tasks' to write. Nothing is
+tag), and offers **Migrate & Flag Variants...** for that set — the dialog of
+[Migrating and flagging one set](#migrating-and-flagging-one-set), which lists the field line and the flag
+tag that record the set before anything is written. Where the field and the flag already record it the box
+says so and offers nothing; where the set could not be read in full it names the two library-wide tasks,
+**Migrate Variant Stash-IDs** and **Flag Variants**, instead. Nothing is
 written by the box itself. An added id nobody else carries is not a set and raises nothing.
 
 ## Locked custom fields
 
 Name the variant stash-id field in [ᝯㄝₓ Custom Fields Bulk Editor](../GTTx-CustomFieldsBulkEditor/README.md#locked-custom-fields)'s
-**[<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">Locked</abbr>](../GLOSSARY.md#lock) Custom Fields** setting and this plugin only ever *adds* it: Migrate still writes it onto
-scenes that do not have it, but leaves alone a scene whose field already holds a different value;
-Create Variant Group still writes it; Undo will not take a locked field back off a scene, and says so
-for each one; and the stash-id question on save no longer removes lines from it. If that plugin is
-installed but cannot say what is locked, every custom field is treated as locked.
+**[<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locked</abbr>](../GLOSSARY.md#lock) Custom Fields** setting and no edit by hand changes it. This plugin writes it as it writes an unlocked one - a lock
+stops edits by hand, never the plugin that keeps the field:
+
+- Migrate, Make Partial-Duration and Create Variant Group write it and add lines to it;
+- the stash-id question on save removes the lines of a stash-id taken off the scene, and the field with its last line;
+- Undo takes a locked field, or the lines a write added to it, back off a scene, and says so for each one.
 
 ## Settings
 
@@ -605,7 +830,7 @@ its default, and the dialog shows it:
 | Full-duration Tag | empty | The name of the tag you put on a scene that is the whole work. |
 | Partial-duration Tag | empty | The name of the tag you put on a cut of one. |
 | Variant Stash-ID Custom Field | `ᱜ╦╦🞮_Variant_Stash_ID` | The custom field the [migration task](#migrating-a-partial-duration-scenes-stash-id) writes into. Its **ⓕ** carries a tooltip with the field's description, how many scenes carry it and the first ten. |
-| Variant Flag Tag | `ᱜ╦╦🞮⸎✱MultiVariants✅∙` | The tag the [Flag Variants task](#flagging-the-scenes-that-have-variants) keeps on every scene that has at least one other variant; the task's Proceed creates it if it does not exist yet — or renames it, where the plugin's own tag is found under an earlier default name or by its alias `GTTx Multiple Variants`. |
+| Variant Flag Tag | `ᱜ╦╦🞮⸎✱MultiVariants✅∙` | The tag the [Flag Variants task](#flagging-the-scenes-that-have-variants) keeps on every scene that has at least one other variant; the task's Apply N Changes creates it if it does not exist yet — or renames it, where the plugin's own tag is found under an earlier default name or by its alias `GTTx Multiple Variants`. |
 
 **Scene Page Behavior...** - five switches. The two that act on their own, **Offer to Propagate
 Edits to Variants** and **Always Open the Full-Duration Variant**, are in the Highlighted Text Color,
@@ -616,6 +841,7 @@ title rules are in the paler shade:
 | Setting | Default | What it does |
 |---|---|---|
 | Display Variant Count ⸎ on Scene Cards | on | Show ⸎ and the number of other variants on every scene card that has any — see [the variant count on a scene card](#the-variant-count-on-a-scene-card). Off, the cards are as Stash draws them and nothing is asked for them. |
+| Display Full and Cut Marks on Scene Cards | on | Show **Full** on the card of a scene tagged as full-duration and **Cut** on one tagged as partial-duration — see [the variant count on a scene card](#the-variant-count-on-a-scene-card). |
 | Offer to Propagate Edits to Variants | on | Open the [propagate dialog](#propagating-an-edit-when-you-save) when a save changed something the variants do not have. |
 | Skip Tags the Hierarchy Makes Redundant | on | Leave out a tag another tag on the same scene already implies, as [ᝯㄝₓ Normalize Parent Tags](#relationship-to-the-other-plugins-in-this-repo) decides — see [the rules](#synchronizing-a-variant-set). |
 | Compare Cover Images | off | Also compare the variants' cover images and offer this scene's where they differ — see [the rules](#synchronizing-a-variant-set) and [the set listing](#finding-the-sets-worth-synchronizing). |
@@ -663,6 +889,10 @@ many there are. The plugin uses all of them; the link goes to the first.
 
 ## Relationship to the other plugins in this repo
 
+- **[ᝯㄝₓ Alternate Titles & Studios](../GTTx-AlternateTitlesAndStudios/README.md)** keeps the alternate titles and
+  studios this plugin carries between variants, and asks it for the base-title and the variant sets. Both wrap the
+  page's `fetch` for a scene save; the offer after a save reads the two fields back once the save is in, so it carries
+  what that plugin folded into the save whichever of the two wrapped first.
 - **[ᝯㄝₓ Core](../GTTx-Core/README.md)** is required. It supplies the
   [link target, the cards, the tooltips and the ⓕ mark](../GTTx-Core/README.md#links-cards-and-tooltips),
   the [bulk-edit lease](../GTTx-Core/README.md#the-bulk-edit-lease), the
@@ -679,17 +909,22 @@ many there are. The plugin uses all of them; the link goes to the first.
   plugin never raises this plugin's dialog, and this plugin's writes never read to that plugin as
   a user's own edit. The same lease is what makes a library-wide rewrite unable to raise one dialog
   per scene - and what would hide the titles this plugin writes from it, so those are handed over
-  by name instead, after the writes: each renamed scene is offered as if you had renamed it
-  yourself. That plugin from before it took renames this way is named in the log; with it absent,
+  by name instead, after the writes: the renamed scenes are offered as if you had renamed them
+  yourself, in one dialog. That plugin from before it took renames this way is named in the log; with it absent,
   nothing is said.
 - **ᝯㄝₓ Custom Fields Bulk Editor**, where it is present, is handed a description of the variant
   stash-id field for its description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store) at load; the console says whether it was filed or is
   waiting for an Apply in that plugin's **Manage Custom Field Descriptions and Locks...** dialog.
 - **ᝯㄝₓ Scene Filename Manager** asks this plugin, once per Rename Files From Metadata run, for
-  each variant's base-title and partial [<abbr title="What follows the base-title in a partial's title, before its index: &quot; - Promo &quot;.">postfix</abbr>](../GLOSSARY.md#postfix) under the title rules here, so a file can be
+  each variant's base-title and partial postfix under the title rules here, so a file can be
   named after its set; the answer covers every set Review Variant Sets would find. For its
   `stashid` token it asks for each scene's stash-ids - its own, spelled `stashdb.org:<id>`, then
   what the variant stash-id field holds.
+- **[ᝯㄝₓ Find Duplicate URLs](../GTTx-FindDuplicateUrls/README.md)** asks this plugin which scenes are variants
+  of one scene, so it offers no merge between them, and its **Create Variant Set...** opens this plugin's
+  **Join as Variant** plan for two scenes holding one URL. Once that plan has written, a blue **Migrate & Flag
+  Variants...** button in its footer closes it and opens that plan for the set; **Close** only closes. Two scenes
+  with no stash-id get a local id in the variant custom field - a set as valid as one a stash-box names.
 - **The merge plugins** read the never-propagate mark the flag tag is created with, so the flag is
   never merged onto anything.
 
@@ -698,13 +933,14 @@ many there are. The plugin uses all of them; the link goes to the first.
 **A stash-id, or the field the migration task writes, is the only evidence anything writes or
 flags by.** The Variants tab also lists what your titles and, on Widen, your performers suggest,
 and says it did; nothing else reads those. The flag task's hand-grouping gives any set of scenes
-the field, pseudo-stash-id and all, without a stash-box ever having heard of them - which is how a
+the field, variant set ID and all, without a stash-box ever having heard of them - which is how a
 title-matched set becomes one that synchronizes.
 
 **The tab itself never writes.** Everything it notices that looks wrong is shown and left alone.
-The things that write — the three tasks, the Synchronize Variants dialog the tab's one button opens,
+The things that write — the four tasks, the Synchronize Variants and Migrate & Flag Variants dialogs the tab's two buttons open,
 the dialog a save raises and the stash-id question — all show their whole plan before anything
-moves, and only the last two open by themselves.
+moves, and only the last two open by themselves. **Make Full-Duration...**, **Make Partial-Duration...** and
+**Add Missing Stash-ID...**, at the end of the tab strip, write their one scene, after a second press where ᝯㄝₓ Core's **Ask Twice: Other Writes** is on.
 
 **The tab shows only when there is something in it**: at least one other variant, counted in its
 caption, or a lookup that failed, when it reads just **Variants** and says what went wrong. A scene
@@ -722,10 +958,8 @@ the plugin knows; the two tag names are the only part of it you can configure.
 **No scrubber on the covers, and no O-counter.** A cover carries the preview loop, the rating and
 the Organized mark, and nothing else of Stash's own scene card.
 
-**Compare Cover Images holds every cover it read** in memory for as long as the dialog stays open,
-read one at a time - on a large library, slow and heavy. **Migrate writes the whole field**: the
-scene's current stash-ids replace whatever lines it held, hand-added ones included, and only
-`pseudo:` lines are warned about; the dialog's Undo puts the old lines back while it stays open.
+**Compare Cover Images reads the cover of every scene in a set**, one at a time - on a large library, slow.
+It keeps a fingerprint of each to compare, not the picture.
 
 ## What a run costs in memory
 
@@ -733,19 +967,19 @@ Against a library of 100,000 scenes and 1,000,000 images, with each task set to 
 
 | Task | While it reads and plans | While it writes | Held for Undo |
 |---|--:|--:|--:|
-| Migrate Variant Stash-IDs | 59 MB | 94 MB | 93 MB |
-| Flag Variants | 46 MB | 87 MB | 84 MB |
-| Review Variant Sets | 310 MB | — | — |
-| Rename Variants | 637 MB | 671 MB | 668 MB |
+| Migrate Variant Stash-IDs | 91 MB | 125 MB | 117 MB |
+| Flag Variants | 58 MB | 92 MB | 85 MB |
+| Review Variant Sets | 386 MB | — | — |
+| Rename Variants | 322 MB | 346 MB | 343 MB |
 
 All of it is given back when the dialog is closed. The figures come from [MEMORY.md](../MEMORY.md), measured again for every release.
 
-A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy log** and **Save log** can hand over the
+A dialog shows the last lines of its log - as many as ᝯㄝₓ Core's **Lines Drawn at Once** says, 1,000 by default - and keeps the rest so **Copy Log** and **Save Log** can hand over the
 whole run. Past ᝯㄝₓ Core's **Maximum Log Lines Kept** (200,000 by default) the oldest lines are dropped
 and the copy says how many went; nothing else changes — the plan, the counters, what is written
 and what Undo takes back are all whole. A line no longer drawn is still in the plan: **Select All** ticks it
-and Proceed writes it, though only **Copy log** shows it - raise **Lines Drawn at Once** to review
-every line before a long Proceed.
+and Apply N Changes writes it, though only **Copy Log** shows it - raise **Lines Drawn at Once** to review
+every line before a long Apply N Changes.
 
 ## Troubleshooting
 
@@ -764,7 +998,7 @@ plugins**, and in every dialog's own stale banner, reloads the page, which is th
 
 Open `/plugin/SceneVariants/javascript` on your Stash and search it for `PLUGIN_VERSION`. Those are
 the exact bytes your browser is given — if the version there is old, the file in your plugins
-directory is old, and the copy never landed. Check for a second `SceneVariants` folder there under a
+directory is old, and the copy never landed. Check for a second copy of the plugin's folder there under a
 different name too: Stash keys on the `id:` in the manifest, so a duplicate shadows the one you are
 updating.
 
@@ -786,7 +1020,7 @@ suspect, and the console line at load is where it will show.
 
 ## Installing
 
-Copy the `SceneVariants` folder — and `GTTxCore` beside it — into your Stash plugins directory,
+Copy the `GTTx-SceneVariants/` folder — and `GTTx-Core/` beside it — into your Stash plugins directory,
 then **Settings → Plugins → Reload plugins**. There is no build step and nothing to install. Without
 Stash 0.31.0 or newer there is no tab at all and one line in the browser console saying why —
 there is no hand-built imitation of a tab to fall back to.

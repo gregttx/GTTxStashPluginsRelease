@@ -1,0 +1,18 @@
+id: GTTx-FaceIdentifier
+name: ᝯㄝₓ Face Identifier
+metadata:
+  description: "On a scene or image page, find the faces in the frame on screen and list the library's performers who look most like the face you pick.\n\nAdd one of them to the scene or image, and teach it by confirming a match. It runs in your browser: nothing leaves the machine.\n\nRequires Stash 0.31.0 or newer."
+version: 1.0.0
+date: "2026-12-11 21:48:27"
+requires:
+- GTTx-Core
+files:
+- screenshots/who.png
+- screenshots/review.png
+- assets/ort-1.31.1/LICENSE.txt
+- assets/ort-1.31.1/ort.webgpu.min.mjs
+- assets/ort-1.31.1/ort-wasm-simd-threaded.asyncify.mjs
+- assets/ort-1.31.1/ort-wasm-simd-threaded.asyncify.wasm
+- FaceIdentifier.js
+- FaceIdentifier.yml
+- README.md

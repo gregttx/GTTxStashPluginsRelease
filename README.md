@@ -3,8 +3,10 @@
 
 Curate a large library with ease and efficiency using a collection of synergistic browser-only plugins.
 
+**Video tours** (MP4, attached to the release): the [short tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour-short.mp4) (1.5 minutes, 6 MB) and the [full tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour.mp4) (9 minutes, 113 MB).
+
 1. **A safety net under most operations.** Undo History records what the plugins write and what you save in Stash's own pages, pictures included, and undoes it days later ([not everything can be](GTTx-Core/README.md#what-undo-history-cannot-undo)). It checks every field first, so it never overwrites a later edit.
-2. **Correlate scene [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variants</abbr>](GLOSSARY.md#variant) while keeping [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-ids</abbr>](GLOSSARY.md#stash-id) on full-length ones only.** Scene Variants associates trailers, promos and other partial versions of a scene and links them to the full one. It takes the stash-id off the partials and keeps the association in a custom field, so only the [<abbr title="Scene Variants: a variant that is the whole work, not a cut out of it - told by the Full-duration tag.">full-duration</abbr>](GLOSSARY.md#full-duration) scene carries the [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">StashDB</abbr>](GLOSSARY.md#stash-box) id, as on StashDB.org itself. The set stays together on a Variants tab, its metadata kept in sync, and a set that drifts apart is flagged.
+2. **Correlate scene [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variants</abbr>](GLOSSARY.md#variant) while keeping [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-ids</abbr>](GLOSSARY.md#stash-id) on [<abbr title="Scene Variants: a variant that is the whole work, not a cut out of it - told by the Full-duration tag.">full-duration</abbr>](GLOSSARY.md#full-duration) ones only.** Scene Variants associates trailers, promos and other partial versions of a scene and links them to the full one. It takes the stash-id off the partials and keeps the association in a custom field, so only the full-duration scene carries the [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">StashDB</abbr>](GLOSSARY.md#stash-box) id, as on StashDB.org itself. The set stays together on a Variants tab, its metadata kept in sync, and a set that drifts apart is flagged.
 3. **Tags that keep themselves right.** Propagate carries tags and performers along 14 of Stash's relationships, Merge Performer Tags gives scenes their performers' tags, and Normalize Parent Tags [<abbr title="Normalize Parent Tags removing a tag an entity already carries through a more specific one.">prunes</abbr>](GLOSSARY.md#prune) what a more specific tag already implies, or rolls [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">ancestors</abbr>](GLOSSARY.md#parent) up. All three can run automatically on save, and they take turns instead of fighting.
 4. **Bulk editing Stash doesn't offer natively yet.** Custom Fields Bulk Editor covers the whole library, with locks and descriptions. Find & Replace searches every text field of every type. Entity Name Maintainer carries a rename everywhere the old name is informally cross-referenced. Tag Bundle Clipboard speeds up copying a set of tags from one [<abbr title="One item in a Stash library - a scene, image, gallery, performer, studio, group, tag or scene marker.">entity</abbr>](GLOSSARY.md#entity) to another.
 5. **Files and privacy.**
@@ -12,7 +14,7 @@ Curate a large library with ease and efficiency using a collection of synergisti
    - **De-Spicer** anonymizes completely or tones down a whole library in place, with fine control: any field, including those Stash's own Anonymise leaves out, by the method you choose for each.
 6. **Many small, optional user-experience and productivity improvements:** counts on headings, card counts on Scene Variants, a right-click Paste in tag boxes, an attention-grabbing warning when a [<abbr title="Stash's Scene Tagger, which matches scenes against a stash-box.">Tagger</abbr>](GLOSSARY.md#tagger) candidate's duration doesn't match.
 
-**Synergy:** Stash identifies the scenes using a metadata provider → Scene Variants links the duplicates and keeps the stash-id on the full scene → Propagate and Merge spread the implied tags → Normalize cleans the hierarchy → Find & Replace and Entity Name Maintainer tidy the text → Scene Filename Manager names the files, using Scene Variants' [<abbr title="The title a variant set's partials are named after.">base-titles</abbr>](GLOSSARY.md#base-title). Undo History covers most steps. Installed together, the plugins ask each other instead of duplicating rules: [<abbr title="A custom field locked in Custom Fields Bulk Editor: added to, never changed or removed.">locked</abbr>](GLOSSARY.md#lock) fields, [<abbr title="A tag implied by a more specific one on the same entity.">redundant</abbr>](GLOSSARY.md#redundancy) tags, archived filenames.
+**Synergy:** Stash identifies the scenes using a metadata provider → Scene Variants links the duplicates and keeps the stash-id on the full scene → Propagate and Merge spread the implied tags → Normalize cleans the hierarchy → Find & Replace and Entity Name Maintainer tidy the text → Scene Filename Manager names the files, using Scene Variants' [<abbr title="The title a variant set's partials are named after.">base-titles</abbr>](GLOSSARY.md#base-title). Undo History covers most steps. Installed together, the plugins ask each other instead of duplicating rules: [<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">locked</abbr>](GLOSSARY.md#lock) fields, [<abbr title="A tag implied by a more specific one on the same entity.">redundant</abbr>](GLOSSARY.md#redundancy) tags, archived filenames.
 
 **Yours to adapt.** MIT-licensed, plain JavaScript with minimal build step: change any plugin to suit your library, or build a new one on Core's shared parts.
 
@@ -44,20 +46,75 @@ Requires **Stash 0.31.0 or newer**.
 | Plugin | What it does |
 |---|---|
 | [ᝯㄝₓ Core](GTTx-Core/README.md) | **Required by all of the others.** The shared half: the hover cards, the tooltips, the Reload UI button, the button-placement rules. Plus the features that belong to no single plugin — above all **Undo History**, which records what every plugin writes and what you save in Stash's own pages so it can be undone later ([not everything can be](GTTx-Core/README.md#what-undo-history-cannot-undo)); and opening links in the same tab, counts on headings, the log size, emphasizing the Scene Tagger's duration mismatch, a right-click **Paste** in the Tags, Performers and Groups boxes, and the developer switches. |
+| [ᝯㄝₓ Alternate Titles & Studios](GTTx-AlternateTitlesAndStudios/README.md) | The titles and studios a scene is also known by, one per line in two custom fields: a list under Title and one under Studio in the Edit tab, saved with Save; a box listing them on hover; and two tasks that collect them from "Also Known As:" blocks, stash-box records and variants. |
+| [ᝯㄝₓ Annotator](GTTx-Annotator/README.md) | An annotation of your own on any field or value of an entity - why a tag is on a scene, where a date comes from - in an Annotations section under Stash's Custom Fields on the Edit page of scenes, performers, studios, tags, groups, galleries and images. Stash's Save writes it. |
 | [ᝯㄝₓ Custom Fields Bulk Editor](GTTx-CustomFieldsBulkEditor/README.md) | View and bulk edit custom fields across a whole selection, or across the whole library — the seven [<abbr title="Which kind of entity an item is - scene, image, gallery, performer, studio, group, tag or scene marker. Much here is set, searched or run per entity-type.">entity-types</abbr>](GLOSSARY.md#entity-type) that carry them. Stash's API supports this; its UI does not expose it. |
-| [ᝯㄝₓ De-Spicer](GTTx-DeSpicer/README.md) | [<abbr title="De-Spicer's goal of making the library's metadata and entity images non-explicit: the words you list rewritten, and the images blurred or replaced.">Vanillify</abbr>](GLOSSARY.md#vanillify) and anonymize a whole library in one run: names, free text, links, custom fields, personal facts, dates and ratings, each kept, blanked, replaced by a placeholder or by a consistent [<abbr title="A made-up value De-Spicer puts in place of a real one. Consistent: the same original always becomes the same pseudonym, so a performer's name in a title still matches the performer.">pseudonym</abbr>](GLOSSARY.md#pseudonym), with every change listed before and after and nothing written until Proceed. |
+| [ᝯㄝₓ De-Spicer](GTTx-DeSpicer/README.md) | [<abbr title="De-Spicer's goal of making the library's metadata and entity images non-explicit: the words you list rewritten, and the images blurred or replaced.">Vanillify</abbr>](GLOSSARY.md#vanillify) and anonymize a whole library in one run: names, free text, links, custom fields, personal facts, dates and ratings, each kept, blanked, replaced by a placeholder or by a consistent [<abbr title="A made-up value De-Spicer puts in place of a real one. Consistent: the same original always becomes the same pseudonym, so a performer's name in a title still matches the performer.">pseudonym</abbr>](GLOSSARY.md#pseudonym), with every change listed before and after and nothing written until Apply N Changes. |
 | [ᝯㄝₓ Entity Name Maintainer](GTTx-EntityNameMaintainer/README.md) | Rename a performer, studio, tag or scene, and it finds every *other* place in the library that mentioned the old name and offers to bring them along. |
+| [ᝯㄝₓ Face Identifier](GTTx-FaceIdentifier/README.md) | For naming who is on screen: the faces in a scene's or image's frame, matched against the library's own performers, in the browser. |
 | [ᝯㄝₓ Find & Replace Entities by Text Content](GTTx-FindEntitiesByTextContent/README.md) | One box: which entities mention this text? Searches every text field of every type, then optionally replaces it. |
+| [ᝯㄝₓ Group Organizer](GTTx-GroupOrganizer/README.md) | Keeps group collections in one shape - one group per feature release in each, every scene numbered from its title - lists what is missing or disagrees, and writes what you tick, each change kept in Undo History. Offers the same for a scene you save. |
+| [ᝯㄝₓ Find Duplicate URLs](GTTx-FindDuplicateUrls/README.md) | Lists every URL more than one scene, gallery, image, performer, studio or group holds - two holding one URL may be one thing entered twice - and offers a merge where Stash can merge two. |
 | [ᝯㄝₓ Merge Performer Tags To Scenes](GTTx-MergePerformerTagsToScenes/README.md) | Add a performer's tags to every scene they appear in — one performer, one scene, or the whole library. |
 | [ᝯㄝₓ Normalize Parent Tags](GTTx-NormalizeParentTags/README.md) | Two operations over the tag hierarchy: **Prune** removes a tag an entity's more specific tag already implies, **[<abbr title="Normalize Parent Tags adding the parents implied by an entity's tags.">Roll-Up</abbr>](GLOSSARY.md#roll-up)** adds the ancestors it does not carry. |
 | [ᝯㄝₓ Orphan Cleanup](GTTx-OrphanCleanup/README.md) | Lists the tags, performers, studios and groups nothing uses, four types at once, and deletes the ones you tick - each delete kept in Undo History. |
+| [ᝯㄝₓ Performer Auto-Tag](GTTx-PerformerAutoTag/README.md) | Lists the tags each performer's gender, ethnicity, country, height, eye color, circumcised value and surgery field imply and it lacks, and the ones they contradict, and adds and removes the ones you tick - each change kept in Undo History. |
 | [ᝯㄝₓ Propagate Tags and Performers to Related Entities](GTTx-PropagateTagsAndPerformers/README.md) | Fourteen relationship paths — studio→scene, performer→gallery, gallery→image and the rest — each carrying tags or performers along one of Stash's own links. |
 | [ᝯㄝₓ Scene Filename Manager](GTTx-SceneFilenameManager/README.md) | Keeps a copy of every scene's filename in a custom field before a rename can lose it, and renames the file back on request. |
 | [ᝯㄝₓ Scene Variants](GTTx-SceneVariants/README.md) | A scene is often in your library twice, whole and cut. This works out which scenes are the same work from the stash-id they share — the identifier a stash-box, a shared metadata database, gives a scene — and puts a Variants tab on the scene page. |
+| [ᝯㄝₓ Stash-Box Sync](GTTx-StashBoxSync/README.md) | Compares every performer and tag linked to StashDB, or another stash-box, with its entry there, field by field - missing here, different, only here - and lists the links the stash-box merged or deleted. Reads only. |
 | [ᝯㄝₓ Tag Bundle Clipboard](GTTx-TagBundleClipboard/README.md) | Copy a set of tags off one entity and paste it onto another, however unrelated the two are. |
+| [ᝯㄝₓ Tag Harmonizer](GTTx-TagHarmonizer/README.md) | Checks every tag against your naming conventions - the marks for parents and children, the important and personal marks, namespaces, the hierarchy, clashing names, mutually exclusive tags carried together - lists each finding under its rule, and renames the clear-cut ones you tick. |
 
 The ᝯㄝₓ prefix is the shared mark of this collection, put in front of every plugin name so they
 sort together and are found with one search in **Settings → Plugins**.
+
+## A curation pass, in order
+
+The plugins can be used in any order, but a pass over a whole library goes best in this one. The idea:
+fix the source data first, then run the rules that build on it, and finish with what touches files or
+deletes.
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "22px"}, "block": {"padding": 16}}}%%
+block-beta
+  columns 4
+  block:S:4
+    columns 4
+    TS["Fix the source data"] A["<b>1 · Safety net</b><br/>Core<br/>(Undo History on)"] B["<b>2 · Tags</b><br/>Tag Harmonizer<br/>Normalize Parent Tags"] C["<b>3 · Identity</b><br/>Stash-Box Sync<br/>Face Identifier<br/>Entity Name Maintainer"]
+  end
+  block:R:4
+    columns 4
+    TR["Run the rules"] F["<b>6 · Structure</b><br/>Scene Variants<br/>Group Organizer<br/>Alternate Titles<br/>& Studios"] E["<b>5 · Prune again</b><br/>Normalize Parent Tags"] D["<b>4 · Rules</b><br/>Performer Auto-Tag<br/>Propagate"]
+  end
+  block:L:4
+    columns 4
+    TL["Files and deletions"] G["<b>7 · Files</b><br/>Scene Filename Manager"] H["<b>8 · Cleanup</b><br/>Orphan Cleanup"] I["<b>Tools · any time</b><br/>Find & Replace<br/>Custom Fields Bulk Editor<br/>Tag Bundle Clipboard<br/>Annotator<br/>Find Duplicate URLs"]
+  end
+  A --> B
+  B --> C
+  C --> D
+  D --> E
+  E --> F
+  F --> G
+  G --> H
+  H -- "<b>＋</b>" --- I
+  classDef title fill:none,stroke:none,font-weight:bold
+  class TS,TR,TL title
+```
+
+| Step | Plugins, in this order | What to do, and why here |
+|---|---|---|
+| 1 | **Core** | Turn **Undo History** on: the safety net for everything after. |
+| 2 | **Tag Harmonizer**, **Normalize Parent Tags** | Put the tags right, then prune. Every later rule reads tags by name and hierarchy. |
+| 3 | **Stash-Box Sync**, **Face Identifier**, **Entity Name Maintainer** | Compare with the stash-boxes: the one step that needs your judgment line by line, and it corrects the performer fields the next steps read. Then carry its renames into the text that still spells the old names. And where a scene or image names nobody, find who is on screen among your own performers, a page at a time: the next step works from the performers a scene has. |
+| 4 | **Performer Auto-Tag**, **Propagate** | The rules that build on the corrected data. Once you trust them they can run largely unattended, so they need the least checking. Propagate's performer → scene path does what **Merge Performer Tags To Scenes** does, among thirteen others. |
+| 5 | **Normalize Parent Tags** | Again, to prune the parents step 4 added. |
+| 6 | **Scene Variants**, **Group Organizer**, **Alternate Titles & Studios** | Once titles and studios are settled. |
+| 7 | **Scene Filename Manager** | Archive the original names, then rename from the final metadata. Last among the edits, because it writes to files. |
+| 8 | **Orphan Cleanup** | For whatever the pass left unused. |
+| Any time | **Find & Replace**, **Custom Fields Bulk Editor**, **Tag Bundle Clipboard**, **Annotator**, **Find Duplicate URLs** | The tools, beside the pass rather than a step of it: as needed. A search across every text field is worth doing before the renames of step 3; two entities holding one URL may be one thing entered twice, best merged before step 4; and Stash-Box Sync's **Find Entities With Multiple Stash-IDs...** lists what is linked twice to a stash-box, to look at or to tag. |
+| Apart | **De-Spicer** | For an anonymized copy of a library, not for reconciling one. |
 
 ## What they do together
 
@@ -68,15 +125,29 @@ plugin finds its sibling at load, and says in its log when one it would have ask
 | This plugin | Asks | For what | Without it |
 |---|---|---|---|
 | Every plugin that writes | **all the others** | a shared **bulk-edit lease** while it writes, so the [<abbr title="A plugin's reaction to every save, switched on per entity type: Normalize Parent Tags' Auto-Prune and Auto-Roll-Up, Propagate's two directions.">auto-modes</abbr>](GLOSSARY.md#auto-mode) stand down instead of reacting to every entity of a library-wide run | the auto-modes [<abbr title="A plugin's automatic response to a save you just made in Stash - auto-propagation, auto-prune.">react</abbr>](GLOSSARY.md#reaction) to another plugin's bulk run, each possibly undoing part of the other |
-| **Entity Name Maintainer**, **Find & Replace**, **Scene Filename Manager**, **Scene Variants**, **De-Spicer** | **Custom Fields Bulk Editor** | which custom fields are **locked**: a locked field's name, value and presence are left alone, and no Undo removes one (Scene Variants still adds its own field to a scene that has none) | nothing is locked, and each says so in its log. With that plugin present but unable to answer, every custom field is treated as locked |
+| **Entity Name Maintainer**, **Find & Replace**, **Scene Filename Manager**, **Scene Variants**, **De-Spicer**, **Alternate Titles & Studios** | **Custom Fields Bulk Editor** | which custom fields are **locked**. A lock stops edits by hand, never a plugin's write to a field it keeps: a plugin that rewrites text inside any field - a rename carried along, a replace, an anonymizing run - leaves a locked one's name and value alone; one that keeps a field of its own writes it locked or not, and an Undo of it says so once | nothing is locked, and each says so in its log. With that plugin present but unable to answer, the ones that leave a locked field alone treat every custom field as locked |
 | **Entity Name Maintainer**, **De-Spicer** | **Custom Fields Bulk Editor** | the **field descriptions** it keeps, so a rename - or a run's rules - can carry into the prose you wrote about a field | descriptions are not listed and nothing else changes |
-| **Scene Filename Manager**, **Scene Variants**, **Propagate**, **Orphan Cleanup** | **Custom Fields Bulk Editor** | a **description filed** for the custom field they create or name, shown wherever that plugin shows a field | the field carries no description |
+| **Scene Filename Manager**, **Scene Variants**, **Propagate**, **Orphan Cleanup**, **Performer Auto-Tag**, **Stash-Box Sync**, **Tag Harmonizer**, **Alternate Titles & Studios**, **Annotator** | **Custom Fields Bulk Editor** | a **description filed** for the custom field they create or name, shown wherever that plugin shows a field | the field carries no description |
 | **Scene Filename Manager** | **Scene Variants** | the **base-title** and **partial [<abbr title="What follows the base-title in a partial's title, before its index: &quot; - Promo &quot;.">postfix</abbr>](GLOSSARY.md#postfix)** of a variant set for the `basetitle` and `variantpostfix` tokens, and a scene's **stash-id** for `stashid` | `basetitle` is the scene's title, `variantpostfix` and `stashid` are empty, and the log says so |
 | **De-Spicer** | **Scene Filename Manager**, **Scene Variants** | the names their settings give the **custom fields they keep**, so a run leaves them alone | a field still wearing the collection's mark is left alone; one renamed in their settings is rewritten like any other |
 | **Find & Replace** | **De-Spicer** | whether each word or phrase its **Term counts** export lists is already one of the **Explicit Terms** or holds one, and what it becomes, by De-Spicer's own matching, plurals included | the two De-Spicer columns are empty, and the log says why |
 | **De-Spicer** | **Scene Filename Manager** | its **archive of original filenames**, so a scene's file is renamed only where Restore Original Filenames can take it back | no file is renamed, and the log says why |
 | **Scene Variants**, **Propagate**, **Tag Bundle Clipboard** | **Normalize Parent Tags** | whether a tag is **redundant** under the hierarchy, so none of them copies a parent a more specific tag already implies | every tag is copied, and the sibling would prune it again afterwards |
+| **Normalize Parent Tags** | **Propagate** | which of its **tag paths would loop** with a type set to Prune - a path into that type while its prune filter is unticked - so Auto-Mode Settings does not save such modes, and both say so on their settings where they are already stored | every mode is saved, and nothing is said |
+| **Tag Harmonizer** | **Normalize Parent Tags** | its **Never Remove Tags Whose Name Contains**, beside the Important Tag Mark in the Marks dialog, for a one-time copy either way while the two differ | no copy buttons |
+| **Tag Harmonizer** | **De-Spicer** | its **settings**, read apart from the other plugins' (they are large), so a tag it renames is followed into the ones De-Spicer declares as naming tags | its settings keep the old name |
 | **Scene Variants** | **Entity Name Maintainer** | to **carry a renamed title** into everything that mentioned the old one, for every title it writes | the rename stands on its own |
+| **Stash-Box Sync** | **Entity Name Maintainer** | to **carry a name taken from the stash-box** (Take Name) into everything that mentioned the old one, once its run is over | the rename stands on its own, and the log says so |
+| **Stash-Box Sync** | **Normalize Parent Tags** | whether its **Prune would take a stash-box tag off a scene again**, a tag below it covering it: no line for that tag; and which tags are **Unprunable**, for the ring on one above a stash-box tag | a covered tag is listed with Add Tag ticked, and no [<abbr title="An Unprunable Tag is one Normalize Parent Tags' Prune leaves on beside a tag under it, and Unprune Tags puts back where it is missing: its name holds a word Never Remove Tags Whose Name Contains lists - often the Important Tag Mark, such as ✨ - and Never Add Tags Whose Name Contains lets Roll-Up add it. An Unprunable Parent Tag is one another tag on the same entity implies. A tag Prune leaves alone only through Ignore Auto Tag is not one: Unprune does not put it back.">Unprunable</abbr>](GLOSSARY.md#unprunable) Parent Tag rings |
+| **Alternate Titles & Studios** | **Scene Variants** | the **base-title** - a title without its postfix and index - and its **variant sets**, for the titles the alternate titles record and the studios Collect Alternate Studios offers | a title is kept as written; no variant's studio is offered |
+| **Alternate Titles & Studios** | **Stash-Box Sync** | which **alternate title is a stash-box's title**, by the rule its Edit tab rings it yellow with, for the title's tooltip | every alternate title is drawn plain |
+| **Stash-Box Sync** | **Propagate** | which of its **paths onto a scene** are on and which tags they carry, so a tag only here that came by one has **Keep Tag ticked and its reason filled in**, naming the performer, studio, group or marker it came from | nothing is ticked for such a tag |
+| **Scene Variants** | **Stash-Box Sync** | its **reviews**' field, its reader and writer, and whether a review **applies to a scene**, so Synchronize Variants carries the reviews a variant lacks and the reasons it lacks or the newer ones | no Stash-box reviews line: each variant keeps its own |
+| **Stash-Box Sync** | **De-Spicer** | its **settings**, read apart from the other plugins' (they are large), with theirs, for the **tags a plugin's settings name**: a tag only here that one names for a scene to carry, or one below a tag Scene Variants reads with those below, has **Keep Tag ticked and its reason filled in**, naming the plugin | nothing is ticked for such a tag |
+| **Find Duplicate URLs** | **Face Identifier** | its **Merge Performers plan**, opened for two performers holding one URL | Stash's own merge behind a short plan, which carries over only what Stash moves |
+| **Find Duplicate URLs** | **Scene Variants** | which scenes it **knows as one work** - a stash-id or a line of its variant field shared - so two variants are never offered a merge | two scenes are variants only by a stash-box link they share |
+| **Stash-Box Sync** | **Scene Variants** | the name of its **variant stash-id field**, so a [<abbr title="Scene Variants: a variant that is a cut out of the whole work - a trailer, a promo, a clip - told by the Partial-duration tag.">partial-duration</abbr>](GLOSSARY.md#partial-duration) scene whose stash-id moved there is compared with its entry too | partial-duration scenes are not compared |
+| **Annotator** | **Stash-Box Sync** | each entity's **stash-box reviews**, their fields and values as Stash-Box Sync shows them, the names Keep Name keeps, and **what differs** from a recorded entry with no review yet, for **Find and Edit Annotations...** | the finder lists annotations alone, and says why |
 | **Propagate** ↔ **Merge Performer Tags** | **each other** | a registry of the **relationship paths** each performs, so an overlap is noted in the log | overlapping paths are not pointed out |
 | Every plugin that writes | **ᝯㄝₓ Core** | its **Undo History**: each pass and each automatic write is recorded, so it can be undone after the dialog has closed, in this browser; [not everything can be undone](GTTx-Core/README.md#what-undo-history-cannot-undo) | only the dialog's own Undo, while it is open (Core is always installed; a browser with no IndexedDB has no history) |
 | **Merge Performer Tags** ↔ **Normalize Parent Tags** | each other | the lease above, in both directions: [<abbr title="Merge Performer Tags merging a performer's tags onto their scenes whenever a scene or performer is saved.">auto-merge</abbr>](GLOSSARY.md#auto-merge) stands down while the other applies, and the library-wide merge takes a lease of its own | each reacts to the other's writes, merging back what was just pruned |
@@ -108,7 +179,7 @@ plugin scripts by their declared dependencies but does not object when one is mi
 ## Conventions worth knowing before you press anything
 
 - **No write happens without a plan in front of you.** Every deliberate write opens a dialog listing
-  every change first, with **Proceed**, **Stop**, **Copy log** and **Undo**. The auto-modes are
+  every change first, with **Apply N Changes**, **Stop**, **Copy Log** and **Undo**. The auto-modes are
   the exception and say so in their own settings.
 - **Shift-click ticks a range.** In any of these dialogs, click one checkbox, then Shift-click
   another, and every box of the same kind between them follows.
@@ -119,7 +190,7 @@ plugin scripts by their declared dependencies but does not object when one is mi
   Every task button of ours is orange, and a settings row's button is Stash's blue - orange where a
   setting in the row writes on its own or narrows what the writes touch. The ⓕ, 🖬 and ⸎
   marks, warnings and a switch that risks something wear the **Highlighted Text Color**, which
-  you pick in ᝯㄝₓ Core's UI Customizations (a yellow by default), beside the other colors.
+  you pick in ᝯㄝₓ Core's UI / UX Customizations (a yellow by default), beside the other colors.
 - **An id in brackets is Stash's own database id** — the number in the URL — never a stash-id.
 - **Backing up your database before the first library-wide run is strongly recommended.** A
   dialog's Undo reaches only what it wrote while open, and Undo History keeps the rest in this
@@ -134,24 +205,37 @@ Measured against 100,000 scenes and 1,000,000 images, with every task set to cov
 
 | Plugin | Task | While it reads and plans | While it writes | Held for Undo |
 |---|---|--:|--:|--:|
-| SceneFilenameManager | Archive Original Filenames | 116 MB | 154 MB | 152 MB |
-| SceneFilenameManager | Restore Original Filenames | 56 MB | 77 MB | 77 MB |
-| SceneFilenameManager | Rename Files From Metadata | 199 MB | 252 MB | 248 MB |
-| SceneVariants | Migrate Variant Stash-IDs | 59 MB | 94 MB | 93 MB |
-| SceneVariants | Flag Variants | 46 MB | 87 MB | 84 MB |
-| SceneVariants | Review Variant Sets | 310 MB | — | — |
-| SceneVariants | Rename Variants | 637 MB | 671 MB | 668 MB |
-| CustomFieldsBulkEditor | Edit Custom Fields Across the Whole Library | 552 MB | 1150 MB | 1150 MB |
-| CustomFieldsBulkEditor | Manage Custom Field Descriptions and Locks | 277 MB | 318 MB | 317 MB |
-| FindEntitiesByTextContent | Find & Replace Entities by Text Content | 830 MB | 1818 MB | 1629 MB |
-| OrphanCleanup | Orphan Cleanup | 3 MB | 4 MB | 4 MB |
-| FindEntitiesByTextContent | Find & Replace: Export, Term counts | 144 MB | — | — |
-| DeSpicer | De-Spice Library | 438 MB | 1104 MB | 440 MB |
-| NormalizeParentTags | Normalize Parent Tags | 733 MB | 1112 MB | 1006 MB |
+| SceneFilenameManager | Archive Original Filenames | 121 MB | 160 MB | 156 MB |
+| SceneFilenameManager | Restore Original Filenames | 57 MB | 80 MB | 78 MB |
+| SceneFilenameManager | Rename Files From Metadata | 200 MB | 251 MB | 249 MB |
+| AlternateTitlesAndStudios | Collect Alternate Titles | 363 MB | 387 MB | 385 MB |
+| AlternateTitlesAndStudios | Collect Alternate Studios | 32 MB | 42 MB | 40 MB |
+| SceneVariants | Migrate Variant Stash-IDs | 91 MB | 125 MB | 117 MB |
+| SceneVariants | Flag Variants | 58 MB | 92 MB | 85 MB |
+| SceneVariants | Review Variant Sets | 386 MB | — | — |
+| SceneVariants | Rename Variants | 322 MB | 346 MB | 343 MB |
+| CustomFieldsBulkEditor | Edit Custom Fields Across the Whole Library | 580 MB | 1209 MB | 1209 MB |
+| CustomFieldsBulkEditor | Manage Custom Field Descriptions and Locks | 304 MB | 334 MB | 334 MB |
+| FindEntitiesByTextContent | Find & Replace Entities by Text Content | 1137 MB | 2391 MB | 2391 MB |
+| OrphanCleanup | Orphan Cleanup | 5 MB | 6 MB | 6 MB |
+| Annotator | Annotator | 1 MB | — | — |
+| StashBoxSync | Stash-Box Sync | 2135 MB | — | — |
+| PerformerAutoTag | Performer Auto-Tag | 85 MB | 94 MB | 93 MB |
+| TagHarmonizer | Tag Harmonizer | 17 MB | 28 MB | 27 MB |
+| FindEntitiesByTextContent | Find & Replace: Export, Term counts | 153 MB | — | — |
+| DeSpicer | De-Spice Library | 461 MB | 1246 MB | 554 MB |
+| NormalizeParentTags | Normalize Parent Tags | 679 MB | 1107 MB | 1004 MB |
+| NormalizeParentTags | Unprune Tags | 681 MB | 1107 MB | 1002 MB |
 | NormalizeParentTags | Auto-Mode Settings | 1 MB | — | — |
-| NormalizeParentTags | Show Tag Hierarchy | 15 MB | — | — |
-| MergePerformerTagsToScenes | Merge Performer Tags into All Their Scenes | 270 MB | 295 MB | 283 MB |
-| PropagateTagsAndPerformers | Propagate All | 1163 MB | 1051 MB | 1034 MB |
+| NormalizeParentTags | Show Tag Hierarchy | 17 MB | — | — |
+| MergePerformerTagsToScenes | Merge Performer Tags into All Their Scenes | 296 MB | 318 MB | 309 MB |
+| PropagateTagsAndPerformers | Propagate All | 1009 MB | 1236 MB | 1236 MB |
+| GroupOrganizer | Organize Collections | 76 MB | — | — |
+| FaceIdentifier | Rebuild Gallery | 5 MB | — | — |
+| FaceIdentifier | Review Face ID Samples | 8 MB | — | — |
+| FaceIdentifier | Scan for Face ID | 5 MB | — | — |
+| FaceIdentifier | Find Look-Alike Performers | 5 MB | — | — |
+| FindDuplicateUrls | Find Duplicate URLs | 399 MB | — | — |
 
 A task gives all of it back when its dialog is closed.
 
@@ -161,45 +245,48 @@ A task gives all of it back when its dialog is closed.
 |---|---|
 | `GTTx-<PluginName>/` | one folder per plugin: `.yml` manifest, `.js`, `manifest`, `README.md`, `RELEASES.md`, and in the maintainer package `AGENTS.md` (the rules) and `NOTES.md` (the reasoning) |
 | `GTTx-Core/` | the shared half every other plugin binds at load, and requires |
-| `.tests/` | `node .tests/run.js` (or `npm test --prefix .tests`). See .tests/README.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.10.15.1)) |
-| `.tools/` | repo tooling — release-row generation, the release drop, the memory watermark and the live-Stash probes. See .tools/README.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.10.15.1)) |
-| `RELEASES.md` | every release of every plugin, one row per commit. **Generated** |
+| `.tests/` | `node .tests/run.js` (or `npm test --prefix .tests`). See .tests/README.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.12.13.1)) |
+| `.tools/` | repo tooling — the build, the release drop, the memory watermark and the live-Stash probes. See .tools/README.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.12.13.1)) |
+| `RELEASES.md` | what each release drop changed, by plugin. **Generated** from `RELEASES.src.md` |
 | `MEMORY.md` | what every task holds in memory against 100,000 scenes and 1,000,000 images. **Generated** by `node .tools/memory-watermark.js`; a release waits for it |
 | `AGENTS.md` | the rules, one table per kind — the onboarding document |
 | `.docs/` | the reasoning behind each rule (`decisions/`), and dated readings of Stash's source (`stash-reference.md`) |
 
 ## Contributing
 
-- **`node .tests/run.js`** runs all suites. Most need no install; the `placement` suite needs
-  `jsdom` and skips itself without it, so `npm install --prefix .tests` enables it. `.tests/package.json` exists only for
+- **`node .tests/run.js`** runs all suites. Most need no install; the suites that run in a real DOM need
+  `jsdom` and the `lint` suite ESLint and TypeScript, each skipping itself without them, so `npm install --prefix .tests` enables them. `.tests/package.json` exists only for
   that and is part of no plugin.
 - **A new plugin starts at `version: 0.0.1`.** The major digit says the thing has been run in a real
   Stash, not that the code is finished.
 - **Bump the version in three places in one edit**: the `.yml`, the `manifest` (including its
   `date:`, read off the clock), and `PLUGIN_VERSION` in the `.js` -
   `python3 .tools/bump.py <Plugin> [<version>]` does all three.
-- **`RELEASES.md` is generated, never written.** A release *is* a commit that moved a `version:`, so
-  run `node .tools/gen-releases.js` in the commit *after* the one that shipped it — a release row
-  cannot name the commit that adds it.
+- **Release notes are written per drop, in `RELEASES.src.md`.** One section per release drop: for each
+  plugin that moved, what a user sees differently since the drop before — never the steps in between.
+  `node .tools/build.js` makes every `RELEASES.md` from it, and the drop refuses a section that does
+  not name exactly the plugins that moved.
 - **READMEs and source describe the plugin, not its history.** No "since 1.2.0" in either; that
   argument belongs in the plugin's own `NOTES.md`, which does not ship.
-- **Read AGENTS.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.10.15.1)) before adding a button, a dialog or a shared block.** Nearly every
+- **Read AGENTS.md (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.12.13.1)) before adding a button, a dialog or a shared block.** Nearly every
   rule in it exists because something here guessed about Stash's markup and was wrong.
 - **Releasing to the public mirror goes through `node .tools/release-drop.js`**, which
   copies an allowlist - never a denylist - and scans every staged file before it writes
-  anything. See `.tools/README.md` (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.10.15.1)).
+  anything. See `.tools/README.md` (in the [maintainer package](https://github.com/gregttx/GTTxStashPluginsRelease/releases/tag/v2026.12.13.1)).
 - **Claude Code hooks enforce some of this after every turn**, in `.githooks/claude/` (in the
   maintainer package, with a README saying how to register them): a plugin's docs left behind by a
-  change to its source, a script changed without its version moving, a release missing from
-  `RELEASES.md`, a new plugin starting above `0.0.1`, a hand edit to a generated file. A git pre-commit hook in `.githooks/` (in the maintainer package) refuses a commit
+  change to its source, a script changed without its version moving, a generated file behind
+  its source, a new plugin starting above `0.0.1`, a hand edit to a generated file. A git pre-commit hook in `.githooks/` (in the maintainer package) refuses a commit
   that stages a plugin's script without moving its version, before the commit exists, and warns
-  when a change to a setting leaves the settings inventory out, and a pre-push hook refuses a
-  push carrying a file over GitHub's 100 MB limit; wire both with
-  `git config core.hooksPath .githooks`.
+  when a change to a setting leaves the settings inventory out; a commit-msg hook and the pre-commit one refuse a performer's name from your library in a commit
+  message or a staged line, saying where and never who (`.githooks/names-check.js` - the names as
+  hashes in the git folder, written from a Stash on this machine by its `refresh`; warned about when
+  missing); and a pre-push hook refuses a push carrying a file over GitHub's 100 MB limit; wire them
+  all with `git config core.hooksPath .githooks`.
 
 ## Forking and redistributing
 
-MIT lets you change and redistribute any of this; keep `LICENSE` and its copyright line, and add your own for your changes. A few things let a fork run beside the originals rather than against them:
+MIT lets you change and redistribute any of this but the country flags and the world map, which come under their own terms, set out beside the flags and inside the map's file. Keep `LICENSE` and its copyright line, and add your own for your changes. A few things let a fork run beside the originals rather than against them:
 
 - **Give a changed plugin its own id** - its `.yml` filename and `PLUGIN_ID`. Stash keys a plugin and its settings by that id: a fork under the same id replaces the original, takes over its settings, and of two folders holding one id only one loads.
 - **Take the ᝯㄝₓ mark off a changed plugin's name**, so its bug reports reach you, not this repo.

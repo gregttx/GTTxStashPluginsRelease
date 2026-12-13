@@ -14,17 +14,13 @@
 
   // ── The shared blocks, from ᝯㄝₓ Core ─────────────────────────────────────
   //
-  // These used to be copies in this file, pinned byte-identical by a test that could
-  // prove the copies agreed and never that this plugin could run one. They are bound
-  // here instead: `ui: requires:` in the .yml is topologically sorted by Stash and
+  // Bound at load: `ui: requires:` in the .yml is topologically sorted by Stash and
   // `useScript` sets `async = false`, so Core has finished running before this line.
-  // Binding rather than looking up per call is what keeps every call site below
-  // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.26.0 or newer, told by the newest export it binds (`styleOnce`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.styleOnce !== 'function') {
-    var NAME = 'ᝯㄝₓ Normalize Parent Tags', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.26.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Normalize Parent Tags', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[npt] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -49,23 +45,21 @@
     mark();
     return;
   }
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idCut = C.idCut || function (t) { return t; };
   // Shared with every ᝯㄝₓ plugin, from Core.
   var button = C.button, hide = C.hide;
-  var hasOwn = C.hasOwn, el = C.el, byClass = C.byClass, gqlRequest = C.gqlRequest, pluginConfig = C.pluginConfig,
+  var tagText = C.tagText, tagQuoted = C.tagQuoted, tagDecor = C.tagDecor, tagMarksRefresh = C.tagMarksRefresh;
+  var foldable = C.foldable, hasOwn = C.hasOwn, el = C.el, byClass = C.byClass, gqlRequest = C.gqlRequest, pluginConfig = C.pluginConfig,
     settingRow = C.settingRow, displayName = C.displayName, mutationSucceeded = C.mutationSucceeded, fakeOk = C.fakeOk,
     wireEscape = C.wireEscape, unwireEscape = C.unwireEscape, ownTaskName = C.ownTaskName, paintButton = C.paintButton,
     paintTaskButtons = C.paintTaskButtons;
   var stripEllipsis = C.stripEllipsis, pickControl = C.pickControl, insertBeforeImportantAction = C.insertBeforeImportantAction,
     findEditContainer = C.findEditContainer,
-    applyButtonSpacing = C.applyButtonSpacing, domBus = C.domBus,
+    applyButtonSpacing = C.applyButtonSpacing,
     coop = C.coop, plural = C.plural, linkTarget = C.linkTarget,
     copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile, droppedLine = C.droppedLine, holdWidth = C.holdWidth,
-    tagTip = C.tagTip,
-
-
-
-
-
+    tagTip = C.tagTip, tagTipImage = C.tagTipImage,
     cfTipMark = C.cfTipMark, settingsDialog = C.settingsDialog,
     staleReloadButton = C.staleReloadButton,
     splitTerms = C.splitTerms, nameMatchesAny = C.nameMatchesAny;
@@ -74,6 +68,9 @@
   var runLog = C.runLog, linesDrawn = C.linesDrawn;   // log lines kept in the DOM; all stay in `lines`
 
   var PLUGIN_ID   = 'NormalizeParentTags';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return ['b1ExcludeEntityWithTagName'].indexOf(key) !== -1; } });
   var PLUGIN_NAME = 'ᝯㄝₓ Normalize Parent Tags';
   // The name the dialogs wear. `PLUGIN_NAME` is the manifest's, and it has to stay
   // byte-identical to the `.yml` because the settings group and the task rows are
@@ -87,11 +84,11 @@
   // The one version that proves anything. Everything the settings page shows is read
   // from the manifest over GraphQL and updates the moment plugins are reloaded, while
   // the browser can go on running a script it cached before the edit - so a heading
-  // reading one version over the previous one's behaviour is the normal look of a
+  // reading one version over the previous one's behavior is the normal look of a
   // stale script, not a contradiction. This constant travels inside the file, so the
   // line below says which script is actually running. Bump it with the manifest and
   // the yml; the `version` suite fails if the three disagree.
-  var PLUGIN_VERSION = '7.0.0';
+  var PLUGIN_VERSION = '8.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is
   // told apart from one that never loaded at all: banner plus error means the new
@@ -109,16 +106,15 @@
     'script\'s own version - the settings page reads the manifest instead, which can be newer ' +
     'than the script your browser has cached.');
 
-  // One task does both directions. Prune and Roll-Up were two tasks for as long as a
-  // run had one mode for the whole library; now the mode is per entity-type, chosen
-  // in the dialog, and "which task did you press" would only have set a default that
-  // the selectors immediately override.
+  // One task does both directions: the mode is per entity-type, chosen in the dialog.
   var TASK_RUN   = 'Normalize Parent Tags...';
+  // The run dialog again, every selector offering Off or Unprune (the user, 2026-10-19).
+  var TASK_UNPRUNE = 'Unprune Tags...';
   var TASK_MODES = 'Auto-Mode Settings...';
   var TASK_TREE  = 'Show Tag Hierarchy...';
-  var TASKS = [TASK_RUN, TASK_MODES, TASK_TREE];
+  var TASKS = [TASK_RUN, TASK_UNPRUNE, TASK_MODES, TASK_TREE];
 
-  // Stash renders every plugin task with the same `btn-secondary`; all three of these are
+  // Stash renders every plugin task with the same `btn-secondary`; all of these are
   // orange (`PLUGIN_BTN_VARIANT`), the plugin's own color on the Tasks page.
   //
   // Bootstrap variant classes rather than colors of our own, so the hover, focus and
@@ -132,7 +128,6 @@
 
   var PAGE_SIZE      = 1000;  // entities per find query
   var CHUNK_SIZE     = 100;   // entity ids per bulk mutation
-  var UNDO_ARM_MS    = 4000;  // how long Undo stays armed for its second click
 
   // Auto-mode (see "Auto normalize on entity updates" below). The lease it takes is
   // measured in the seconds one reaction lasts, not the minutes a library-wide task
@@ -148,7 +143,7 @@
   //
   // Processing order is the array order and is deliberate: performers first, so
   // that the scene-fanning auto-merge in MergePerformerTagsToScenes (if it is
-  // installed, enabled, and too old to honour our lease) happens before the scene
+  // installed, enabled, and too old to honor our lease) happens before the scene
   // and image passes rather than after them; markers last, since they hang off
   // scenes. Never derive this order from the settings object's key order.
   //
@@ -163,7 +158,7 @@
   //
   // `single` is the per-entity update mutation, watched by auto-mode alongside
   // `bulk`. The two names never collide under a \b-anchored regex because Stash
-  // capitalises the type inside the bulk name: "bulkSceneUpdate" does not contain
+  // capitalizes the type inside the bulk name: "bulkSceneUpdate" does not contain
   // "sceneUpdate", and neither contains "sceneMarkerUpdate".
   var TYPES = [
     { key: 'performers', token: 'PERFORMERS', label: 'Performer', plural: 'Performers',
@@ -191,7 +186,7 @@
     { key: 'images', token: 'IMAGES', label: 'Image', plural: 'Images',
       find: 'findImages', node: 'images',
       bulk: 'bulkImageUpdate', bulkInput: 'BulkImageUpdateInput', single: 'imageUpdate',
-      // Image.files is deprecated in favour of visual_files, which is a union of
+      // Image.files is deprecated in favor of visual_files, which is a union of
       // ImageFile and VideoFile - hence the two inline fragments rather than a
       // plain basename selection. Both implement BaseFile, but naming the concrete
       // types is the form every Stash 0.31 accepts.
@@ -222,28 +217,24 @@
   // as bulk. It is what lets another plugin's bulk run tell "will stand down" apart
   // from "too old to know about leases" - the same signal this plugin's own dialog
   // reads off the sibling. Registering unconditionally, rather than only while an
-  // auto-mode is enabled, is deliberate: the flag says this copy honours the
+  // auto-mode is enabled, is deliberate: the flag says this copy honors the
   // protocol, which is true whatever the settings happen to be.
   coop().respecters[PLUGIN_ID] = true;
 
   // ── The API this plugin publishes ─────────────────────────────────────────
   //
   // Prune and Roll-Up are this plugin's operations, and another plugin offering them
-  // has two ways to do it: copy the rules, or call the plugin that owns them. The
-  // first was tried - `TagBundleClipboard` mirrored the tag-exclusion filters
-  // byte-for-byte - and it has the failure a copy always has: a filter added here is
-  // silently not applied there, and the copy cannot even know it is out of date.
+  // has two ways to do it: copy the rules, or call the plugin that owns them. A copy
+  // has the failure a copy always has: a filter added here is silently not applied
+  // there, and the copy cannot even know it is out of date.
   //
   // So this is the second. It is deliberately small and deliberately shaped to
   // outlive its own settings:
   //
   //   - **`autoMode` is a question, not a setting.** A caller asks what will happen
   //     automatically when Stash saves an entity of a given type, and gets 'prune',
-  //     'rollup' or null. That day came: two global booleans scoped by seven
-  //     "Include ..." toggles became one mode per type, every setting key this plugin
-  //     had was renamed, and no caller changed a line. A caller reading the settings
-  //     itself would have broken - while sounding confident - which was the argument
-  //     for the mechanism before there was an example of it.
+  //     'rollup' or null - whatever keys the settings behind the answer are stored
+  //     under, so a renamed key costs no caller a line.
   //   - **Every call takes one options object**, so a field can be added without a
   //     new signature. `entityType` is taken by both calls, and `plan` takes
   //     `typeFilter` to apply the per-type toggle to the plan as well - which no
@@ -315,11 +306,105 @@
           var x = autoExcludeTagId(graph, settings);
           return x === false || (!!x && (e.tagIds || []).map(String).indexOf(String(x)) !== -1);
         },
+        // An Unprunable Tag, by the test Unprune puts back by: its name is one Never Remove Tags Whose Name Contains protects, the custom
+        // field or Ignore Auto Tag do not hold it alone, and Roll-Up may add it - so Prune leaves it on beside a tag under it.
+        unprunes: function (id) { return !!filters.unprunes(String(id)); },
       };
     });
   }
 
-  coop().api[PLUGIN_ID] = { version: API_VERSION, prepare: apiPrepare };
+  coop().api[PLUGIN_ID] = {
+    version: API_VERSION, prepare: apiPrepare,
+    // What each type does on a save, by its singular name - 'prune', 'rollup' or 'off' - without the hierarchy `prepare`
+    // reads: what a sibling checks its own settings against.
+    modes: function () {
+      return autoSettings().then(function (s) {
+        var out = {};
+        TYPES.forEach(function (t) { out[settleKey(t)] = modeOf(s, t); });
+        return out;
+      });
+    },
+  };
+
+  // ── A loop with Propagate Tags & Performers, refused ──────────────────────
+  //
+  // A type pruned here on every save, a tag path of that plugin's into it, and its prune filter unticked: it copies a parent
+  // tag, this plugin takes it off on that very save, and its next pass copies it again, without end. Such modes are not saved
+  // (the user, 2026-11-28: "block the save and explain why, and suggest the best option to fix it"); stored ones are named on
+  // both plugins' settings, nothing held. Asked, never worked out here: the paths and the filter are that plugin's own
+  // (`loops`). No such plugin, or one that cannot say: nothing is known to loop, and nothing is refused.
+  var PTP_ID = 'PropagateTagsAndPerformers', PTP_NAME = '\u176f\u311d\u2093 Propagate Tags & Performers';
+  var SKIP_NAME = 'Skip tags ' + PLUGIN_NAME + ' would prune again';
+  function ptpApi() {
+    var api = coop().api && coop().api[PTP_ID];
+    return api && typeof api.loops === 'function' ? api : null;
+  }
+  // `modes`: each type's key to its mode. Resolves to that plugin's looping paths, `{ id, label, onto }` each.
+  function loopsWith(modes) {
+    var api = ptpApi();
+    var pruned = TYPES.filter(function (t) { return modes[t.key] === MODE_PRUNE; }).map(settleKey);
+    if (!api || !pruned.length) return Promise.resolve([]);
+    return Promise.resolve().then(function () { return api.loops(pruned); })
+      .then(function (l) { return l || []; }, function () { return []; });
+  }
+  function andList(words) {
+    return words.length < 3 ? words.join(' and ') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+  }
+  function loopOnto(loops) {
+    var onto = [];
+    loops.forEach(function (l) { if (onto.indexOf(l.onto) === -1) onto.push(l.onto); });
+    return andList(onto);
+  }
+  // "Tags: Galleries → Images copies parent tags onto images".
+  function loopWords(loops) {
+    return andList(loops.map(function (l) { return l.label; })) + (loops.length === 1 ? ' copies' : ' copy') +
+      ' parent tags onto ' + loopOnto(loops);
+  }
+  // The button to that plugin's Path Settings, where the filter's box is.
+  function loopFixButton() {
+    var open = el('button', 'btn btn-primary btn-sm', 'Path Settings...');
+    open.type = 'button';
+    open.title = 'Open ' + PTP_NAME + '\' Path Settings, where the box is.';
+    open.addEventListener('click', function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var api = ptpApi();
+      if (api && typeof api.openPaths === 'function') api.openPaths();
+    });
+    return open;
+  }
+  // The stored modes' loop, for the banner: asked once, and again after either plugin's settings are saved here - a settings
+  // page at rest asks nothing.
+  var _loopState = null;
+  function loopChanged() {
+    _loopState = null;
+    if (_active instanceof ModesDialog) { _active.loopFor = null; _active.refreshSave(); }
+    settingsTick();
+  }
+  var LOOP_ID = 'npt-loop-notice';
+  function loopBannerTick(group) {
+    if (!group) return;
+    if (!_loopState) {
+      _loopState = { loops: [] };
+      autoSettings().then(function (s) { return loopsWith(s.modes); }).then(function (l) {
+        _loopState = { loops: l };
+        if (l.length) settingsTick();
+      }, function () {});
+    }
+    var node = document.getElementById(LOOP_ID), loops = _loopState.loops;
+    if (!loops.length) { if (node && node.parentNode) node.parentNode.removeChild(node); return; }
+    var lead = '\u26a0 Auto-Prune on ' + loopOnto(loops) + ' loops with ' + PTP_NAME + '. ';
+    var rest = 'Its ' + (loops.length === 1 ? 'path ' : 'paths ') + loopWords(loops) + ', and this plugin takes them off again, on every save, without end. Tick "' +
+      SKIP_NAME + '" in that plugin\'s Path Settings to stop it.';
+    if (node && node.parentNode && node._nptText === lead + rest) return;
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+    var box = el('div', 'npt-loop', lead);
+    box.id = LOOP_ID;
+    box._nptText = lead + rest;
+    box.appendChild(el('span', null, rest));
+    box.appendChild(loopFixButton());
+    var sub = group.querySelector ? group.querySelector('.sub-heading') : null;
+    if (sub && sub.parentNode) sub.parentNode.insertBefore(box, sub); else group.insertBefore(box, group.firstChild);
+  }
 
   // Where this plugin's buttons sit when another's share the row. 15, in the gap between
   // `PropagateTagsAndPerformers` (10) and `MergePerformerTagsToScenes` (20): these two
@@ -332,48 +417,29 @@
   var _standDownAnnounced = false;
   // A live lease, asked when a save goes out, saying nothing: a lease released by the time the
   // reaction runs - an Undo History undo releases its own as its last write lands - still held then.
+  // Another's only: this plugin's own writes go by on their name (`NPT_`, the fetch wrapper), so its own lease - an auto reaction's,
+  // a task's - has nothing to keep from itself, and a save made under it is a user's, reacted to like any.
   function leaseLive() {
     var now = Date.now();
-    return coop().leases.some(function (l) { return !!l && l.until > now; });
+    return coop().leases.some(function (l) { return !!l && l.until > now && l.owner !== PLUGIN_ID; });
   }
 
   function autoSuppressed() {
     var c = coop();
     var now = Date.now();
-    // Expired leases are dropped rather than honoured: a tab that crashed mid-run
+    // Expired leases are dropped rather than honored: a tab that crashed mid-run
     // must not disable auto-mode until the next page reload.
     for (var i = c.leases.length - 1; i >= 0; i--) {
       if (!c.leases[i] || !(c.leases[i].until > now)) c.leases.splice(i, 1);
     }
-    if (!c.leases.length) { _standDownAnnounced = false; return false; }
+    var other = c.leases.filter(function (l) { return l.owner !== PLUGIN_ID; })[0];
+    if (!other) { _standDownAnnounced = false; return false; }
     if (!_standDownAnnounced) {
       _standDownAnnounced = true;
-      console.info('[npt] auto-mode is standing down while ' + c.leases[0].owner +
-        ' applies bulk changes (' + c.leases[0].label + ')');
+      console.info('[npt] auto-mode is standing down while ' + other.owner +
+        ' applies bulk changes (' + other.label + ')');
     }
     return true;
-  }
-
-  // Depth of write work in flight. A counter rather than a boolean because flows
-  // overlap - a task apply racing an auto reaction, two auto reactions from one
-  // bulk edit - and the first to finish must not re-open interception while the
-  // others are still writing. Strictly internal: suppressing *other* plugins is
-  // what the lease is for.
-  var _writeDepth = 0;
-
-  function guarded(fn) {
-    _writeDepth++;
-    var p;
-    try {
-      p = fn();
-    } catch (e) {
-      _writeDepth--;
-      throw e;
-    }
-    return p.then(
-      function (v) { _writeDepth--; return v; },
-      function (e) { _writeDepth--; throw e; }
-    );
   }
 
   // ── Settings ──────────────────────────────────────────────────────────────
@@ -382,32 +448,35 @@
   // brings the sibling's settings in the same response - which is exactly what the
   // "will it fight us" check below needs.
   //
-  // The a1/b2/c3 prefixes are the only way to control the order Stash renders the
-  // settings in: `settings:` is a YAML map, so the manifest's order is lost and
-  // what the page shows is the keys sorted alphabetically. The prefixes buy the
-  // grouping the user reads top to bottom - entity-types in processing order,
-  // then entity-level exclusions, then the tag filters in add/remove pairs. Keys
-  // are never shown in the UI, but they *are* the storage key, so renaming one
-  // orphans whatever the user had configured under the old name.
+  // The a1/d1/d2 prefixes order the three rows Stash draws: `settings:` is a YAML map,
+  // so the manifest's order is lost and what the page shows is the keys sorted
+  // alphabetically. The b and c keys have no row - they are in the Exclusion Filters
+  // dialog. Keys are never shown in the UI, but they *are* the storage key, so renaming
+  // one orphans whatever the user had configured under the old name.
   var DEFAULTS = {
     a1AutoModes: '',
     b1ExcludeEntityWithTagName: '',
     b2ExcludeOrganized: false,
     c1ExcludeTagWithIgnoreAutoTag: false,
-    c2ExcludeAddTagNameContains: '',
+    // ❌, which a namespace and a ⚡ to-do tag hold in their names (the user, 2026-10-29: plan D), and the
+    // custom field a namespace carries.
+    c2ExcludeAddTagNameContains: '❌',
     c3ExcludeRemoveTagNameContains: '',
     c4TagNameSeparator: '',
-    c5ExcludeAddTagWithCustomFieldName: '',
+    c5ExcludeAddTagWithCustomFieldName: 'ᱜ╦╦🞮_Tag_Namespace',
     c6ExcludeRemoveTagWithCustomFieldName: '',
+    c7UnpruneWhilePruning: true,
+    // Never stored: On where Never Remove holds exactly the Important Tag Mark, else Off, decided once and then
+    // written (`decideFollow`).
+    c8FollowImportantMark: false,
     d1ShowSceneButtons: false,
+    d2ShowTagHierarchyButton: true,
   };
 
   // ── The auto-mode string ──────────────────────────────────────────────────
   //
-  // One STRING setting holds all seven types: `SCENES=PRUNE, IMAGES=OFF, ...`. It
-  // replaced seven "Include ..." booleans plus two global "Auto ..." booleans, which
-  // could only ever say "every enabled type does the same thing". A type is now off,
-  // pruned or rolled up on its own, which is three states - and a Stash plugin
+  // One STRING setting holds all seven types: `SCENES=PRUNE, IMAGES=OFF, ...`. A type
+  // is off, pruned or rolled up on its own, which is three states - and a Stash plugin
   // setting is BOOLEAN, NUMBER or STRING, with no tri-state and no repeated group, so
   // seven tri-states either become fourteen checkboxes with an illegal combination in
   // every pair, or one line. It is one line, and the "Auto-Mode Settings..." task is
@@ -420,11 +489,13 @@
   // plural; everything else in the string is ignored, and a type nobody mentioned is
   // OFF. What is written back is always the same seven pairs in processing order,
   // joined with ', '.
-  var MODE_OFF = 'off', MODE_PRUNE = 'prune', MODE_ROLLUP = 'rollup';
-  var MODE_TOKEN = { off: 'OFF', prune: 'PRUNE', rollup: 'ROLLUP' };
-  // The same three modes as words. One table, so the selectors, the recap lines and
+  // Unprune is a run's only, never an auto-mode: it puts back what Never Remove Tags Whose Name Contains
+  // protects, and Prune does that too while Unprune While Pruning is on.
+  var MODE_OFF = 'off', MODE_PRUNE = 'prune', MODE_ROLLUP = 'rollup', MODE_UNPRUNE = 'unprune';
+  var MODE_TOKEN = { off: 'OFF', prune: 'PRUNE', rollup: 'ROLLUP', unprune: 'UNPRUNE' };
+  // The same modes as words. One table, so the selectors, the recap lines and
   // the settings row cannot end up calling Roll-Up three different things.
-  var MODE_LABEL = { off: 'Off', prune: 'Prune', rollup: 'Roll-Up' };
+  var MODE_LABEL = { off: 'Off', prune: 'Prune', rollup: 'Roll-Up', unprune: 'Unprune' };
 
   // "SCENES", "scene", "Scenes" - all the same type. Nothing else is accepted: a
   // word this does not know is not a typo to guess at, it is a pair to ignore.
@@ -475,7 +546,7 @@
 
   // The setting in words rather than in tokens: `Performers=Off, Scene Markers=Roll
   // Up`, with every type that is not Off in the highlight - the same thing its selector goes
-  // highlighted for. Capitalised because this is a value being read, not typed; the stored
+  // highlighted for. Capitalized because this is a value being read, not typed; the stored
   // string stays what `formatAutoModes` writes, and the parser accepts either shape
   // (any case, `roll up`, the singular of a type), so what is shown here would still
   // be understood if somebody typed it back.
@@ -545,14 +616,8 @@
   // `ConfigureUI` merges explicitly (`utils.MergeMaps`) and `ConfigurePlugin` does
   // not, so the difference is deliberate on both sides and there is nothing to fix
   // upstream. A mutation naming only the key it changes therefore **deletes every
-  // other setting this plugin has** - all eight exclusion filters, every time this one
+  // other setting this plugin has** - all ten exclusion filters, every time this one
   // is saved, and once more for anybody the migration above ran for.
-  //
-  // Found in `PropagateTagsAndPerformers` after a user lost their settings twice to
-  // the same shape, copied from here. `CustomFieldsBulkEditor` had known it all along
-  // and said so beside `followHideRename`; the knowledge stayed in one plugin
-  // while two others copied the broken shape, which is why the rule is now in the
-  // repo-root AGENTS.md rather than in a comment.
   //
   // So: read the stored map, apply the patch to a copy, send the whole thing - Core's
   // `writePluginSettings`. The read is per write rather than off the settings cache - a
@@ -592,14 +657,43 @@
     });
   }
 
+  // The Important Tag Mark of the tag-naming plugin published as `thm`, where it runs; '' where it does not.
+  var _mark = '';
+  function importantMarkOf(thmRaw) {
+    var thm = (window.__GTTx__ || {}).thm;
+    if (!thm || typeof thm.settingsOf !== 'function') return '';
+    return String(thm.settingsOf(thmRaw).a1ImportantMark || '').trim();
+  }
+  function ownRemoveTerms(s) {
+    return splitTerms(s.c3ExcludeRemoveTagNameContains, (s.c4TagNameSeparator || '').trim());
+  }
+  // What Never Remove Tags Whose Name Contains protects: with Follow the Important Tag Mark on, the mark
+  // first, then the box's own words (the user, 2026-10-20).
+  function removeTermsOf(s) {
+    var terms = ownRemoveTerms(s), m = s.c8FollowImportantMark && (s.importantMark != null ? s.importantMark : _mark);
+    return m && terms.indexOf(m) === -1 ? [m].concat(terms) : terms;
+  }
+  // Follow's value before it is stored: On only where the two are already the same - where they differ, the
+  // user decides (the user, 2026-10-20).
+  function followByDefault(s, important) {
+    var own = ownRemoveTerms(s);
+    return !!important && own.length === 1 && own[0] === important;
+  }
+
+  // COMPAT: Never Add's old defaults, the namespace mark ꗈ alone or with ❌ (since NPT 7.2.0); remove when no
+  // library saved before NPT 7.10.0 is left. Core's `movedDefaults` reads them as ❌ and writes that once.
+  var OLD_DEFAULTS = { c2ExcludeAddTagNameContains: { from: ['ꗈ', 'ꗈ❌'], to: '❌' } };
   // Everything above, applied to one raw settings map: fill in the defaults, migrate
   // if this install predates the string, and hang the parsed modes off the result so
   // nothing downstream parses it twice.
-  function settingsFrom(raw) {
+  function settingsFrom(raw, thmRaw) {
+    raw = C.movedDefaults(PLUGIN_ID, PLUGIN_SHORT_NAME, raw, OLD_DEFAULTS);
     var s = {};
     for (var k in DEFAULTS) {
       if (!hasOwn(DEFAULTS, k)) continue;
-      s[k] = typeof DEFAULTS[k] === 'boolean' ? !!raw[k] : (raw[k] || '');
+      // A key never stored takes its default; one stored empty stays empty.
+      var v = raw[k] == null ? DEFAULTS[k] : raw[k];
+      s[k] = typeof DEFAULTS[k] === 'boolean' ? !!v : (v || '');
     }
     // COMPAT: the old booleans, read where a1AutoModes is empty
     // (since NormalizeParentTags 4.0.0); remove when LEGACY_ENABLE goes.
@@ -608,7 +702,43 @@
       migrateLegacy(s.a1AutoModes);
     }
     s.modes = parseAutoModes(s.a1AutoModes);
+    s.importantMark = _mark = importantMarkOf(thmRaw);
+    if (raw.c8FollowImportantMark == null) s.c8FollowImportantMark = followByDefault(s, s.importantMark);
     return s;
+  }
+
+  // Every setting's default, for Core's Reset to Default Settings:
+  // Follow the Important Tag Mark's is the rule it starts by, as things stand now.
+  // Read off the map, not through `settingsFrom`, which migrates. Where the old auto-mode booleans are still stored,
+  // every type Off spelt out: an empty line would bring them back.
+  C.settingDefaults(PLUGIN_ID, function (raw, all) {
+    var out = {}, thm = (all || {}).TagHarmonizer || null, r = raw || {};
+    for (var k in DEFAULTS) if (hasOwn(DEFAULTS, k)) out[k] = DEFAULTS[k];
+    if (hasLegacySettings(r)) out.a1AutoModes = formatAutoModes(parseAutoModes(''));
+    out.c8FollowImportantMark = followByDefault({ c3ExcludeRemoveTagNameContains: r.c3ExcludeRemoveTagNameContains == null
+      ? DEFAULTS.c3ExcludeRemoveTagNameContains : r.c3ExcludeRemoveTagNameContains, c4TagNameSeparator: r.c4TagNameSeparator || '' }, importantMarkOf(thm));
+    return out;
+  });
+
+  // On Stash's settings page from its first paint, as it reads before it is ever stored.
+  C.showDefaults(PLUGIN_ID, function () { return { d2ShowTagHierarchyButton: DEFAULTS.d2ShowTagHierarchyButton }; });
+
+  // Follow the Important Tag Mark, never stored, is written once with the value it reads as - so it stays put
+  // when Never Remove is edited later - and Undo History records it as defaults updated, itself (`…Journaled`).
+  // Only while still unstored when written.
+  var _followDecided = false;
+  function decideFollow(value) {
+    if (_followDecided) return;
+    _followDecided = true;
+    pluginConfig(true).then(function (data) {
+      var raw = ((data.configuration || {}).plugins || {})[PLUGIN_ID] || {};
+      if (raw.c8FollowImportantMark != null) return null;
+      return C.writePluginSettings(PLUGIN_ID, { c8FollowImportantMark: value }, 'NPTFollowMarkJournaled').then(function () {
+        var pass = coop().journal.pass({ plugin: PLUGIN_SHORT_NAME, label: 'Defaults updated' });
+        pass.entries([{ type: 'settings', id: PLUGIN_ID, name: PLUGIN_ID, field: 'settings.c8FollowImportantMark', before: undefined, after: value }]);
+        return pass.finish();
+      });
+    }).catch(function (e) { console.warn('[' + PLUGIN_ID + '] Follow the Important Tag Mark not stored: ' + (e && e.message || e)); });
   }
 
   // `fresh`: past the answer every plugin shares - a task or dialog opening, which must
@@ -617,7 +747,9 @@
     return pluginConfig(fresh).then(function (data) {
       var all = (data.configuration || {}).plugins || {};
       var raw = all[PLUGIN_ID] || {};
-      return { settings: settingsFrom(raw), sibling: all[SIBLING_ID] || null };
+      var s = settingsFrom(raw, all.TagHarmonizer || null);
+      if (raw.c8FollowImportantMark == null && s.importantMark) decideFollow(s.c8FollowImportantMark);
+      return { settings: s, sibling: all[SIBLING_ID] || null, thm: all.TagHarmonizer || null };
     });
   }
 
@@ -632,7 +764,8 @@
     // sort_name is what Stash sorts by when it is set; it costs one nullable string
     // per tag on a query that is already fetching the whole hierarchy.
     var fields = 'id name sort_name ignore_auto_tag parents { id }';
-    if ((settings.c5ExcludeAddTagWithCustomFieldName || '').trim() ||
+    // The viewer's card lists them; a run reads them only for its two custom-field filters.
+    if (detail || (settings.c5ExcludeAddTagWithCustomFieldName || '').trim() ||
         (settings.c6ExcludeRemoveTagWithCustomFieldName || '').trim()) {
       fields += ' custom_fields';
     }
@@ -656,9 +789,9 @@
       if (!folded && String(t.name).toLowerCase() === low) folded = id;
       if ((t.aliases || []).some(function (a) { return String(a).toLowerCase() === low; })) aliased.push(id);
     }
-    if (folded) return { id: folded, warn: 'No tag is named "' + name + '" in that case; "' + graph.byId[folded].name + '" is used instead.' };
+    if (folded) return { id: folded, warn: 'No tag is named "' + name + '" in that case; ' + tagQuoted(graph.byId[folded].name, folded) + ' is used instead.' };
     if (aliased.length === 1) {
-      return { id: aliased[0], warn: 'No tag is named "' + name + '"; it is an alias of "' + graph.byId[aliased[0]].name + '", which is used instead.' };
+      return { id: aliased[0], warn: 'No tag is named "' + name + '"; it is an alias of ' + tagQuoted(graph.byId[aliased[0]].name, aliased[0]) + ', which is used instead.' };
     }
     return { why: aliased.length ? '"' + name + '" is an alias of ' + aliased.length + ' tags, so it names none of them'
       : 'No tag is named "' + name + '", by name or alias' };
@@ -671,7 +804,8 @@
       parents[t.id] = (t.parents || []).map(function (p) { return p.id; });
     });
 
-    var memo = {}, visiting = {}, cyclic = {};
+    // `stack`: the walk's way down, so a loop marks every tag in it, not the two at its closing link (review 2026-11-02).
+    var memo = {}, visiting = {}, cyclic = {}, stack = [];
 
     // Strict ancestors of a tag, transitively, as a set. Stash rejects hierarchy
     // loops on every tag create and update, so `visiting` should never trigger -
@@ -681,14 +815,19 @@
       if (hasOwn(memo, id)) return memo[id];
       var out = {};
       visiting[id] = true;
+      stack.push(id);
       (parents[id] || []).forEach(function (pid) {
-        if (visiting[pid]) { cyclic[pid] = true; cyclic[id] = true; return; }
+        if (visiting[pid]) {
+          for (var i = stack.lastIndexOf(pid); i >= 0 && i < stack.length; i++) cyclic[stack[i]] = true;
+          return;
+        }
         if (!hasOwn(byId, pid)) return; // dangling parent id: nothing to imply
         out[pid] = true;
         var up = ancestorsOf(pid);
         for (var k in up) if (hasOwn(up, k)) out[k] = true;
       });
       delete visiting[id];
+      stack.pop();
       memo[id] = out;
       return out;
     }
@@ -728,7 +867,12 @@
 
   function tagLabel(graph, id) {
     var t = graph.byId[id];
-    return '"' + ((t && t.name) || 'unknown') + '" (' + id + ')';
+    return '"' + ((t && t.name) || 'unknown') + '" [' + id + ']';
+  }
+  // A tree row's and the inspector's own form, the name unquoted: `Name [12]`.
+  function tagCaption(graph, id) {
+    var t = graph.byId[id];
+    return ((t && t.name) || 'unknown') + ' [' + id + ']';
   }
 
   // ── Tag tooltips ──────────────────────────────────────────────────────────
@@ -748,12 +892,12 @@
   // more than a recap that does not hover.
   function loadTagDetail(ids) {
     if (!ids.length) return Promise.resolve({});
-    return gqlRequest(
-      'query NPTTagDetail($ids: [ID!]) { findTags(ids: $ids) ' +
-      '{ tags { id name aliases description } } }', { ids: ids }
-    ).then(function (data) {
+    // Through Core's `readByIds`: a tag deleted since only missing from the answer (the user, 2026-11-09).
+    return C.readByIds(ids, function (some) {
+      return gqlRequest('query NPTTagDetail($ids: [ID!]) { findTags(ids: $ids) { tags { id name aliases description } } }', { ids: some });
+    }).then(function (data) {
       var out = {};
-      (((data.findTags || {}).tags) || []).forEach(function (t) { out[t.id] = t; });
+      ((((data || {}).findTags || {}).tags) || []).forEach(function (t) { out[t.id] = t; });
       return out;
     }, function () { return {}; });
   }
@@ -768,7 +912,7 @@
     var addCF       = (settings.c5ExcludeAddTagWithCustomFieldName || '').trim();
     var removeCF    = (settings.c6ExcludeRemoveTagWithCustomFieldName || '').trim();
     var addTerms    = splitTerms(settings.c2ExcludeAddTagNameContains, sep);
-    var removeTerms = splitTerms(settings.c3ExcludeRemoveTagNameContains, sep);
+    var removeTerms = removeTermsOf(settings);
 
     // Returns why the tag is blocked, or null. A reason string rather than a bare
     // boolean so the hierarchy viewer can say *which* filter is protecting a tag
@@ -793,6 +937,12 @@
       protections: function (id) {
         return { add: blockReason(id, addCF, addTerms), remove: blockReason(id, removeCF, removeTerms) };
       },
+      // What Unprune puts back: a tag whose name Never Remove Tags Whose Name Contains protects - not one kept by
+      // the custom field or Ignore Auto Tag - and that Roll-Up may add.
+      unprunes: function (id) {
+        var t = graph.byId[id];
+        return !!t && !!removeTerms.length && nameMatchesAny(t.name || '', removeTerms) && !blockReason(id, addCF, addTerms);
+      },
     };
   }
 
@@ -810,8 +960,14 @@
     if (!name && type.key === 'markers' && ent.primary_tag) name = ent.primary_tag.name;
     return name || '';
   }
+  // Its name is its file's, the entity having no title - so Undo History marks it (the user, 2026-11-16).
+  function fileNamed(type, ent) { return (type.key !== 'markers' && !(ent.title || ent.name) && !!C.entityFile(ent)) || undefined; }
+  // A line's name for an entity: its title quoted, then its id. With no title, its file bare and the id - `changeParts` says
+  // "Untitled" before it (the user, 2026-11-20: "It should read '[<Action>] Untitled Scene ' (in the color of the action) +
+  // '<filename> [<id>]' (link color)").
   function entityLabel(type, ent) {
-    return '"' + (entityName(type, ent) || 'untitled') + '" (' + ent.id + ')';
+    var own = ent.title || ent.name || (type.key === 'markers' && ent.primary_tag ? ent.primary_tag.name : ''), file = own ? '' : C.entityFile(ent);
+    return (own ? C.nameText(own, '') + ' ' : file ? file + ' ' : '') + '[' + ent.id + ']';
   }
 
   // Ids arrive from GraphQL as strings but are also used as object keys, so compare
@@ -947,7 +1103,7 @@
   // plugin has no cards, and its whole subject is tags - one dead name in the middle
   // of a line about it would be the odd part.
   //
-  // `partsText` is what goes into `lines`, so Copy log hands over exactly the text it
+  // `partsText` is what goes into `lines`, so Copy Log hands over exactly the text it
   // always did. `why` is the present tag that implies `tid`, or null for no "due to".
   // `prefix` is the undo's "Undo - ", which belongs to no entity.
   function changeParts(graph, type, id, label, tid, why, prefix) {
@@ -956,7 +1112,10 @@
     // The entity carries a card as well as a link: a plan is read to decide whether a
     // change is right, and "what else is on this scene" is half of that. A Scene Marker
     // has neither - no page, and no by-id query in Stash to ask with.
-    parts.push({ text: type.label + ' ' + label, href: entityHref(type.key, id),
+    // No title - `entityLabel` opens with no quote: "Untitled Scene " is the line's own text, in its color, and the link the file and id.
+    var untitled = label.charAt(0) !== '"';
+    if (untitled) parts.push({ text: C.nameLead(type.label, '') });   // Core's words (the user, 2026-11-20: "Every plugin, through Core")
+    parts.push({ text: (untitled ? '' : type.label + ' ') + label, href: entityHref(type.key, id),
       ent: { type: type.key, id: id } });
     parts.push({ text: ' - ' });
     // The tags on the line hover to the same card as the entity does - the recap's own
@@ -982,10 +1141,10 @@
   // Returns { add: [], remove: [], reason: {} } - both lists may be empty. `mode`
   // is 'prune' or 'rollup'; only one direction is ever populated. `reason` maps
   // each tag being written to the present tag that implies it.
-  // The planner proper, over a bare set of tag ids rather than an entity. Split out
-  // of `planEntity` when the API below needed the same answer for a tag list that is
-  // not on anything yet - a second copy of these rules living beside this one is the
-  // exact drift the API exists to stop.
+  // The planner proper, over a bare set of tag ids rather than an entity: the API
+  // above needs the same answer for a tag list that is not on anything yet, and a
+  // second copy of these rules living beside this one is the exact drift it exists
+  // to stop.
   //
   // `candidates` is the removable list, in the order the caller wants them reported;
   // `present` is everything that counts as being there. They differ for a marker,
@@ -1059,11 +1218,26 @@
 
     if (ctx.excludeTagId && present[ctx.excludeTagId]) return null;
 
-    var p = planTagSet(tagIds, present, mode, ctx);
-    var list = mode === 'prune' ? p.remove : p.add;
-    if (!list.length) return null;
-    var reason = list.map(function (tid) { return p.reason[tid]; });
-    return mode === 'prune' ? { add: [], remove: list, reason: reason } : { add: list, remove: [], reason: reason };
+    var p = planTagSet(tagIds, present, mode === MODE_UNPRUNE ? MODE_PRUNE : mode, ctx);
+    var list = mode === MODE_PRUNE ? p.remove : mode === MODE_ROLLUP ? p.add : [];
+    // A one-entity Prune - the entity button's run where its edit cannot be staged - only removes, as the button says.
+    var back = mode === MODE_UNPRUNE || (mode === MODE_PRUNE && s.c7UnpruneWhilePruning && !ctx.scoped) ? unpruned(p.implied, present, ctx) : [];
+    if (!list.length && !back.length) return null;
+    // In step with `remove` then `add` (`reasonOf`); an unpruned tag's reason is the lowest tag implying it.
+    var reason = list.map(function (tid) { return p.reason[tid]; }).concat(back.map(function (tid) { return p.implied[tid]; }));
+    return mode === MODE_ROLLUP ? { add: list, remove: [], reason: reason } : { add: back, remove: list, reason: reason };
+  }
+
+  // The ancestors missing from the entity that Unprune puts back.
+  function unpruned(implied, present, ctx) {
+    var out = [];
+    for (var k in implied) if (hasOwn(implied, k) && !hasOwn(present, k) && ctx.filters.unprunes(k)) out.push(k);
+    return out;
+  }
+
+  // A plan entry's reason for one of its tags: `reason` runs through `remove`, then `add`.
+  function reasonOf(entry, dir, tid) {
+    return dir === 'REMOVE' ? entry.reason[entry.remove.indexOf(tid)] : entry.reason[entry.remove.length + entry.add.indexOf(tid)];
   }
 
   function entityQuery(type, withSort) {
@@ -1110,16 +1284,16 @@
           if (!delta) return;
           var label = entityLabel(type, ent);
           ctx.run.plan.push({
-            type: type, id: ent.id, label: label, name: entityName(type, ent),
+            type: type, id: ent.id, label: label, name: entityName(type, ent), file: fileNamed(type, ent),
             add: delta.add, remove: delta.remove, reason: delta.reason,
           });
-          delta.remove.forEach(function (tid, i) {
+          delta.remove.forEach(function (tid) {
             logChange(ctx.run, 'REMOVE',
-              changeParts(ctx.graph, type, ent.id, label, tid, delta.reason[i]));
+              changeParts(ctx.graph, type, ent.id, label, tid, reasonOf(delta, 'REMOVE', tid)));
           });
-          delta.add.forEach(function (tid, i) {
+          delta.add.forEach(function (tid) {
             logChange(ctx.run, 'ADD',
-              changeParts(ctx.graph, type, ent.id, label, tid, delta.reason[i]));
+              changeParts(ctx.graph, type, ent.id, label, tid, reasonOf(delta, 'ADD', tid)));
           });
         });
         ctx.run.scanned[type.key] = seen;
@@ -1145,7 +1319,7 @@
       ctx.run.total[type.key] = list.length;
       ctx.run.scanned[type.key] = list.length;
       if (!list.length) {
-        ctx.run.log('WARN', type.label + ' ' + id + ' could not be read; it may have gone ' +
+        ctx.run.log('WARN', type.label + ' [' + id + '] could not be read; it may have gone ' +
           'since the button was drawn.');
         ctx.run.renderProgress();
         return;
@@ -1154,18 +1328,18 @@
         var delta = planEntity(type, ent, mode, ctx);
         if (!delta) return;
         var label = entityLabel(type, ent);
-        ctx.run.plan.push({ type: type, id: ent.id, label: label, name: entityName(type, ent),
+        ctx.run.plan.push({ type: type, id: ent.id, label: label, name: entityName(type, ent), file: fileNamed(type, ent),
           add: delta.add, remove: delta.remove, reason: delta.reason });
-        delta.remove.forEach(function (tid, i) {
-          logChange(ctx.run, 'REMOVE', changeParts(ctx.graph, type, ent.id, label, tid, delta.reason[i]));
+        delta.remove.forEach(function (tid) {
+          logChange(ctx.run, 'REMOVE', changeParts(ctx.graph, type, ent.id, label, tid, reasonOf(delta, 'REMOVE', tid)));
         });
-        delta.add.forEach(function (tid, i) {
-          logChange(ctx.run, 'ADD', changeParts(ctx.graph, type, ent.id, label, tid, delta.reason[i]));
+        delta.add.forEach(function (tid) {
+          logChange(ctx.run, 'ADD', changeParts(ctx.graph, type, ent.id, label, tid, reasonOf(delta, 'ADD', tid)));
         });
       });
       ctx.run.renderProgress();
     }, function (e) {
-      ctx.run.log('ERROR', type.label + ' ' + id + ' could not be read: ' + e.message);
+      ctx.run.log('ERROR', type.label + ' [' + id + '] could not be read: ' + e.message);
       ctx.run.errors++;
     });
   }
@@ -1178,15 +1352,19 @@
   // type has its own mutation anyway.
   function buildBatches(plan) {
     var groups = {}, order = [];
+    // A Prune that also unprunes holds both: its removals and its additions go in two batches.
     plan.forEach(function (entry) {
-      var mode = entry.remove.length ? 'REMOVE' : 'ADD';
-      var tagIds = (mode === 'REMOVE' ? entry.remove : entry.add).slice().sort();
-      var key = entry.type.key + '|' + mode + '|' + tagIds.join(',');
-      if (!hasOwn(groups, key)) {
-        groups[key] = { type: entry.type, mode: mode, tagIds: tagIds, entries: [] };
-        order.push(key);
-      }
-      groups[key].entries.push(entry);
+      ['REMOVE', 'ADD'].forEach(function (mode) {
+        var list = mode === 'REMOVE' ? entry.remove : entry.add;
+        if (!list.length) return;
+        var tagIds = list.slice().sort();
+        var key = entry.type.key + '|' + mode + '|' + tagIds.join(',');
+        if (!hasOwn(groups, key)) {
+          groups[key] = { type: entry.type, mode: mode, tagIds: tagIds, entries: [] };
+          order.push(key);
+        }
+        groups[key].entries.push(entry);
+      });
     });
 
     var batches = [];
@@ -1219,7 +1397,7 @@
     var ids = batchIds(batch);
     run.log('ERROR', batch.type.plural + ' - ' + verb + ' ' + batch.type.bulk + ' failed for ' +
       ids.length + ' entities (ids ' + ids.slice(0, 5).join(', ') +
-      (ids.length > 5 ? ', ...' : '') + '): ' + e.message);
+      (ids.length > 5 ? ', …' : '') + '): ' + e.message);
     run.errors++;
   }
 
@@ -1234,7 +1412,7 @@
   function journalBatch(run, batch, mode) {
     if (!run.journalRun) return;
     run.journalRun.entries(batch.entries.map(function (entry) {
-      return { type: batch.type.key, id: String(entry.id), name: entry.name || '', field: 'tag_ids',
+      return { type: batch.type.key, id: String(entry.id), name: entry.name || '', file: entry.file, field: 'tag_ids',
         before: mode === 'ADD' ? [] : batch.tagIds.slice(), after: mode === 'ADD' ? batch.tagIds.slice() : [] };
     }));
   }
@@ -1249,24 +1427,35 @@
       run.undoable.push(batch);
       journalBatch(run, batch, batch.mode);
       batch.entries.forEach(function (entry) {
-        var written = batch.mode === 'REMOVE' ? entry.remove : entry.add;
         batch.tagIds.forEach(function (tid) {
           // Entities are batched by identical delta, but each carries its own
           // reasons - the same redundant parent is rarely redundant for the same
           // cause twice - so the line is built per entry, not per batch. The batch's
           // ids are sorted, the entry's reasons follow its own list's order.
           logChange(run, batch.mode,
-            changeParts(graph, batch.type, entry.id, entry.label, tid, entry.reason[written.indexOf(tid)]));
+            changeParts(graph, batch.type, entry.id, entry.label, tid, reasonOf(entry, batch.mode, tid)));
           var seen = run.appliedTags[batch.mode];
           seen[tid] = (hasOwn(seen, tid) ? seen[tid] : 0) + 1;
         });
-        run.applied++;
+        // An entity in two batches is one entity change.
+        if (!entry.landed) { entry.landed = true; run.applied++; }
       });
     }, function (e) {
+      // No answer at all - the connection dropped, or the answer was no JSON - may follow a write Stash made: kept for
+      // Undo and Undo History, which reverse a delta and so do nothing where it never landed (review 2026-11-02; SFM's
+      // "unknown"). By name, as the error may come from another realm; Core's `unanswered`, an answer that was no GraphQL.
+      if (e && (e.name === 'TypeError' || e.name === 'SyntaxError' || e.unanswered)) {
+        batch.run = run.journalRun ? run.journalRun.id : null;
+        run.undoable.push(batch);
+        journalBatch(run, batch, batch.mode);
+        run.log('WARN', batch.type.plural + ' - ' + batch.mode.toLowerCase() + ' of ' + plural(batch.entries.length, 'entity', 'entities') +
+          ': no answer came back (' + (e.message || e.name) + '), so it may have landed. Kept for Undo and in Undo History; Rescan to see.');
+      }
       // The whole batch failed, so none of its entities changed and none are
       // logged as changed.
       batchFailed(batch, run, 'apply', e);
-      run.failed += batch.entries.length;
+      // An entity in two batches is one entity change, failed once.
+      batch.entries.forEach(function (entry) { if (!entry.failedOnce) { entry.failedOnce = true; run.failed++; } });
     });
   }
 
@@ -1287,7 +1476,8 @@
       // the history rather than staying live beside a second run that cancels it.
       if (run.journalRun && batch.run) {
         batch.entries.forEach(function (entry) {
-          run.journalRun.reverse(batch.run, batch.type.key, String(entry.id));
+          // By field: an entity in a REMOVE and an ADD batch has an entry in each, and this undoes one.
+          run.journalRun.reverse(batch.run, batch.type.key, String(entry.id), 'tag_ids', batch.tagIds.slice());
         });
       }
       batch.entries.forEach(function (entry) {
@@ -1299,17 +1489,18 @@
           var back = run.undoneTags[mode];
           back[tid] = (hasOwn(back, tid) ? back[tid] : 0) + 1;
         });
-        run.undone++;
+        if (!entry.undoneOnce) { entry.undoneOnce = true; run.undone++; }
       });
     }, function (e) {
       batchFailed(batch, run, 'undo', e);
-      run.undoFailed += batch.entries.length;
+      batch.entries.forEach(function (entry) { if (!entry.undoFailedOnce) { entry.undoFailedOnce = true; run.undoFailed++; } });
     });
   }
 
+  // Entities, not batch places: one in a REMOVE and an ADD batch is one change to undo.
   function undoableCount(batches) {
-    var n = 0;
-    batches.forEach(function (b) { n += b.entries.length; });
+    var stamp = {}, n = 0;   // marked once a count, not looked up: a library-wide undo holds tens of thousands
+    batches.forEach(function (b) { b.entries.forEach(function (e) { if (e._counted !== stamp) { e._counted = stamp; n++; } }); });
     return n;
   }
 
@@ -1319,24 +1510,27 @@
   var CSS =
     // Kept literally identical to MergePerformerTagsToScenes' TASK_CSS wherever the
     // two dialogs overlap, down to the hex values. They are separate strings because
-    // the plugins share no module, not because they are meant to look different -
-    // and they did drift, from #202b33 here against #30404d there, because nothing
-    // compared them. `style` pins the overlap now. #202b33 is Blueprint's dark-gray2,
+    // the plugins share no module, not because they are meant to look different;
+    // `style` pins the overlap. #202b33 is Blueprint's dark-gray2,
     // the step Stash's page uses; every dim gray in these dialogs was chosen against
-    // it - the log's #a7b6c2 and #7d8f9c, and the tree's #3c4f5d hover and #425a6b
+    // it - the log's #a7b6c2 and #a0b0bc, and the tree's #3c4f5d hover and #425a6b
     // selection - and they separate better on it than on the lighter #30404d.
     '.npt-backdrop{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);' +
     'z-index:1600;display:flex;align-items:center;justify-content:center;}' +
     '.npt-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.npt-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.npt-title{font-size:1.1rem;font-weight:600;}' +
+    '.npt-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.npt-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
+    // A loop with the sibling's tag paths, named: on the settings group, and in Auto-Mode Settings' head.
+    '.npt-loop{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-highlight,#ffc107);background:rgba(255,193,7,.12);' +
+    'color:var(--gttx-highlight,#ffc107);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;font-weight:600;}' +
+    '.npt-loop span{font-weight:400;}.npt-loop .btn{margin-left:.6rem;}' +
     '.npt-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.npt-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.npt-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.npt-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
-    '.npt-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:.8rem;' +
+    '.npt-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:var(--gttx-fs-body,.8rem);' +
     'line-height:1.35;min-height:14rem;}' +
     '.npt-line{white-space:pre-wrap;word-break:break-word;}' +
     // An entity named in the log is a link to it. The same blue the siblings' result
@@ -1352,20 +1546,20 @@
     // open over are `overflow:auto` boxes that would clip a positioned child against
     // their own top edge. `pointer-events:none` is load-bearing: a box that took the
     // pointer would fire mouseleave on the node, close, hand the pointer back and
-    // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
-    // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    // reopen. Unprefixed, like the Reload UI button's id - every plugin that names an
+    // entity draws this one box and it belongs to none of them.
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
     '.gttx-tipbox img{display:block;width:100%;max-height:14rem;object-fit:contain;' +
     'margin-bottom:.4rem;border-radius:3px;background:var(--gttx-sunken,#111a20);}' +
     // The mark beside a setting that names a custom field. Gray and `cursor:help`,
-    // not the tag links' blue: it opens a tooltip and goes nowhere. The one shared,
-    // unprefixed class in this repo besides the Reload UI button's id, and for the
-    // same reason - five plugins draw the identical mark.
+    // not the tag links' blue: it opens a tooltip and goes nowhere. Shared and
+    // unprefixed like the tip box above, and for the same reason - every plugin that
+    // names a custom field draws the identical mark.
     '.gttx-cftip{margin-left:.2em;font-family:monospace,monospace;font-size:1.25em;line-height:1;' +
     'color:var(--gttx-highlight,#ffc107);cursor:help;}' +
     // **A box of ours, not a native `title`, and the cursor is why.** A `title` opens
@@ -1387,14 +1581,14 @@
     '.gttx-cftipbox{display:none;position:fixed;left:0;top:0;' +
     'z-index:1600;width:max-content;max-width:min(48rem,60vw);padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-cftipped.gttx-cftip-open .gttx-cftipbox{display:block;}' +
-    '.npt-ERROR{color:#ff7373;} .npt-WARN{color:var(--gttx-highlight,#ffc107);} .npt-REMOVE{color:var(--gttx-accent,#7cc4ff);}' +
+    '.npt-ERROR{color:var(--gttx-error,#ff7373);} .npt-WARN{color:var(--gttx-highlight,#ffc107);} .npt-REMOVE{color:var(--gttx-bad,#ff7b72);}' +
     '.npt-ADD{color:var(--gttx-good,#84d68a);} .npt-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     '.npt-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
-    '.npt-foot button{margin-right:.5rem;}' +
+    '.npt-foot button{margin-right:.5rem;}.npt-foot .npt-unselall{margin-left:auto;}' +
     // **`!important`, because a hidden utility that loses a cascade is not one.** Every
     // one of these rules is a single class, so the last one written wins - and this one
     // is written before the strips and rows that set their own `display`. A `-hidden` on
@@ -1403,82 +1597,95 @@
     '.npt-hidden{display:none !important;}' +
     '.npt-search{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);position:relative;' +
     'display:flex;gap:.5rem;align-items:center;}' +
-    '.npt-find-wrap{flex:1 1 0;display:flex;align-items:center;gap:.4rem;}' +
+    // Its own class: `.search` is one rule in every plugin, and only this one's row holds four controls a box.
+    '.npt-search-wraps{flex-wrap:wrap;}' +
+    '.npt-filter-wrap{flex:1 1 0;display:flex;align-items:center;gap:.35rem;min-width:16rem;}' +
+    '.npt-find-wrap{flex:1 1 0;display:flex;align-items:center;gap:.35rem;min-width:22rem;}' +
     '.npt-inputwrap{position:relative;display:flex;align-items:center;flex:1 1 0;}' +
-    '.npt-find-input{flex:1 1 auto;background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    '.npt-find-input{flex:1 1 auto;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
     'border-radius:3px;padding:.25rem 1.9rem .25rem .5rem;}' +
-    '.npt-find-count{color:var(--gttx-dim,#7d8f9c);font-size:.75rem;white-space:nowrap;min-width:5rem;}' +
-    '.npt-search-input{flex:1 1 auto;background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    '.npt-find-count{color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-small,.75rem);white-space:nowrap;min-width:9rem;}' +
+    '.npt-find-step{padding:.1rem .45rem;line-height:1.2;}' +
+    '.npt-histkept{display:flex;align-items:center;gap:.25rem;color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-small,.75rem);margin:0;white-space:nowrap;}' +
+    '.npt-histkept-input{direction:rtl;text-align:right;width:3.2rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);' +
+    'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.1rem .35rem;}' +
+    '.npt-search-input{flex:1 1 auto;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
     'border-radius:3px;padding:.25rem 1.9rem .25rem .5rem;}' +
     '.npt-clear{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);' +
-    'background:none;border:0;color:var(--gttx-muted,#a7b6c2);font-size:1.1rem;line-height:1;cursor:pointer;' +
+    'background:none;border:0;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-title,1.1rem);line-height:1;cursor:pointer;' +
     'padding:0 .35rem;}' +
     '.npt-clear:hover{color:var(--gttx-fg,#f5f8fa);}' +
     '.npt-split{flex:1 1 auto;display:flex;min-height:18rem;overflow:hidden;}' +
-    '.npt-tree{flex:2 1 0;overflow:auto;padding:.5rem 0;font-size:.85rem;}' +
+    '.npt-tree{flex:2 1 0;overflow:auto;padding:.5rem 0;font-size:var(--gttx-fs-strong,.85rem);}' +
     '.npt-inspect{flex:1 1 0;overflow:auto;padding:.5rem 1rem;border-left:1px solid var(--gttx-border,#394b59);' +
-    'font-size:.8rem;min-width:14rem;}' +
+    'font-size:var(--gttx-fs-body,.8rem);min-width:14rem;}' +
     '.npt-row{padding:.1rem 1rem;cursor:pointer;white-space:nowrap;}' +
     '.npt-row:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.npt-row-sel{background:var(--gttx-raised,#425a6b);}' +
-    '.npt-twisty{display:inline-block;width:1.1rem;color:var(--gttx-muted,#a7b6c2);}' +
-    '.npt-tag-name{font-family:monospace;}' +
-    '.npt-badge{margin-left:.5rem;font-size:.72rem;padding:0 .3rem;border-radius:3px;}' +
+    // A neutral gray, not a blue one: the blue badges on it read 3.85:1 on the old one, 5.3:1 here (the user, 2026-10-29).
+    '.npt-row-sel{background:var(--gttx-chosen,#404346);}' +
+    // Core's fold arrow (`.gttx-twisty`), its trailing space kept for Copy View, so set to the left of its slot.
+    '.npt-twisty{display:inline-block;width:1.1rem;}.npt-row>.npt-twisty{text-align:left;width:1.3rem;}' +
+    '.npt-tag-name{font-family:var(--gttx-mono,monospace);}' +
+    '.npt-badge{margin-left:.5rem;font-size:var(--gttx-fs-small,.75rem);padding:0 .3rem;border-radius:3px;}' +
     '.npt-b-diamond{color:var(--gttx-accent,#7cc4ff);} .npt-b-repeat{color:var(--gttx-muted,#a7b6c2);font-style:italic;}' +
-    '.npt-b-prot{color:var(--gttx-highlight,#ffc107);} .npt-b-cycle{color:#ff7373;} .npt-b-dim{color:var(--gttx-dim,#7d8f9c);}' +
+    '.npt-b-prot{color:var(--gttx-highlight,#ffc107);} .npt-b-cycle{color:var(--gttx-error,#ff7373);} .npt-b-dim{color:var(--gttx-dim,#a0b0bc);}' +
+    '.npt-b-keep{color:var(--gttx-highlight,#ffc107);opacity:.65;} .npt-b-keepleaf{color:var(--gttx-bad,#ff7b72);opacity:1;}' +
+    '.npt-shield{display:inline-block;width:.8rem;height:.95rem;vertical-align:-.15rem;}' +
+    '.npt-shield svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;}' +
     '.npt-b-act{cursor:pointer;text-decoration:underline dotted;}' +
     '.npt-b-act:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.npt-i-link{cursor:pointer;text-decoration:underline dotted;}' +
+    '.npt-i-link{cursor:pointer;}' +
     '.npt-i-link:hover{color:var(--gttx-accent,#7cc4ff);}' +
-    // `display:block` because it is an `<a>` now: an inline box would drop the margin
+    // `display:block` because it is an `<a>`: an inline box would drop the margin
     // under it, and the color is inherited so the link still reads as the heading it
     // is rather than as Stash's blue.
-    '.npt-i-title{display:block;font-size:1rem;font-weight:600;margin-bottom:.4rem;' +
+    '.npt-i-title{display:block;font-size:var(--gttx-fs-sub,.95rem);font-weight:600;margin-bottom:.4rem;' +
     'font-family:monospace;color:inherit;text-decoration:none;}' +
-    '.npt-i-title:hover{color:inherit;text-decoration:underline;}' +
+    '.npt-i-title:hover{color:var(--gttx-accent,#7cc4ff);}' +
+    '.npt-i-pic img{display:block;max-width:100%;max-height:12rem;margin:.2rem 0 .4rem;border-radius:4px;}' +
     '.npt-i-label{color:var(--gttx-accent,#7cc4ff);margin-top:.6rem;}' +
     '.npt-i-body{color:var(--gttx-fg2,#d6dee4);white-space:pre-wrap;word-break:break-word;}' +
-    '.npt-i-hint{color:var(--gttx-dim,#7d8f9c);}' +
+    '.npt-i-hint{color:var(--gttx-dim,#a0b0bc);}' +
     // The per-type mode selectors, in the head of the run dialog and as the whole
     // body of the settings one. A grid rather than a flex row: seven labels of very
     // different lengths line their selects up only if the columns are shared. The
     // columns are fixed and packed to the left rather than stretched across the dialog,
     // so each select stays close to the name it sets.
     '.npt-modes{display:grid;grid-template-columns:repeat(auto-fill,12.5rem);' +
-    'justify-content:start;gap:.35rem .6rem;margin:.5rem 0;}' +
+    'justify-content:start;gap:.35rem .5rem;margin:.5rem 0;}' +
     // The select sits at the far end of its column so the seven line up, and the
     // label is right-aligned against it: a flexing label puts its text next to the
     // select it names rather than at the opposite end of the row, which is what made
     // the aligned column read as belonging to the next type along.
-    '.npt-mode-row{display:flex;align-items:center;gap:.4rem;}' +
-    '.npt-mode-name{color:var(--gttx-fg2,#d6dee4);font-size:.9rem;flex:1;text-align:right;}' +
+    '.npt-mode-row{display:flex;align-items:center;gap:.35rem;}' +
+    '.npt-mode-name{color:var(--gttx-fg2,#d6dee4);font-size:var(--gttx-fs-strong,.85rem);flex:1;text-align:right;}' +
     // Byte-identical with TagBundleClipboard's .tbc-mode: a mode select in a dialog
     // is the same thing in both, so the shared-CSS suite is right to insist.
-    '.npt-mode{background:var(--gttx-card,#30404d);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
-    'border-radius:3px;padding:.15rem .35rem;font-size:.85rem;max-width:100%;}' +
+    '.npt-mode{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    'border-radius:3px;padding:.1rem .35rem;font-size:var(--gttx-fs-strong,.85rem);max-width:100%;}' +
     // Highlighted wherever the selector is set to something that writes, the same rule the
     // buttons follow. A <select> has no Bootstrap variant to borrow.
     '.npt-mode-on{border-color:var(--gttx-highlight,#ffc107);color:var(--gttx-highlight,#ffc107);}' +
     // Set All: and its three buttons - beside the keep-this-selection box in the run
     // dialog, under the grid, at its left, in the settings one.
-    '.npt-modes-all{display:flex;align-items:center;gap:.4rem;color:var(--gttx-muted,#a7b6c2);font-size:.85rem;}' +
+    '.npt-modes-all{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);}' +
     '.npt-persist-line{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem 1.5rem;' +
     'margin:.35rem 0 0;}' +
     // The run dialog's panel lives in the padded head; the settings dialog's is the
     // whole body, so it brings its own side padding rather than touching the border.
     '.npt-modesbody{padding:.5rem 1rem;}' +
-    '.npt-persist{display:flex;align-items:center;gap:.4rem;color:var(--gttx-muted,#a7b6c2);' +
-    'font-size:.85rem;margin:0;}' +
-    // The string the settings dialog is about to write, shown in the form the setting
-    // holds it - monospace, because it is a value rather than a sentence.
-    '.npt-modestring{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));font-size:.85rem;color:var(--gttx-muted,#a7b6c2);' +
+    '.npt-persist{display:flex;align-items:center;gap:.35rem;color:var(--gttx-muted,#a7b6c2);' +
+    'font-size:var(--gttx-fs-strong,.85rem);margin:0;}' +
+    // The modes in words (`renderModeString`), on the settings row: the page's own font,
+    // muted, each type that is not Off in the highlight.
+    '.npt-modestring{font-family:var(--font-family-sans-serif,var(--bs-font-sans-serif,sans-serif));font-size:var(--gttx-fs-strong,.85rem);color:var(--gttx-muted,#a7b6c2);' +
     'margin:.25rem 0 .5rem;word-break:break-word;}' +
     // Highlighted for the same reason the selectors are: a type that is not Off is one this
     // plugin writes to by itself. Nothing else on the line is colored - marking the
     // whole of it would mark none of it.
     '.npt-modestring-on{color:var(--gttx-highlight,#ffc107);}' +
-    '.npt-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.npt-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
     // Stash's own .sub-heading is white-space: normal, so the newlines in this
     // plugin's description would collapse into one paragraph. Scoped to the group we
@@ -1515,7 +1722,7 @@
     '.npt-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.npt-tipped.npt-tip-open .npt-tipbox{display:block;}' +
     // The group description sits in the group header, outside the <Collapse>, so it
@@ -1523,7 +1730,7 @@
     // but the first paragraph is the only thing that shortens it.
     '.npt-desc-collapsed .npt-p:not(:first-child){display:none;}' +
     '.npt-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The value line stands where Stash's own rendering of the raw string was, inside
     // its row, so it takes that row's spacing rather than the dialog's.
@@ -1535,7 +1742,7 @@
   //
   // The same seven selectors serve two dialogs: the run, where they say what this
   // pass does, and the settings task, where they say what happens by itself on every
-  // save. One widget for both, because a user who has learnt one has learnt the other
+  // save. One widget for both, because a user who has learned one has learned the other
   // and because the two must never disagree about what "Roll-Up" is called.
   //
   // `modes` is mutated in place and is the caller's own object - a run's `this.modes`
@@ -1551,7 +1758,9 @@
   // `quiet` drops the `note` and its marker: the warning is about a whole-library
   // pass, which is the run dialog's business and not the settings dialog's - that one
   // configures what happens as a single entity is saved.
-  function modesPanel(modes, onChange, quiet) {
+  // `unprune`: the Unprune task's selectors, Off or Unprune.
+  function modesPanel(modes, onChange, quiet, unprune) {
+    var options = unprune ? [[MODE_OFF, MODE_LABEL.off], [MODE_UNPRUNE, MODE_LABEL.unprune]] : MODE_OPTIONS;
     var wrap = el('div', 'npt-modes');
     var selects = {};
     TYPES.forEach(function (t) {
@@ -1566,16 +1775,18 @@
       if (t.note && !quiet) name.appendChild(el('span', 'npt-i-hint', ' (slow)'));
       row.appendChild(name);
       var sel = C.dropdown('npt-mode');
-      MODE_OPTIONS.forEach(function (o) {
+      options.forEach(function (o) {
         var opt = el('option', null, o[1]);
         opt.value = o[0];
         sel.appendChild(opt);
       });
       sel.value = modes[t.key] || MODE_OFF;
       paintMode(sel);
-      sel.title = t.plural + ': Prune removes a tag another tag on the same ' +
-        t.label.toLowerCase() + ' already implies; Roll-Up adds every ancestor of the ' +
-        'tags it carries.' + (t.note && !quiet ? '\n\n' + t.note : '');
+      sel.title = '# ' + t.plural + '\n' + (unprune ? '**Unprune** puts back every tag **Never Remove Tags Whose Name Contains** protects that ' +
+        'another tag on the ' + t.label.toLowerCase() + ' implies and the ' + t.label.toLowerCase() + ' lacks.'
+        : '**Prune** :: removes a tag another tag on the same ' +
+        t.label.toLowerCase() + ' already implies\n**Roll-Up** :: adds every ancestor of the ' +
+        'tags it carries') + (t.note && !quiet ? '\n\n' + t.note : '');
       name.title = sel.title;
       sel.addEventListener('change', function () {
         modes[t.key] = sel.value;
@@ -1586,13 +1797,13 @@
       wrap.appendChild(row);
       selects[t.key] = sel;
     });
-    // Set All: and three buttons that set every selector at once, returned as `all`
+    // Set All: and its buttons, which set every selector at once, returned as `all`
     // for the dialog to place. They go through the same path a hand-moved selector
     // does - `modes`, the paint and one `onChange` - so the run dialog's Rescan and the
     // settings dialog's Save react exactly as they would to seven separate changes.
     var all = el('div', 'npt-modes-all');
     all.appendChild(el('span', null, 'Set All:'));
-    var allBtns = [MODE_PRUNE, MODE_ROLLUP, MODE_OFF].map(function (m) {
+    var allBtns = (unprune ? [MODE_UNPRUNE, MODE_OFF] : [MODE_PRUNE, MODE_ROLLUP, MODE_OFF]).map(function (m) {
       var b = button(MODE_LABEL[m], 'npt-set-all');
       b.title = 'Set every type to ' + MODE_LABEL[m] + '.';
       b.addEventListener('click', function () {
@@ -1645,7 +1856,7 @@
   // `installedVersion`, under this plugin's own operation name.
   //
   // Both dialogs ask the same question and disagree only about the answer: the run
-  // dialog holds Proceed back, the viewer says so and carries on. The two quiet
+  // dialog holds Apply N Changes back, the viewer says so and carries on. The two quiet
   // outcomes are settled here, on the console next to the load banner - a matching
   // version is the boring case, and neither dialog should spend a line on it.
   function checkInstalledVersion(onMismatch) {
@@ -1715,11 +1926,18 @@
     return modes;
   }
 
+  // The Unprune task's: every type but Images, which start off here too.
+  function unpruneRunModes() {
+    var modes = {};
+    TYPES.forEach(function (t) { modes[t.key] = t.key === 'images' ? MODE_OFF : MODE_UNPRUNE; });
+    return modes;
+  }
+
   // The dialog's own selection, kept across close and reopen only while the box is
   // ticked. In localStorage rather than in the plugin settings: it is one browser's
   // convenience, not a configuration every tab and every user of that Stash shares -
-  // and a setting would put a second answer beside the auto-modes, which is exactly
-  // the confusion this release removed. Re-parsed on the way out, so a hand-edited or
+  // and a setting would put a second answer beside the auto-modes. Re-parsed on the
+  // way out, so a hand-edited or
   // truncated value can only ever read as OFF.
   var RUN_MODES_KEY = '__GTTx__.nptRunModes';
 
@@ -1751,42 +1969,64 @@
     } catch (e) { /* quota, private mode: nothing here is worth an error for */ }
   }
 
-  // ── What the tree's filter box remembers ──────────────────────────────────
+  // ── What the tree's find and filter boxes remember ────────────────────────
   //
-  // The last few things filtered on, offered back as the browser's own autocomplete -
-  // `CustomFieldsBulkEditor`'s mechanism, copied like everything else shared here. A
-  // `<datalist>` is the whole control: nothing of ours to build, to place, or to close on
-  // a click elsewhere.
-  //
-  // The **find** box beside it deliberately has none. A find bar is typed to get somewhere
-  // once and is spent; Enter already walks the matches, and a list dropping over that is
-  // in the way of the thing the box is for.
-  var FILTER_HISTORY_KEY = '__GTTx__.nptFilterHistory';
-  var FILTER_HISTORY_MAX = 10;
+  // The last few things found and filtered on, each box its own list, offered back as the
+  // browser's own autocomplete - `CustomFieldsBulkEditor`'s mechanism, copied like everything
+  // else shared here. A `<datalist>` is the whole control: nothing of ours to build, to place,
+  // or to close on a click elsewhere. Each keeps as many as the `kept` box beside it says
+  // (the user, 2026-10-28: "Add a LRUs to Find and Filters, same as other editbox with LRU",
+  // "next to the each box"), 10 by default; 0 keeps none and empties the list.
+  var HISTORY_KEYS = { find: '__GTTx__.nptFindHistory', filter: '__GTTx__.nptFilterHistory' };
+  var HISTORY_KEPT_KEY = '__GTTx__.nptHistoryKept';
+  var HISTORY_DEFAULT = 10, HISTORY_MAX = 50;
 
-  function storedFilterHistory() {
+  function readStored(key) {
     var store = runModesStore();
-    if (!store) return [];
-    try {
-      var v = JSON.parse(store.getItem(FILTER_HISTORY_KEY) || 'null');
-      return v && v.length ? v : [];
-    } catch (e) {
-      return [];
+    if (!store) return null;
+    try { return JSON.parse(store.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function writeStored(key, v) {
+    var store = runModesStore();
+    if (store) {
+      try { store.setItem(key, JSON.stringify(v)); } catch (e) { /* as above */ }
     }
+  }
+  // What another version or a hand edit left in the store is read as what it should be: sizes in an object, a list of
+  // strings - a string's `slice` and `length` would otherwise pass for a list's.
+  function storedKept() {
+    var v = readStored(HISTORY_KEPT_KEY);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  }
+  function historyKept(box) {
+    var n = parseInt(storedKept()[box], 10);
+    return isNaN(n) ? HISTORY_DEFAULT : Math.max(0, Math.min(HISTORY_MAX, n));
+  }
+  function storedHistory(box) {
+    var v = readStored(HISTORY_KEYS[box]);
+    return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string' && !!x; }).slice(0, historyKept(box)) : [];
   }
 
   // Newest first, no duplicates, capped. Returns the list so a caller can render it
   // without reading the store back.
-  function rememberFilter(text) {
+  function rememberHistory(box, text) {
     var t = String(text == null ? '' : text).trim();
     if (!t) return null;
-    var list = storedFilterHistory().filter(function (x) { return x !== t; });
+    var list = storedHistory(box).filter(function (x) { return x !== t; });
     list.unshift(t);
-    list = list.slice(0, FILTER_HISTORY_MAX);
-    var store = runModesStore();
-    if (store) {
-      try { store.setItem(FILTER_HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* as above */ }
-    }
+    list = list.slice(0, historyKept(box));
+    writeStored(HISTORY_KEYS[box], list);
+    return list;
+  }
+
+  // A new size, and the list cut to it there and then: a 0 is how the list is cleared.
+  function setHistoryKept(box, value) {
+    var kept = storedKept();
+    var n = parseInt(value, 10);
+    kept[box] = isNaN(n) ? HISTORY_DEFAULT : Math.max(0, Math.min(HISTORY_MAX, n));
+    writeStored(HISTORY_KEPT_KEY, kept);
+    var list = storedHistory(box);
+    writeStored(HISTORY_KEYS[box], list);
     return list;
   }
 
@@ -1804,6 +2044,7 @@
   function Run(taskName, scope) {
     this.taskName = taskName;
     this.scope = scope || null;
+    this.unprune = taskName === TASK_UNPRUNE;
     // All off until the settings arrive. `modesReady` is deliberately not in reset():
     // a Rescan re-enters begin(), and re-seeding the selectors there would throw away
     // the choice the user made and then pressed Rescan to act on.
@@ -1816,6 +2057,7 @@
 
   Run.prototype.reset = function () {
     this.plan = [];
+    this.ticks = null;   // the plan's lines with a box each, once the scan has finished (`listPlan`)
     // Set by checkVersion when the running script is not the installed one. Per pass,
     // because a rescan re-checks - the user may have reloaded plugins in between.
     this.stale = false;
@@ -1826,8 +2068,8 @@
     this.total = {};
     this.errors = 0;
     this.applied = 0;
-    // Split by direction, because one run now prunes some types and rolls up others:
-    // a single map could only be summarised with a verb that was wrong for half of it.
+    // Split by direction, because one run prunes some types and rolls up others:
+    // a single map could only be summarized with a verb that was wrong for half of it.
     this.appliedTags = { ADD: {}, REMOVE: {} };
     this.failed = 0;
     // What this dialog has written and can still take back: the batches the server
@@ -1843,17 +2085,16 @@
     this.cancelled = false;
     this.stopped = false;
     // Set when a selector moves after a plan has been made: what is on screen was
-    // computed for the previous selection, so Proceed would write something other
+    // computed for the previous selection, so Apply N Changes would write something other
     // than what the dialog now says it covers.
     this.selectionDirty = false;
-    this.lines = [];
-    this.pending = [];
-    // `lines` is the export buffer and survives a Rescan, because Copy log is meant
+    // `lines` is the export buffer and survives a Rescan, because Copy Log is meant
     // to hand over the whole session - rescan() saves it across this call. It is
     // emptied here rather than kept, so a first run starts clean without the
     // constructor needing a special case. The rendered log survives a Rescan too, so
-    // `lines.length` is also what the progress line counts; a separate pass-scoped
-    // counter existed only while a rescan emptied the view under it.
+    // `lines.length` is also what the progress line counts.
+    this.lines = [];
+    this.pending = [];
     this.state = 'scanning';
   };
 
@@ -1866,13 +2107,13 @@
     this.backdrop.appendChild(this.modal);
 
     var head = el('div', 'npt-head');
-    head.appendChild(el('div', 'npt-title', PLUGIN_SHORT_NAME + ' - ' +
+    var foldTitle = head.appendChild(el('div', 'npt-title', PLUGIN_SHORT_NAME + ' - ' +
       stripEllipsis(this.taskName) + (this.scope ? ' - ' + this.scope.label : '')));
     // The stale-script warning gets a box of its own, in the same red the settings
     // banner uses, rather than a sentence appended to `noteEl` among the run's other
     // warnings. Every other note here is about the library or another plugin; this one
     // is about the dialog itself running code the user has already replaced, and it is
-    // the only one that disables Proceed. It reads as a different kind of thing because
+    // the only one that disables Apply N Changes. It reads as a different kind of thing because
     // it is one.
     this.staleEl = el('div', 'npt-stale npt-hidden', '');
     head.appendChild(this.staleEl);
@@ -1887,31 +2128,37 @@
     // id, never a count - the counts in the log are written as `x250` or spelled out.
     // Nothing else in the dialog says so, and an id read as "250 of these" is the
     // kind of misreading that gets a Prune approved for the wrong reason.
-    head.appendChild(el('div', 'npt-legend',
+    var foldPart1 = head.appendChild(el('div', 'npt-legend',
       'Reading the log: the number in brackets after a name is that entity\'s or tag\'s id - ' +
-      'Scene "My Scene" (123) is the scene with id 123. Counts are written as x250, never in brackets.'));
+      'Scene "My Scene" [123] is the scene with id 123. Counts are written as x250, never in brackets.'));
     // What this run covers, and in which direction, per type. Seeded from the
     // auto-mode settings once they load (see begin) and editable from here: the
     // settings say what happens by itself, and one run is allowed to differ.
-    head.appendChild(el('div', 'npt-legend',
-      'Each type is planned on its own: Prune removes a tag another tag on the same ' +
+    var foldPart2 = head.appendChild(el('div', 'npt-legend', this.unprune
+      ? 'Unprune puts back every tag Never Remove Tags Whose Name Contains protects that another tag on the entity ' +
+        'implies and the entity lacks - unless a Never Add filter keeps it off. Every type starts on Unprune, with ' +
+        'Images off - change it here and press Rescan.'
+      : 'Each type is planned on its own: Prune removes a tag another tag on the same ' +
       'entity already implies, Roll-Up adds every ancestor of the tags it carries, ' +
       'Off leaves the type alone. The selection starts from the auto-modes in ' +
       'the plugin settings, with Images off - change it here and press Rescan.'));
-    this.modesPanel = modesPanel(this.modes, function () { self.onModeChange(); });
+    this.modesPanel = modesPanel(this.modes, function () { self.onModeChange(); }, false, this.unprune);
     // Hidden for a scoped run rather than disabled: these selectors choose what a
     // *library* pass covers, and this pass covers one entity in the direction the button
     // named. See "a control that steers a run" in the repo-root AGENTS.md.
     if (!this.scope) head.appendChild(this.modesPanel.el);
     var line = el('div', 'npt-persist-line');
-    line.appendChild(this.buildPersist());
+    // The kept selection is the Normalize dialog's; Unprune starts the same way each time.
+    if (!this.unprune) line.appendChild(this.buildPersist());
     if (!this.scope) line.appendChild(this.modesPanel.all);
     head.appendChild(line);
     this.noteEl = el('div', 'npt-note', '');
     head.appendChild(this.noteEl);
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(foldTitle, [foldPart1, foldPart2], 'npt ' + this.taskName);
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'npt-progress', 'Starting...');
+    this.progressEl = el('div', 'npt-progress', 'Starting…');
     this.modal.appendChild(this.progressEl);
 
     this.logEl = el('div', 'npt-log');
@@ -1919,12 +2166,12 @@
 
     var foot = el('div', 'npt-foot');
     // Orange: the two buttons that write. See "one color for a plugin wrote this".
-    this.proceedBtn = button('Proceed', 'npt-proceed');
+    this.proceedBtn = button('Apply', 'npt-proceed');
     this.cancelBtn  = button('Cancel', 'npt-cancel');
     this.stopBtn    = button('Stop', 'npt-stop npt-hidden');
-    this.copyBtn    = button('Copy log', 'npt-copy');
-    this.saveLogBtn = button('Save log', 'npt-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn    = button('Copy Log', 'npt-copy');
+    this.saveLogBtn = button('Save Log', 'npt-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.undoBtn    = button('Undo', 'npt-undo npt-hidden');
     [this.proceedBtn, this.undoBtn].forEach(function (b) {
@@ -1933,12 +2180,13 @@
     this.rescanBtn  = button('Rescan', 'npt-rescan npt-hidden');
     this.closeBtn   = button('Close', 'npt-close npt-hidden');
     this.proceedBtn.disabled = true;
-    this.undoBtn.title = 'Reverse every change this dialog has written, as an add/remove delta. ' +
+    this.undoBtn.title = '# Reverse every change this dialog has written, as an add/remove delta\n' +
       'Only what this dialog wrote, and only while it stays open.';
-    this.rescanBtn.title = 'Scan the library again and replace the plan with whatever is left to ' +
-      'do. The log is kept, and so is what Undo can still reverse.';
+    this.rescanBtn.title = '# Scan the library again and replace the plan with whatever is left to ' +
+      'do\nThe log is kept, and so is what **Undo** can still reverse.';
 
-    this.proceedBtn.addEventListener('click', function () { self.proceed(); });
+    // Apply, an other write (Core's `pressTwice`): where those ask, on as many lines as its first press found ticked.
+    this.proceedBtn.addEventListener('click', function () { if (C.pressTwice(self, self.proceedBtn, 'write', 'apply', self.ticks ? self.ticks.count() : 0)) self.proceed(); });
     this.cancelBtn.addEventListener('click', function () { self.cancel(); });
     this.stopBtn.addEventListener('click', function () { self.stop(); });
     this.copyBtn.addEventListener('click', function () { self.copy(); });
@@ -1946,9 +2194,15 @@
     this.undoBtn.addEventListener('click', function () { self.undo(); });
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
+    this.unselAllBtn = button('Unselect All', 'npt-unselall npt-hidden');
+    this.selAllBtn = button('Select All', 'npt-selall npt-hidden');
+    this.unselAllBtn.addEventListener('click', function () { if (self.ticks && !self.unselAllBtn.disabled) self.ticks.set(false); });
+    this.selAllBtn.addEventListener('click', function () { if (self.ticks && !self.selAllBtn.disabled) self.ticks.set(true); });
 
-    [this.proceedBtn, this.cancelBtn, this.stopBtn, this.copyBtn, this.saveLogBtn, this.undoBtn,
-      this.rescanBtn, this.closeBtn].forEach(function (b) { foot.appendChild(b); });
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.proceedBtn, this.cancelBtn, this.closeBtn, this.stopBtn, this.undoBtn, this.rescanBtn,
+      this.copyBtn, this.saveLogBtn, this.unselAllBtn, this.selAllBtn].forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
     wireEscape(this, 'npt');
@@ -1970,21 +2224,22 @@
       else clearRunModes();
     });
     row.appendChild(box);
-    row.appendChild(el('span', null,
-      'Keep this selection for the next time this dialog opens'));
+    // The one caption every dialog's box of this kind has (the UI audit's B11 and C1, 2026-11-23).
+    row.appendChild(el('span', null, 'Remember Choices'));
+    row.title = '# Remember Choices\nKeep this selection for the next time this dialog opens.\n---\nKept in this browser, not in the plugin\'s settings.';
     this.persistBox = box;
     return row;
   };
 
   // A selector moved. Two things follow: the stored selection is kept up to date if
-  // the box is ticked, and a plan already on screen stops being something Proceed may
+  // the box is ticked, and a plan already on screen stops being something Apply N Changes may
   // act on - it was computed for the previous selection, and the honest next step is
   // the Rescan this makes visible.
   Run.prototype.onModeChange = function () {
     if (this.persistBox && this.persistBox.checked) saveRunModes(this.modes);
     if ((this.state === 'ready' || this.state === 'scanning') && !this.selectionDirty) {
       this.selectionDirty = true;
-      this.log('INFO', 'Selection changed. Press Rescan to plan against it - Proceed stays ' +
+      this.log('INFO', 'Selection changed. Press Rescan to plan against it - Apply N Changes stays ' +
         'disabled until then, since the plan was made for the previous selection.');
       this.flush();
     }
@@ -2015,7 +2270,8 @@
     // nothing to abandon and "Cancel" would be answering a question nobody asked.
     // Close is the same act with the honest word on it.
     var nothingToDo = ready && !this.plan.length;
-    this.show(this.proceedBtn, scanning || ready);
+    // Always there: off, saying why, when a press would do nothing here (the UI audit's A5, 2026-11-23).
+    this.show(this.proceedBtn, true);
     this.show(this.cancelBtn, (scanning || ready) && !nothingToDo);
     this.show(this.stopBtn, applying || undoing);
     // Offered in ready as well as done: a rescan leaves the dialog holding a fresh
@@ -2030,13 +2286,13 @@
     // The selection is what a pass in flight is acting on - what a write is writing, and
     // what a scan is planning from. Changing it mid-write would describe something the
     // run is not doing, and changing it mid-scan produces a plan built half from each.
-    // The scan was live here until the same hole was found in the sibling's Path
-    // Settings button, which is the same control in a different shape.
     if (this.modesPanel) this.modesPanel.enable(!scanning && !applying && !undoing);
     // Undo is deliberately not gated on `stale`: it reverses writes this dialog has
     // already made, and stranding the user with changes they cannot take back would
     // be a worse outcome than the mismatch it is protecting them from.
-    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale || this.selectionDirty;
+    this.show(this.unselAllBtn, ready && !!this.ticks);
+    this.show(this.selAllBtn, ready && !!this.ticks);
+    this.syncTicks();
     // Green when nothing is left to write: an empty plan, or a pass that has run. Undo
     // does not take the green away - it is an offer, not something waiting on the user.
     // Errors, a stopped pass, a moved selector and a stale script stay gray: those say
@@ -2046,10 +2302,76 @@
     this.spin(scanning || applying || undoing);
   };
 
+  // Apply N Changes, Select All and Unselect All, as the ticks stand: Apply N Changes needs a line ticked, each of the two a line it would change.
+  Run.prototype.syncTicks = function () {
+    var ready = this.state === 'ready', n = this.ticks ? this.ticks.count() : 0, all = this.ticks ? this.ticks.total() : 0;
+    this.proceedBtn.disabled = !ready || !this.plan.length || this.stale || this.selectionDirty || (!!this.ticks && !n);
+    // `Apply N Changes`, the count what a press writes (the UI audit's B9; the user, 2026-11-23: "use Apply N Changes
+    // consistently everywhere").
+    var writes = !ready ? 0 : this.ticks ? n : this.plan.length, caption = (writes ? 'Apply ' + plural(writes, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.proceedBtn.textContent !== caption) this.proceedBtn.textContent = caption;
+    var st = this.state;
+    this.proceedBtn.title = st === 'scanning' ? 'The plan is still being read.'
+      : st === 'applying' || st === 'undoing' ? 'Not while this dialog is writing.'
+        : st === 'done' ? 'Written. Rescan plans again from the library as it is now.'
+          : this.stale ? 'This page is running an older script than Stash has installed. Reload first.'
+            : this.selectionDirty ? 'The selection above has changed since this plan was made. Rescan first.'
+              : !this.plan.length ? 'Nothing to change.'
+                : this.ticks && !n ? 'Nothing is ticked.' : this.ticks && n < all
+                  ? 'Write the ' + plural(n, 'change') + ' ticked of ' + all + '.' : 'Write the ' + plural(writes, 'change') + ' listed.';
+    this.selAllBtn.disabled = !ready || !this.ticks || n === all;
+    this.unselAllBtn.disabled = !ready || !this.ticks || !n;
+    this.selAllBtn.title = this.selAllBtn.disabled && this.ticks && n === all ? 'Every line is ticked already.' : 'Tick every line of the plan, on every page.';
+    this.unselAllBtn.title = this.unselAllBtn.disabled && this.ticks && !n ? 'No line is ticked.' : 'Untick every line of the plan, on every page.';
+  };
+
+  // The plan's lines take the log's place, a box each (Core's `tickList`; the user, 2026-11-12: "Do all of them"): the ADD
+  // and REMOVE lines drawn leave the log, and every one is reached a page at a time, ticked. Each entity's changes stand
+  // alone - a line unticked changes no other entity's - so nothing is planned again.
+  Run.prototype.listPlan = function () {
+    var self = this;
+    Array.prototype.slice.call(this.logEl.childNodes).forEach(function (n) {
+      if (/(^|\s)npt-(ADD|REMOVE)(\s|$)/.test(String(n.className || ''))) self.logEl.removeChild(n);
+    });
+    var dir = function (entry, j) { return j < entry.remove.length ? 'REMOVE' : 'ADD'; };
+    var tid = function (entry, j) { return j < entry.remove.length ? entry.remove[j] : entry.add[j - entry.remove.length]; };
+    this.ticks = C.tickList({ prefix: 'npt', plan: this.plan,
+      size: function (entry) { return entry.remove.length + entry.add.length; },
+      key: function (entry, j) { return entry.type.key + ':' + entry.id + ':' + dir(entry, j) + ':' + tid(entry, j); },
+      fill: function (node, entry, j) {
+        node.className += ' npt-' + dir(entry, j);
+        node.appendChild(el('span', null, '[' + dir(entry, j) + '] '));
+        C.drawParts(node, changeParts(self.graph, entry.type, entry.id, entry.label, tid(entry, j), entry.reason[j]), 'npt');
+      },
+      change: function () { self.syncTicks(); } });
+    this.logEl.appendChild(this.ticks.el);
+  };
+
+  // The plan as ticked: each entity a copy holding its ticked removals and additions alone, each with its reason; one left
+  // with none dropped. Copies, so the list keeps showing every line as it was ticked.
+  function cutPlan(plan, ticks) {
+    var out = [];
+    plan.forEach(function (entry) {
+      var copy = {}, remove = [], add = [], why = [], whyAdd = [];
+      for (var k in entry) if (hasOwn(entry, k)) copy[k] = entry[k];
+      entry.remove.forEach(function (t, j) { if (ticks.ticked(entry, j)) { remove.push(t); why.push(entry.reason[j]); } });
+      entry.add.forEach(function (t, j) {
+        var at = entry.remove.length + j;
+        if (ticks.ticked(entry, at)) { add.push(t); whyAdd.push(entry.reason[at]); }
+      });
+      if (!remove.length && !add.length) return;
+      copy.remove = remove;
+      copy.add = add;
+      copy.reason = why.concat(whyAdd);
+      out.push(copy);
+    });
+    return out;
+  }
+
   // The log - its cursor, lines, flush, and the Undo button's disarm - is Core's `runLog`.
   runLog(Run.prototype, 'npt');
 
-  // A run-level warning: into the log, where Copy log will carry it, and into the
+  // A run-level warning: into the log, where Copy Log will carry it, and into the
   // dialog head, where it stays visible after the log has scrolled past it. Appends
   // rather than assigns, so a second warning cannot silently replace the first;
   // begin() blanks the head on every pass, so a rescan re-derives both.
@@ -2061,7 +2383,7 @@
 
   Run.prototype.logTagSummary = function (counts, verb) {
     // A run that stops before the tag query - no types enabled, settings failed -
-    // has no graph to name anything with, and nothing to summarise either.
+    // has no graph to name anything with, and nothing to summarize either.
     if (!this.graph) return Promise.resolve();
     var self = this;
     // A rescan empties the log while the detail query is in flight, and a recap of
@@ -2122,7 +2444,7 @@
     // Someone else's lease, held right now. Ours is taken in proceed(), so nothing
     // here can be looking at its own. It is advisory and this is a manual action, so
     // it does not block - but two plugins rewriting the same entities at once is
-    // worth saying out loud, and the sibling's library-wide task now takes one.
+    // worth saying out loud, and the sibling's library-wide task takes one.
     if (coop().leases.length) {
       this.note('Another plugin is applying bulk changes right now (' +
         coop().leases[0].owner + ' - ' + coop().leases[0].label + '). Running both at once ' +
@@ -2131,7 +2453,7 @@
 
     // Not chained ahead of the scan: it is one small query against a pass that reads
     // the whole library, and holding the scan up for it would buy nothing. It lands
-    // long before Proceed is reachable, and setState is re-applied when it does.
+    // long before Apply N Changes is reachable, and setState is re-applied when it does.
     this.checkVersion();
 
     loadSettings(true).then(function (loaded) {
@@ -2143,8 +2465,19 @@
       // made them press the button.
       if (!self.modesReady) {
         self.modesReady = true;
-        self.modesPanel.set(storedRunModes() || defaultRunModes(self.settings));
+        self.modesPanel.set(self.unprune ? unpruneRunModes() : storedRunModes() || defaultRunModes(self.settings));
       }
+      // Unprune puts back only what Never Remove Tags Whose Name Contains protects: empty, it has nothing to
+      // do, and a run that says "Nothing to change" would read as a clean library (the user, 2026-10-20).
+      if (self.unprune && !removeTermsOf(self.settings).length) {
+        self.log('ERROR', 'Never Remove Tags Whose Name Contains is empty, so Unprune has nothing to put back. ' +
+          'Nothing was scanned. Set it in the Exclusion Filters - to the mark your never-pruned tags carry, ' +
+          'such as "✨" - and run the task again.');
+        self.errors++;
+        self.finishScan(true);
+        return;
+      }
+      self.checkImportantMark();
 
       // A scoped run covers one entity in one direction, and the selectors are hidden for
       // it - they steer a pass this one cannot reach.
@@ -2152,7 +2485,7 @@
         : TYPES.filter(function (t) { return self.modes[t.key] !== MODE_OFF; });
       if (!types.length) {
         self.log('WARN', 'Every entity-type is set to Off, so there is nothing to plan. ' +
-          'Choose Prune or Roll-Up for at least one type above, then press Rescan.');
+          'Choose ' + (self.unprune ? 'Unprune' : 'Prune or Roll-Up') + ' for at least one type above, then press Rescan.');
         self.finishScan();
         return;
       }
@@ -2183,7 +2516,7 @@
         var ctx = {
           settings: self.settings, graph: graph, run: self,
           filters: makeFilters(self.settings, graph),
-          excludeTagId: null,
+          excludeTagId: null, scoped: !!self.scope,
         };
 
         var exclName = (self.settings.b1ExcludeEntityWithTagName || '').trim();
@@ -2195,10 +2528,10 @@
             // Running unfiltered would touch the very entities the user asked to
             // protect, so stop rather than guess.
             self.log('ERROR', excl.why + ', so the ' +
-              '"Exclude entities carrying this tag" filter cannot be applied. Nothing was scanned. ' +
+              '"Exclude Entities Carrying This Tag" filter cannot be applied. Nothing was scanned. ' +
               'Fix the name in the plugin settings, or clear it, and run the task again.');
             self.errors++;
-            self.finishScan();
+            self.finishScan(true);
             return;
           }
           self.log('INFO', 'Excluding entities carrying tag ' + tagLabel(graph, ctx.excludeTagId) + '.');
@@ -2222,6 +2555,24 @@
       self.errors++;
       self.finishScan();
     });
+  };
+
+  // Unprune follows Never Remove Tags Whose Name Contains; the tag-naming plugin published as `thm`, where it
+  // runs, names the Important Tag Mark those tags carry. Two different answers are said before anything is
+  // planned (the user, 2026-10-19).
+  // Following the mark, Never Remove holds it, and there is nothing to say.
+  Run.prototype.checkImportantMark = function () {
+    var s = this.settings, self = this;
+    var unprunes = this.unprune || (s.c7UnpruneWhilePruning && !this.scope &&
+      TYPES.some(function (t) { return self.modes[t.key] === MODE_PRUNE; }));
+    var important = s.importantMark;
+    if (!unprunes || !important || s.c8FollowImportantMark) return;
+    var terms = ownRemoveTerms(s);
+    if (terms.length === 1 && terms[0] === important) return;
+    this.log('WARN', 'Never Remove Tags Whose Name Contains is ' + (terms.length ? '"' + terms.join('", "') + '"' : 'empty') +
+      ', and the Important Tag Mark is "' + important + '". Unprune puts back what Never Remove Tags Whose ' +
+      'Name Contains protects' + (terms.length ? '' : ' - nothing, while it is empty') + '; set it to "' + important +
+      '" in the Exclusion Filters for the marked tags, or turn Follow the Important Tag Mark on there.');
   };
 
   Run.prototype.checkSibling = function (siblingSettings) {
@@ -2261,7 +2612,7 @@
   Run.prototype.checkVersion = function () {
     var self = this;
     // The plan below would be computed by code that is not what is installed, so
-    // Proceed is held back until the page is reloaded. This is the one warning in
+    // Apply N Changes is held back until the page is reloaded. This is the one warning in
     // this dialog that blocks, and the reason is that every other warning is about
     // the library or another plugin, where the user knows more than the dialog does -
     // here the dialog knows something the user cannot see.
@@ -2270,9 +2621,9 @@
       var msg = '\u26a0 This page is running ' + PLUGIN_SHORT_NAME + ' ' + PLUGIN_VERSION +
         ', but ' + installed + ' is installed. Reload the page (F5) and run the task again; ' +
         'if this warning comes back, hard-refresh with Ctrl+Shift+R (\u2318+Shift+R on a Mac). ' +
-        'Proceed stays disabled until the script matches, since the plan would be computed by ' +
+        'Apply N Changes stays disabled until the script matches, since the plan would be computed by ' +
         'the older code.';
-      // Into the log as well as the box: Copy log is how a user reports this, and a
+      // Into the log as well as the box: Copy Log is how a user reports this, and a
       // warning that only exists as chrome is one they cannot paste.
       self.log('WARN', msg);
       self.showStale(msg);
@@ -2280,15 +2631,20 @@
     });
   };
 
-  Run.prototype.finishScan = function () {
+  // `halted`: a setting stopped the scan before it read an entity - its ERROR says so, and "Nothing to
+  // change" after it would read as a clean library.
+  Run.prototype.finishScan = function (halted) {
     this.flush();
     if (this.cancelled) return;
-    if (!this.plan.length) {
+    if (halted) {
+      // Said by the ERROR above.
+    } else if (!this.plan.length) {
       this.log('INFO', 'Nothing to change.');
     } else {
+      this.listPlan();
       this.log('INFO', 'Review complete: ' + plural(this.plan.length, 'entity change') +
         ' planned across ' + plural(buildBatches(this.plan).length, 'request') +
-        '. Nothing has been written. Press Proceed to apply.');
+        '. Nothing has been written. Untick what you do not want and press Apply N Changes.');
       this.logTagSummary(planTagCounts(this.plan, 'remove'), 'to remove');
       this.logTagSummary(planTagCounts(this.plan, 'add'), 'to add');
     }
@@ -2306,12 +2662,10 @@
   // label; the expiry is the backstop for the one outcome neither can catch, the tab
   // going away mid-run.
   //
-  // guarded() is the other half of that, pointed inwards: every batch is a
-  // bulk*Update, which is exactly what this plugin's own auto-mode watches for, so
-  // without it a Prune task with Auto-Prune enabled would re-plan each batch it had
-  // just written - and an Undo would have its reversal put straight back. The lease
-  // cannot do this job: it is advisory, and we honour our own leases no more than
-  // anyone else's.
+  // Every batch is a bulk*Update, which is exactly what this plugin's own auto-mode watches
+  // for: the fetch wrapper lets it by on its name (`mutation NPT_…`), or a Prune task with
+  // Auto-Prune on would re-plan each batch it had just written - and an Undo would have its
+  // reversal put straight back.
   Run.prototype.runBatches = function (batches, leaseLabel, step, verb, finish) {
     var self = this;
     var lease = C.lease(PLUGIN_ID, leaseLabel);
@@ -2332,7 +2686,7 @@
       });
     }
 
-    guarded(nextBatch).then(function () {
+    nextBatch().then(function () {
       lease.release();
       finish.call(self);
       done();
@@ -2347,7 +2701,10 @@
 
   Run.prototype.proceed = function () {
     if (this.state !== 'ready' || !this.plan.length) return;
-    var self = this;
+    var self = this, ticks = this.ticks;
+    if (ticks && !ticks.count()) return;
+    if (ticks && ticks.count() < ticks.total()) this.plan = cutPlan(this.plan, ticks);
+    if (ticks) ticks.freeze(true);
     this.disarmUndo();   // any other button takes back an armed Undo, as Rescan and Close do
     this.setState('applying');
     this.applied = 0;
@@ -2369,7 +2726,7 @@
       (this.stopped ? ' (stopped early; changes already applied stay applied)' : '') +
       '. Press Rescan to review what is left.');
     // Counted from what was written, not from the plan: a failed batch, or a Stop,
-    // must not be summarised as though it had landed.
+    // must not be summarized as though it had landed.
     this.logTagSummary(this.appliedTags.REMOVE, 'removed');
     this.logTagSummary(this.appliedTags.ADD, 'added');
     this.setState('done');
@@ -2390,27 +2747,25 @@
   // Allowed from ready and done - anywhere the dialog is not itself mid-write. It
   // finishes in done either way: once the writes are reversed, a plan reviewed
   // against the library as it was no longer describes it, so Rescan is the honest
-  // next step rather than a Proceed left armed over stale ground.
+  // next step rather than an Apply N Changes left armed over stale ground.
   Run.prototype.undo = function () {
     if ((this.state !== 'ready' && this.state !== 'done') || !this.undoable.length) return;
     var self = this;
 
     // A single click here starts a library-wide write, in the one state where the
-    // user is most likely to be clicking around - Copy log, Rescan and Close are
-    // its neighbours - so it arms and asks. The count is what makes the prompt worth
+    // user is most likely to be clicking around - Copy Log, Rescan and Close are
+    // its neighbors - so it arms and asks. The count is what makes the prompt worth
     // reading: it is the scope of the reversal, not a generic "are you sure".
-    if (!this.undoArmed) {
-      this.undoArmed = true;
-      this.undoBtn.textContent = 'Undo ' + plural(undoableCount(this.undoable), 'change') + '?';
-      this.undoTimer = setTimeout(function () { self.disarmUndo(); }, UNDO_ARM_MS);
-      return;
-    }
-    this.disarmUndo();
+    // An other write (Core's `pressTwice`): where those ask, it asks with its count.
+    if (!C.pressTwice(this, this.undoBtn, 'write', 'undo ' + plural(undoableCount(this.undoable), 'change'))) return;
 
     this.setState('undoing');
     this.stopped = false;
     this.undone = 0;
     this.undoFailed = 0;
+    // Counted per pass: a pass after a stopped one counts the entities it takes back - every batch's, a Rescan's
+    // earlier passes too.
+    this.undoable.forEach(function (b) { b.entries.forEach(function (entry) { entry.undoneOnce = entry.undoFailedOnce = false; }); });
     this.undoneTags = { ADD: {}, REMOVE: {} };
     this.undoTotal = undoableCount(this.undoable);
     this.log('INFO', 'Undoing ' + plural(this.undoTotal, 'entity change') + ' - ' + new Date().toISOString());
@@ -2418,7 +2773,7 @@
     // Newest batch first: a rescan-and-apply cycle can write to one entity twice, and
     // taking the second write back before the first is the only order that lands where
     // the run started. An undo is a bulk write like any other, so it announces itself
-    // the same way - see runBatches, and note that guarded() matters more sharply here:
+    // the same way - see runBatches, and note that its name matters more sharply here:
     // an undo writes the inverse delta, so an auto-mode reacting to it would put back
     // exactly what the user just asked to have taken away.
     this.runBatches(this.undoable.slice().reverse(), this.taskName + ' (undo)',
@@ -2431,7 +2786,7 @@
       (this.undoFailed ? ', ' + this.undoFailed + ' could not be' : '') +
       (this.stopped ? ' (stopped early; what was reversed stays reversed)' : '') +
       (this.undoable.length
-        ? '. ' + plural(undoableCount(this.undoable), 'change') + ' are still applied.'
+        ? '. ' + plural(undoableCount(this.undoable), 'change') + (undoableCount(this.undoable) === 1 ? ' is' : ' are') + ' still applied.'
         : '. Everything this dialog wrote has been taken back.'));
     // Undoing a prune puts tags back; undoing a roll-up takes its own additions off
     // again. One run can have done both, so both lines are offered and an empty one
@@ -2445,7 +2800,7 @@
   Run.prototype.stop = function () {
     if (this.state !== 'applying' && this.state !== 'undoing') return;
     this.stopped = true;
-    this.log('WARN', 'Stopping after the current request...');
+    this.log('WARN', 'Stopping after the current request…');
   };
 
   Run.prototype.cancel = function () {
@@ -2460,9 +2815,10 @@
   //
   // The rendered log is kept rather than emptied: the "--- Rescan ---" marker
   // separates the passes, and a log that stays until the dialog closes is the whole
-  // session on screen - the same thing Copy log has always handed over.
+  // session on screen - the same thing Copy Log has always handed over.
   Run.prototype.rescan = function () {
     this.disarmUndo();
+    if (this.ticks) this.ticks.retire();   // kept in the log, as the lines a rescan follows are
     var lines = this.lines.slice();
     // Carried across the reset for the same reason `lines` is: both are the record
     // of what this dialog has already done, and a rescan starts a pass rather than
@@ -2491,7 +2847,7 @@
     copyToClipboard(this.logLines(), function (ok) {
       holdWidth(self.copyBtn);
       self.copyBtn.textContent = ok ? 'Copied' : 'Failed';
-      setTimeout(function () { self.copyBtn.textContent = 'Copy log'; }, 2000);
+      setTimeout(function () { self.copyBtn.textContent = 'Copy Log'; }, 2000);
     });
   };
 
@@ -2522,16 +2878,16 @@
 
   // ── The auto-mode settings dialog ─────────────────────────────────────────
   //
-  // The editor for the one setting this plugin's `a` block now holds. It exists
+  // The editor for the one setting this plugin's `a` block holds. It exists
   // because a tri-state per type is not something Stash's settings page can render:
   // a plugin setting is BOOLEAN, NUMBER or STRING and nothing else, so seven
   // tri-states are one string - and a string is a thing to be typed wrong. The field
   // stays editable by hand and this is what saves anyone from having to use it.
   //
   // It writes a setting, not the library, so it carries no backup instruction: there
-  // is nothing here for an Undo to reverse. What it does carry is the warning the two
-  // "Auto ..." booleans used to - a type set to Prune or Roll-Up here is rewritten
-  // silently on every save, with no dialog and no review; only Undo History reverses it.
+  // is nothing here for an Undo to reverse. What it does carry is a warning - a type
+  // set to Prune or Roll-Up here is rewritten silently on every save, with no dialog
+  // and no review; only Undo History reverses it.
   function ModesDialog(taskName) {
     this.taskName = taskName;
     this.modes = {};
@@ -2539,7 +2895,24 @@
     this.saving = false;
     this.stale = false;
     this.stored = null;   // the modes as read, formatted; null until they have been
+    this.loops = [];      // the sibling's paths these modes would loop with; null while it is asked
+    this.loopFor = null;  // ... and the modes that answer is for, formatted
   }
+
+  // That plugin is asked again whenever the modes shown have moved, and Save waits for its answer.
+  ModesDialog.prototype.askLoop = function () {
+    var self = this, key = formatAutoModes(this.modes);
+    if (this.stored === null || this.loopFor === key) return;
+    this.loopFor = key;
+    // Nobody to ask, or nothing pruned: answered here, so Save does not wait a turn for it.
+    if (!ptpApi() || !TYPES.some(function (t) { return self.modes[t.key] === MODE_PRUNE; })) { this.loops = []; return; }
+    this.loops = null;
+    loopsWith(this.modes).then(function (l) {
+      if (_active !== self || self.loopFor !== key) return;
+      self.loops = l;
+      self.refreshSave();
+    });
+  };
 
   // Save is offered only once a selector has actually moved. A write button that is
   // live before anything has been touched invites a press that stores back exactly
@@ -2548,8 +2921,29 @@
   // and this one, so a hand-typed value naming only some of the types does not read
   // as a change: the selectors show the same seven either way.
   ModesDialog.prototype.refreshSave = function () {
+    this.saveBtn.textContent = 'Save' + C.pressDots('write');   // its dots while it asks, as Core's settings stand now
+    this.askLoop();
+    var loops = this.loops || [];
     this.saveBtn.disabled = this.saving || this.stale || this.stored === null ||
-      this.stored === formatAutoModes(this.modes);
+      this.stored === formatAutoModes(this.modes) || this.loops === null || loops.length > 0;
+    this.saveBtn.title = this.saving ? 'Saving\u2026' : this.stale ? '# This page is running an older script than Stash has installed\nReload first.'
+      : this.stored === null ? '# The stored modes are not read yet'
+        : loops.length ? '# Not saved while these modes would loop\nSee the line above.'
+          : this.saveBtn.disabled ? '# Nothing to save\nThe modes shown are the ones stored.'
+            : '# Store these modes in this plugin\'s settings\nNothing in the library changes.';
+    // Modes that would loop with the sibling's paths are not saved, and the line says what stops it, the best first.
+    if (this.loopEl) {
+      var text = !loops.length ? '' : '\u26a0 Not saved while this would loop. ' + PTP_NAME + (loops.length === 1 ? '\' path ' : '\' paths ') + loopWords(loops) +
+        ', and Auto-Prune here takes them off again, on every save, without end. Tick "' + SKIP_NAME +
+        '" in that plugin\'s Path Settings first - or leave ' + loopOnto(loops) + ' on Roll-Up or Off.';
+      if (this.loopEl._nptText !== text) {
+        this.loopEl._nptText = text;
+        this.loopEl.textContent = text;
+        if (text) this.loopEl.appendChild(loopFixButton());
+      }
+      this.loopEl.style.display = text ? '' : 'none';
+    }
+    if (this.exitSync) this.exitSync();
   };
 
   ModesDialog.prototype.build = function () {
@@ -2572,8 +2966,11 @@
       'Prune removes a tag another tag on the same entity already implies. Roll-Up ' +
       'adds every ancestor of the tags it carries. The exclusion filters in the plugin ' +
       'settings apply to both.'));
-    this.noteEl = el('div', 'npt-note', 'Reading the current setting...');
+    this.noteEl = el('div', 'npt-note', 'Reading the current setting…');
     head.appendChild(this.noteEl);
+    this.loopEl = el('div', 'npt-loop');
+    this.loopEl.style.display = 'none';
+    head.appendChild(this.loopEl);
     this.modal.appendChild(head);
 
     var body = el('div', 'npt-modesbody');
@@ -2585,12 +2982,27 @@
 
     var foot = el('div', 'npt-foot');
     // Orange: this is the button that writes. See "one color for a plugin wrote this".
-    this.saveBtn   = button('Save', 'npt-proceed');
+    this.saveBtn   = button('Save' + C.pressDots('write'), 'npt-proceed');
     this.saveBtn.className = this.saveBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     this.cancelBtn = button('Cancel', 'npt-cancel');
     this.saveBtn.disabled = true;
-    this.saveBtn.addEventListener('click', function () { self.save(); });
-    this.cancelBtn.addEventListener('click', function () { self.close(); });
+    this.saveBtn.addEventListener('click', function () { if (C.pressTwice(self, self.saveBtn, 'write', 'save')) self.save(); });
+    // The way out says what it declines and asks before it discards (the UI audit's F17 and A3; the user, 2026-11-23: "4. yes." then "Go ahead" for a plugin's hand-built settings dialogs):
+    // Cancel once Save is live, Close otherwise; with Core's `leaveGuard`, a first press of Cancel - or Escape - asks.
+    self.exitSync = function () {
+      if (self.guard && self.guard.armed()) return;
+      var word = self.saveBtn.disabled ? 'Close' : 'Cancel';
+      if (self.cancelBtn.textContent !== word) self.cancelBtn.textContent = word;
+      self.cancelBtn.title = word === 'Cancel' ? '# Close without saving\nWhat was changed here is not kept, so the first press asks.'
+        : 'Close. Nothing here differs from what is stored.';
+    };
+    self.guard = typeof C.leaveGuard === 'function' ? C.leaveGuard(self.cancelBtn, {
+      dirty: function () { return !self.saveBtn.disabled; },
+      close: function () { self.close(); },
+      rest: function () { self.exitSync(); },
+    }) : null;
+    this.cancelBtn.addEventListener('click', function () { if (self.guard) self.guard.press(); else self.close(); });
+    this.exitSync();
     [this.saveBtn, this.cancelBtn].forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
@@ -2651,7 +3063,7 @@
     // report of whether it landed.
     this.cancelBtn.disabled = true;
     this.panel.enable(false);
-    this.noteEl.textContent = 'Saving...';
+    this.noteEl.textContent = 'Saving…';
     saveAutoModes(formatAutoModes(this.modes)).then(function () {
       if (_active !== self) return;
       self.close();
@@ -2667,6 +3079,7 @@
   };
 
   ModesDialog.prototype.close = function () {
+    if (this.guard) this.guard.off();
     unwireEscape(this);
     if (this.backdrop && this.backdrop.parentNode) {
       this.backdrop.parentNode.removeChild(this.backdrop);
@@ -2676,7 +3089,7 @@
 
   // ── Hierarchy viewer ──────────────────────────────────────────────────────
   //
-  // A read-only third task. It answers the questions the other two raise -
+  // A read-only task. It answers the questions the run tasks raise -
   // "which tags does Prune consider redundant", "why was that one left alone",
   // "where are the diamonds" - against the same graph they run on.
   //
@@ -2684,15 +3097,12 @@
   // hundred nodes, and drawing one needs a layout engine this repo has nowhere to
   // put: no build step, no bundler, no runtime dependencies. A tag DAG is also
   // *mostly* a forest, so the tree is the honest shape - and the handful of tags
-  // with several parents are marked rather than hidden. It shipped with Copy as DOT
-  // and Copy as Mermaid beside that, for anyone who did want a drawn graph in a tool
-  // built for it; they are gone, because the graphs they produced were not legible
-  // either.
+  // with several parents are marked rather than hidden.
 
   var TREE_ROW_CAP = 4000;   // rows rendered at once by a search; see renderSearch
 
-  var COUNTS_LABEL = 'Load counts';
-  var REFRESH_COUNTS_LABEL = 'Refresh counts';
+  var COUNTS_LABEL = 'Load Counts';
+  var REFRESH_COUNTS_LABEL = 'Rescan Counts';
 
   function TreeView(taskName) {
     this.taskName = taskName;
@@ -2712,27 +3122,29 @@
 
     var head = el('div', 'npt-head');
     this.headEl = head;
-    head.appendChild(el('div', 'npt-title', PLUGIN_SHORT_NAME + ' - ' + stripEllipsis(this.taskName)));
+    var foldTitle = head.appendChild(el('div', 'npt-title', PLUGIN_SHORT_NAME + ' - ' + stripEllipsis(this.taskName)));
     this.noteEl = el('div', 'npt-note',
       'Read-only. Nothing here writes anything. Badges reflect the exclusion filters ' +
       'currently set in the plugin settings.');
     head.appendChild(this.noteEl);
-    // Rows read "Hair Colour (45)" and badges read "2 children", so a number in
+    // Rows read "Hair Color [45]" and badges read "2 children", so a number in
     // brackets here is an id and a number outside them is a count. The inspector's
     // list headings follow the same rule - they say "Parents: 3", not "Parents (3)".
-    head.appendChild(el('div', 'npt-legend',
-      'Each row reads Tag name (id): the number in brackets is the tag\'s id, not a count. ' +
+    var foldPart1 = head.appendChild(el('div', 'npt-legend',
+      'Each row reads Tag name [id]: the number in brackets is the tag\'s id, not a count. ' +
       'Counts sit outside the brackets, in the badges to the right.'));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(foldTitle, [foldPart1], 'npt inspector');
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'npt-progress', 'Loading tags...');
+    this.progressEl = el('div', 'npt-progress', 'Loading tags…');
     this.modal.appendChild(this.progressEl);
 
     // Two different gestures, deliberately side by side. Find *navigates* - it takes
     // you to a tag and shows it where it lives, in context. Filter *reduces* - it
     // throws the tree away and lists the matches flat. Conflating them would cost
     // whichever half the user wanted this time.
-    var searchRow = el('div', 'npt-search');
+    var searchRow = el('div', 'npt-search npt-search-wraps');
 
     var findWrap = el('div', 'npt-find-wrap');
     var findBox = clearableInput('npt-find-input', 'npt-find-clear',
@@ -2746,16 +3158,53 @@
     });
     this.findEl.addEventListener('input', function () { self.find(false); });
     this.findEl.addEventListener('keydown', function (ev) {
-      // Enter walks to the next match, the way a find bar is expected to.
-      if (ev && (ev.key === 'Enter' || ev.keyCode === 13)) {
+      // Keys an IME is composing with are the IME's: its candidates are chosen with these very keys.
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
+      // Enter walks to the next match, the way a find bar is expected to - while there is one to walk to. With the box
+      // empty or matching nothing it is left for the box's list of recent finds (Core's `historyBox`), which takes a pick.
+      if (ev.key === 'Enter' || ev.keyCode === 13) {
+        if (!(self.findEl.value || '').trim() || (self.findMatches && !self.findMatches.length)) return;
         if (ev.preventDefault) ev.preventDefault();
-        self.find(true);
+        self.find(1);
+        return;
+      }
+      // ↓ and ↑ walk the matches while there are any; with none they are left to the list of recent finds, which ↓ opens
+      // (the user, 2026-10-28: "[next] [previous] (Arrow down/up) for search", the arrows split by state). Plain ones
+      // only: Shift+↑ selects text, and Alt+↓ is the browser's key to open the recent finds whatever the box holds.
+      var step = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0;
+      if (step && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && self.canStep()) {
+        if (ev.preventDefault) ev.preventDefault();
+        self.find(step);
       }
     });
+    this.findHistory = el('datalist');
+    this.findHistory.id = 'npt-find-history';
+    this.findEl.setAttribute('list', this.findHistory.id);
+    // COMPAT: a Core with no `historyBox`, where the box keeps the browser's own list (since GTTxCore 6.58.0); remove when the Core floor is 6.58.0.
+    if (typeof C.historyBox === 'function') C.historyBox(this.findEl, this.findHistory, true);
+    this.fillHistory(this.findHistory, storedHistory('find'));
+    findBox.wrap.appendChild(this.findHistory);
+    this.findEl.addEventListener('change', function () {
+      var kept = rememberHistory('find', self.findEl.value);
+      if (kept) self.fillHistory(self.findHistory, kept);
+    });
     this.findCountEl = el('span', 'npt-find-count', '');
+    this.findPrevBtn = button('\u25b2', 'npt-find-step npt-find-prev');
+    this.findNextBtn = button('\u25bc', 'npt-find-step npt-find-next');
+    // An arrow alone names nothing to a screen reader.
+    this.findPrevBtn.setAttribute('aria-label', 'Previous match');
+    this.findNextBtn.setAttribute('aria-label', 'Next match');
+    this.findPrevBtn.addEventListener('click', function () { self.find(-1); });
+    this.findNextBtn.addEventListener('click', function () { self.find(1); });
+    // Box, kept, arrows, counter (the user, 2026-10-28: "Make kept first, then the arrows, then the counters") - the
+    // counter last, so the width it keeps for its longest form pads the row's end, never a gap between controls.
     findWrap.appendChild(findBox.wrap);
+    findWrap.appendChild(this.keptBox('find', this.findHistory));
+    findWrap.appendChild(this.findPrevBtn);
+    findWrap.appendChild(this.findNextBtn);
     findWrap.appendChild(this.findCountEl);
     searchRow.appendChild(findWrap);
+    this.syncFindSteps();
 
     // Both icons only appear once there is something to clear, so neither reads as
     // a control that does something to the tree.
@@ -2769,11 +3218,13 @@
     this.filterHistory = el('datalist');
     this.filterHistory.id = 'npt-filter-history';
     this.searchEl.setAttribute('list', this.filterHistory.id);
-    this.fillFilterHistory(storedFilterHistory());
+    // COMPAT: a Core with no `historyBox`, where the box keeps the browser's own list (since GTTxCore 6.58.0); remove when the Core floor is 6.58.0.
+    if (typeof C.historyBox === 'function') C.historyBox(this.searchEl, this.filterHistory, true);
+    this.fillHistory(this.filterHistory, storedHistory('filter'));
     filterBox.wrap.appendChild(this.filterHistory);
     this.searchEl.addEventListener('change', function () {
-      var kept = rememberFilter(self.searchEl.value);
-      if (kept) self.fillFilterHistory(kept);
+      var kept = rememberHistory('filter', self.searchEl.value);
+      if (kept) self.fillHistory(self.filterHistory, kept);
     });
     this.searchEl.addEventListener('input', function () {
       self.setQuery(self.searchEl.value || '');
@@ -2783,7 +3234,10 @@
       self.setQuery('');
       if (self.searchEl.focus) self.searchEl.focus();
     });
-    searchRow.appendChild(filterBox.wrap);
+    var filterWrap = el('div', 'npt-filter-wrap');
+    filterWrap.appendChild(filterBox.wrap);
+    filterWrap.appendChild(this.keptBox('filter', this.filterHistory));
+    searchRow.appendChild(filterWrap);
     this.modal.appendChild(searchRow);
 
     var split = el('div', 'npt-split');
@@ -2794,24 +3248,38 @@
     this.modal.appendChild(split);
 
     var foot = el('div', 'npt-foot');
-    this.expandBtn = button('Expand all', 'npt-expand');
-    this.collapseBtn = button('Collapse all', 'npt-collapse');
+    this.expandBtn = button('Expand All', 'npt-expand');
+    this.collapseBtn = button('Collapse All', 'npt-collapse');
     this.countsBtn = button(COUNTS_LABEL, 'npt-counts');
-    this.countsBtn.title = 'Fetch how many scenes, images, galleries and performers ' +
-      'carry each tag, and show them as a badge on every row. One query over the whole ' +
-      'tag list, so it is asked for rather than loaded with the tree; counts are for the ' +
-      'tag itself, not for it plus everything under it. Click again to re-fetch.';
+    this.countsBtn.title = '# Fetch how many scenes, images, galleries and performers carry each tag\nThen show them as a badge on every row. ' +
+      'Counts are for the tag itself, **not** for it plus everything under it.\n' +
+      '---\n' +
+      'One query over the whole tag list, so it is asked for rather than loaded with the tree. Click again to re-fetch.';
+    this.copyViewBtn = button('Copy View', 'npt-copy-view');
+    this.copyViewBtn.title = '# Copy the tree as it is drawn now\nThe open branches, or the filter\'s matches - as text: ' +
+      'one tag per line, indented by depth, with its badges after it.';
+    this.rescanBtn = button('Rescan', 'npt-rescan');
+    this.rescanBtn.title = '# Read the tag tree, this plugin\'s settings and the synthetic tag marks again\n' +
+      'For changes made in another tab since this opened.\n' +
+      'Kept :: open branches, the selected tag, the find and filter boxes and the scroll position\n' +
+      'Fetched again :: counts, if loaded';
     this.closeBtn = button('Close', 'npt-close');
-    this.expandBtn.title = 'Open every branch of the tree, so each tag shows its children.';
-    this.collapseBtn.title = 'Fold every branch of the tree back to its top-level tags.';
-    this.closeBtn.title = 'Close the hierarchy. It only reads, so there is nothing to save.';
+    this.expandBtn.title = '# Open every branch of the tree, so each tag shows its children\nWith a tag selected: open ' +
+      'only the branches leading to it, under each of its parents, and everything under it.';
+    this.collapseBtn.title = '# Fold every branch of the tree back to its top-level tags\nWith a tag selected: fold ' +
+      'everything but the branches leading to it, under each of its parents; the tag stays open, its own branches folded.';
+    this.closeBtn.title = '# Close the hierarchy\nIt only reads, so there is nothing to save.';
 
     this.expandBtn.addEventListener('click', function () { self.expandAll(true); });
     this.collapseBtn.addEventListener('click', function () { self.expandAll(false); });
     this.countsBtn.addEventListener('click', function () { self.loadCounts(); });
+    this.copyViewBtn.addEventListener('click', function () { self.copyView(); });
+    this.rescanBtn.addEventListener('click', function () { self.load(true); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
 
-    [this.expandBtn, this.collapseBtn, this.countsBtn, this.closeBtn]
+    // The footer's one order (`.docs/decisions/dialog-chrome.md`; the user, 2026-11-23, the UI audit's A4): the write, the
+    // way out, Stop, Undo, Rescan, Copy Log, Save Log, the dialog's own extras, then the selection pair at the right.
+    [this.closeBtn, this.rescanBtn, this.copyViewBtn, this.countsBtn, this.expandBtn, this.collapseBtn]
       .forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
@@ -2823,7 +3291,7 @@
 
   // Warns and gates nothing. Nothing here writes, so there is nothing to hold back -
   // but the badges and the inspector answer "what would Prune do with this tag" out
-  // of the filter rules in *this* script, so a stale tab explains the old behaviour
+  // of the filter rules in *this* script, so a stale tab explains the old behavior
   // with complete confidence. That is the confusion worth heading off, and it is
   // likeliest in a tab left open from before the update rather than the one the user
   // just reloaded.
@@ -2849,9 +3317,13 @@
     return !!this.graph;
   };
 
-  // Jumps to a match and centres it, rather than reducing the tree to matches.
-  // `next` walks to the following match; typing restarts from the first.
-  TreeView.prototype.find = function (next) {
+  // Jumps to a match and centers it, rather than reducing the tree to matches.
+  // `step` 1 walks to the following match, -1 to the one before, both wrapping; typing
+  // restarts from the first. A stop is a place a match is drawn: a tag under several parents is one stop under each,
+  // in the ◆ badge's order - where its sub-tags are drawn first - and a parent in a cycle, never walked into, is none
+  // (the user, 2026-10-28: "▲/▼ to move through multiple instances of multi-parents too"). The counter counts tags,
+  // and adds the place while it is on one of several: `3 of 17 · ◆ 2 of 3`.
+  TreeView.prototype.find = function (step) {
     if (!this.ready()) return;
     var raw = (this.findEl.value || '').trim();
     var q = raw.toLowerCase();
@@ -2860,32 +3332,83 @@
       this.findMatches = null;
       this.findQuery = '';
       this.findCountEl.textContent = '';
+      this.findCountEl.title = '';
+      this.syncFindSteps();
       return;
     }
 
+    var g = this.graph;
     if (this.findQuery !== q || !this.findMatches) {
-      var g = this.graph, hits = [], id;
+      var hits = [], id, stops = [];
       for (id in g.byId) {
         if (!hasOwn(g.byId, id)) continue;
         if (((g.byId[id].name) || '').toLowerCase().indexOf(q) !== -1) hits.push(id);
       }
-      this.findMatches = this.sortIds(hits);
+      this.sortIds(hits).forEach(function (tid, tag) {
+        var places = this.sortIds(g.parentsOf(tid)).filter(function (pid) { return !g.cyclic[pid]; });
+        if (places.length < 2) places = [null];
+        places.forEach(function (under, i) {
+          stops.push({ id: tid, under: under, tag: tag, place: i + 1, places: places.length });
+        });
+      }, this);
+      this.findMatches = stops;
+      this.findTags = hits.length;
       this.findQuery = q;
       this.findIndex = 0;
-    } else if (next) {
-      this.findIndex = (this.findIndex + 1) % this.findMatches.length;
+    } else if (step && this.findMatches.length) {
+      var n = this.findMatches.length;
+      this.findIndex = (this.findIndex + (step < 0 ? n - 1 : 1)) % n;
     }
+    this.syncFindSteps();
 
     if (!this.findMatches.length) {
       this.findCountEl.textContent = 'no match';
+      this.findCountEl.title = '';
       return;
     }
-    this.findCountEl.textContent = (this.findIndex + 1) + ' of ' + this.findMatches.length;
+    var at = this.findMatches[this.findIndex];
+    this.findCountEl.textContent = (at.tag + 1) + ' of ' + this.findTags +
+      (at.places > 1 ? ' \u00b7 \u25c6 ' + at.place + ' of ' + at.places : '');
+    this.findCountEl.title = '# Tag ' + (at.tag + 1) + ' of the ' + this.findTags + ' whose name contains it' +
+      (at.places > 1 ? '\nShown here under parent ' + at.place + ' of its ' + at.places + ', ' + C.tipEsc(tagLabel(g, at.under)) + '.' : '');
 
-    this.jumpTo(this.findMatches[this.findIndex], null);
+    this.jumpTo(at.id, at.under);
   };
 
-  // The one navigation primitive: open the path, select, redraw, centre. `under`
+  // Whether ↓/↑ and ▲/▼ have places to walk: text in the Find box and, once worked out, two stops or more - one would
+  // only land on itself (the user, 2026-10-28: "disable the arrows when applicable"). Unworked - after a Rescan -
+  // counts as some: the first step works them out.
+  TreeView.prototype.canStep = function () {
+    return this.ready() && !!(this.findEl.value || '').trim() && (!this.findMatches || this.findMatches.length > 1);
+  };
+
+  TreeView.prototype.syncFindSteps = function () {
+    var on = this.canStep(), why = !this.ready() ? 'The tag tree has not loaded.'
+      : !(this.findEl.value || '').trim() ? 'Type part of a tag\'s name in the box first.'
+      : this.findMatches && this.findMatches.length === 1 ? '# Only one tag name contains it, drawn in one place\nThere is nowhere else to go.'
+      : 'No tag name contains it.';
+    this.findPrevBtn.disabled = this.findNextBtn.disabled = !on;
+    this.findPrevBtn.title = on ? '# Go to the previous place a match is drawn (`\u2191`)\nA tag under several parents is ' +
+      'under each in turn - wrapping round from the first to the last.' : why;
+    this.findNextBtn.title = on ? '# Go to the next place a match is drawn (`\u2193` or `Enter`)\nA tag under several parents is ' +
+      'under each in turn - wrapping round from the last to the first.' : why;
+  };
+
+  // The tag that keeps `id` by Orphan Cleanup's custom field - itself or the nearest above it (Core's `fieldKeeper`,
+  // as OC's scan asks) - or null; once per tag per load.
+  TreeView.prototype.keeperOf = function (id) {
+    var g = this.graph, field = this.keepField;
+    if (!field || !g) return null;
+    if (!hasOwn(this.keeps, id)) {
+      this.keeps[id] = C.fieldKeeper(id, function (x) { return g.parentsOf(x); }, function (x) {
+        var f = (g.byId[x] || {}).custom_fields;
+        return !!f && typeof f === 'object' && hasOwn(f, field);
+      });
+    }
+    return this.keeps[id];
+  };
+
+  // The one navigation primitive: open the path, select, redraw, center. `under`
   // picks *which* occurrence of a multi-parent tag to land on - the row drawn
   // beneath that parent - so a jump can name a branch and not just a tag. Find
   // passes null, meaning "wherever it lives", which is its primary parent.
@@ -2936,8 +3459,28 @@
     }
   };
 
-  TreeView.prototype.fillFilterHistory = function (entries) {
-    var list = this.filterHistory;
+  // The `kept` box beside a find or filter box: how many of its recent entries it keeps. On `change` alone - an `input`
+  // per keystroke would cut the list to 1 on the way to typing 15.
+  TreeView.prototype.keptBox = function (box, list) {
+    var self = this, wrap = el('label', 'npt-histkept');
+    var n = el('input', 'npt-histkept-input npt-histkept-' + box);
+    n.type = 'number';
+    n.min = '0';
+    n.max = String(HISTORY_MAX);
+    n.value = String(historyKept(box));
+    wrap.title = n.title = '# How many previous ' + (box === 'find' ? 'finds' : 'filters') + ' the box offers back as you type\n' +
+      'In this browser, at most `' + HISTORY_MAX + '`.\n' +
+      '!! Zero keeps none - and setting it to zero also throws away the ones already kept, which is how the list is cleared.';
+    n.addEventListener('change', function () {
+      self.fillHistory(list, setHistoryKept(box, n.value));
+      n.value = String(historyKept(box));
+    });
+    wrap.appendChild(el('span', null, 'kept'));
+    wrap.appendChild(n);
+    return wrap;
+  };
+
+  TreeView.prototype.fillHistory = function (list, entries) {
     if (!list) return;
     while (list.firstChild) list.removeChild(list.firstChild);
     entries.forEach(function (t) {
@@ -2972,23 +3515,54 @@
     if (_active === this) _active = null;
   };
 
-  TreeView.prototype.load = function () {
+  // `keep` is a Rescan: the same reads, but the reader's place survives them. A branch
+  // or selection whose tag is gone is dropped; a root that is new opens, as on first load.
+  TreeView.prototype.load = function (keep) {
     var self = this;
+    if (this._loading) return;
+    this._loading = true;
+    this.rescanBtn.disabled = true;
+    if (keep) this.progressEl.textContent = 'Rescanning tags…';
     loadSettings(true).then(function (loaded) {
       self.settings = loaded.settings;
-      return gqlRequest(tagQuery(self.settings, true), null);
-    }).then(function (data) {
+      // The synthetic marks come from the marks plugin's own copy of the tags, kept up to a minute: read with ours, or
+      // a stash-id added in another tab leaves its tag marked personal through every Rescan.
+      // The field Orphan Cleanup keeps by, from OC itself: '' with its filter off, or OC absent or failing.
+      var oc = (coop().api || {}).OrphanCleanup;
+      var field = oc && typeof oc.keepField === 'function'
+        ? Promise.resolve().then(function () { return oc.keepField(); }).then(null, function () { return ''; }) : '';
+      return Promise.all([gqlRequest(tagQuery(self.settings, true), null), tagMarksRefresh(), field]);
+    }).then(function (res) {
+      var data = res[0];
+      self.keepField = String(res[2] || '');
+      self.keeps = {};
       var tags = ((data.findTags || {}).tags) || [];
+      var oldRoots = keep && self.roots ? self.roots : [];
+      var top = self.treeEl.scrollTop;
       self.graph = buildGraph(tags);
       self.graph.warmAll();
       self.filters = makeFilters(self.settings, self.graph);
       self.roots = self.computeRoots();
       // Top level open, everything below it closed: a four-level namespace scheme
       // renders in a screenful instead of thousands of rows.
-      self.roots.forEach(function (id) { self.expanded[id] = true; });
+      self.roots.forEach(function (id) { if (oldRoots.indexOf(id) === -1) self.expanded[id] = true; });
+      Object.keys(self.expanded).forEach(function (id) { if (!hasOwn(self.graph.byId, id)) delete self.expanded[id]; });
+      if (self.selected && !hasOwn(self.graph.byId, self.selected)) self.selected = null;
+      self.findMatches = null;   // the next Enter in Find searches the new tree
+      self.syncFindSteps();
       self.render();
+      if (keep) self.treeEl.scrollTop = top;
+      // Show in Tag Hierarchy's tag, selected and in view, under its first parent.
+      if (self.jumpOnLoad && hasOwn(self.graph.byId, self.jumpOnLoad)) self.jumpTo(self.jumpOnLoad, null);
+      self.jumpOnLoad = null;
+      self._loading = false;
+      self.rescanBtn.disabled = false;
+      if (keep && self.counts) self.loadCounts();
     }, function (e) {
-      self.progressEl.textContent = 'Could not load tags: ' + (e && e.message ? e.message : e);
+      self._loading = false;
+      self.rescanBtn.disabled = false;
+      self.progressEl.textContent = (keep ? 'Could not rescan tags: ' : 'Could not load tags: ') +
+        (e && e.message ? e.message : e);
     });
   };
 
@@ -3026,16 +3600,37 @@
     return parents.length ? parents[0] : null;
   };
 
+  // With a tag selected, both keep to its lines (the user, 2026-10-28): Expand All opens every branch leading to it -
+  // under each of its parents, a diamond's too - and everything under it, leaving the rest as it is; Collapse All folds
+  // everything else and its own branches, leaving it open where those paths lead.
   TreeView.prototype.expandAll = function (open) {
     if (!this.ready()) return;
-    var g = this.graph, id;
-    this.expanded = {};
-    if (open) {
+    var g = this.graph, id, sel = this.selected && hasOwn(g.byId, this.selected) ? this.selected : null;
+    if (!sel || !open) this.expanded = {};
+    if (sel) {
+      var anc = g.ancestorsOf(sel);
+      for (id in anc) if (hasOwn(anc, id)) this.expanded[id] = true;
+      this.expanded[sel] = true;
+      if (open) this.descendantsOf(sel).forEach(function (d) { this.expanded[d] = true; }, this);
+    } else if (open) {
       for (id in g.byId) if (hasOwn(g.byId, id)) this.expanded[id] = true;
     } else {
       this.roots.forEach(function (rid) { this.expanded[rid] = true; }, this);
     }
     this.render();
+    if (sel) this.centerOn(sel, null);
+  };
+
+  // What the tree shows, as text: each drawn row, indented by depth, its badges after it.
+  TreeView.prototype.copyView = function () {
+    if (!this.ready()) return;
+    var self = this, lines = this.query ? ['Filter: "' + this.query + '"'] : [], rows = this.treeEl.childNodes;
+    for (var i = 0; i < rows.length; i++) if (rows[i]._nptCopy != null) lines.push(rows[i]._nptCopy);
+    copyToClipboard(lines.join('\n'), function (ok) {
+      holdWidth(self.copyViewBtn);
+      self.copyViewBtn.textContent = ok ? 'Copied' : 'Failed';
+      setTimeout(function () { self.copyViewBtn.textContent = 'Copy View'; }, 2000);
+    });
   };
 
   // ── Rendering ─────────────────────────────────────────────────────────────
@@ -3092,6 +3687,25 @@
     return shown;
   };
 
+  // An outlined shield with a line down its middle, unfilled (the user, 2026-10-29), in the badge's color.
+  var SHIELD_SVG = '<svg viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M8 1.2l6.2 2.4v4.8c0 4-2.6 6.8-6.2 ' +
+    '8.4C4.4 15.2 1.8 12.4 1.8 8.4V3.6zM8 1.2v15.6"/></svg>';
+  function shieldIcon() {
+    var s = el('span', 'npt-shield');
+    s.innerHTML = SHIELD_SVG;
+    return s;
+  }
+
+  // A `blockReason` in words, for the ⛔ tooltip: which Exclusion Filter, or why neither task touches the tag.
+  // `dir` 'Add' or 'Remove', the pair of settings it comes from.
+  function protectionWhy(reason, dir) {
+    if (reason === 'Ignore Auto Tag') return 'it is set to Ignore Auto Tag, and Never Add or Remove Tags Set to Ignore Auto Tag is on in the Exclusion Filters';
+    if (reason === 'name filter') return 'its name contains a term of Never ' + dir + ' Tags Whose Name Contains, in the Exclusion Filters';
+    if (/^custom field /.test(reason)) return 'it carries the ' + reason + ' that Never ' + dir + ' Tags Marked via This Custom Field names, in the Exclusion Filters';
+    if (reason === 'in a hierarchy cycle') return 'it is in a hierarchy cycle, which neither task touches';
+    return reason;
+  }
+
   TreeView.prototype.renderRow = function (id, depth, under, repeat) {
     var self = this;
     var g = this.graph;
@@ -3102,13 +3716,16 @@
     var row = el('div', 'npt-row' + (this.selected === id ? ' npt-row-sel' : ''));
     row.style = 'padding-left:' + (depth * 1.1) + 'rem';
 
-    var twisty = el('span', 'npt-twisty',
+    var twisty = el('span', 'npt-twisty gttx-twisty',
       (repeat || g.cyclic[id] || !kids.length) ? '  ' : (this.expanded[id] ? '▾ ' : '▸ '));
     if (kids.length && !repeat && !g.cyclic[id]) {
+      foldable(twisty, !!this.expanded[id], this.expanded[id] ? 'Fold its sub-tags away.' : 'Show the sub-tags under it.');
       twisty.addEventListener('click', function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         self.expanded[id] = !self.expanded[id];
         self.render();
+        // The list was drawn anew: the keyboard stays on this arrow.
+        if (self.rowNodes[id]) self.rowNodes[id].firstChild.focus({ preventScroll: true });
       });
     }
     row.appendChild(twisty);
@@ -3116,7 +3733,7 @@
     // ask: brackets are the tag's id, the same id the run logs it under. It
     // also carries the aliases and description, which is what answers "is this the
     // tag I think it is" without leaving the viewer for the tag page.
-    var nameEl = el('span', 'npt-tag-name', (t.name || 'unknown') + ' (' + id + ')');
+    var nameEl = el('span', 'npt-tag-name', idCut(tagCaption(g, id), id));
     // Through `tagTip`, which draws it as a `title` and reopens it as a box with the
     // tag's picture above it wherever the tag has one.
     tagTip(nameEl, id, tagTooltip(t, id, 'unknown'));
@@ -3129,8 +3746,9 @@
       // cannot be followed is half a pointer.
       badges.push({
         cls: 'npt-b-repeat npt-b-act',
-        text: '↩ shown under ' + tagLabel(g, this.primaryParent(id)),
-        title: 'Jump to where this tag is drawn in full',
+        text: '↩ branch under ' + tagLabel(g, this.primaryParent(id)),
+        title: '# This tag has more than one parent\nIts sub-tags are drawn only under its first parent, ' +
+          C.tipEsc(tagLabel(g, this.primaryParent(id))) + '. Jump to where this tag\'s sub-tags are drawn.',
         act: function () { self.jumpTo(id, self.primaryParent(id)); },
       });
     }
@@ -3145,20 +3763,50 @@
       badges.push({
         cls: 'npt-b-diamond npt-b-act',
         text: '◆ ' + parents.length + ' parents',
-        title: 'Parents: ' + sorted.map(function (pid) { return tagLabel(g, pid); }).join(', ') +
-          '\nJump to it under ' + tagLabel(g, next),
+        // Laid out by Core, the name before its value a row (the user, 2026-11-18: "make the 'Tag' and 'Reason:' a different font to distinguish from the following values? Do same in
+        // other places with name value"; "do scope (b)").
+        title: '# ' + C.tipEsc('Jump to it under ' + tagLabel(g, next)) + '\nParents :: ' + C.tipEsc(sorted.map(function (pid) { return tagLabel(g, pid); }).join(', ')),
         act: function () { self.jumpTo(id, next); },
       });
     }
-    var prot = this.filters.protections(id);
-    if (prot.remove) badges.push({ cls: 'npt-b-prot', text: '⛔ never removed: ' + prot.remove });
-    if (prot.add) badges.push({ cls: 'npt-b-prot', text: '⛔ never added: ' + prot.add });
-    if (!kids.length) badges.push({ cls: 'npt-b-dim', text: 'leaf' });
+    // ⛔ alone, what it means and why on hover (the user, 2026-10-29); a copied row keeps the words.
+    var prot = this.filters.protections(id), never = [];
+    if (prot.remove) never.push('Never removed :: Prune leaves this tag on every entity carrying it, even beside a tag under it ' +
+      'that already implies it.', 'Why :: ' + C.tipEsc(protectionWhy(prot.remove, 'Remove')) + '.');
+    if (prot.add) never.push('Never added :: Roll-Up never adds this tag to an entity as the parent of a tag it carries.',
+      'Why :: ' + C.tipEsc(protectionWhy(prot.add, 'Add')) + '.');
+    if (never.length) {
+      badges.push({ cls: 'npt-b-prot', text: '⛔', title: '# Protected\n' + never.join('\n'),
+        copy: [prot.remove ? '⛔ never removed: ' + prot.remove : '', prot.add ? '⛔ never added: ' + prot.add : '']
+          .filter(Boolean).join(' | ') });
+    }
+    // Kept by Orphan Cleanup's custom field, on the tag or above it (the user, 2026-10-29): a drawn shield, red on a
+    // leaf - the tags a cleanup would otherwise take - and faint on the rest; the tooltip names the cause.
+    var keeper = this.keeperOf(id);
+    if (keeper) {
+      badges.push({
+        cls: 'npt-b-keep' + (kids.length ? '' : ' npt-b-keepleaf'), text: '', shield: true, copy: '🛡 kept by Orphan Cleanup',
+        title: '# Kept by Orphan Cleanup\n' + (keeper === id ? 'This tag carries the custom field ' + C.tipEsc(this.keepField) +
+          ', which keeps it and every tag under it' : 'Under ' + C.tipEsc(tagLabel(g, keeper)) + ', which carries the custom field ' +
+          C.tipEsc(this.keepField)) + ', so no scan lists it as an orphan.',
+      });
+    }
+    // Core's leaf (the user, 2026-10-29), the word in a copied row.
+    if (!kids.length) badges.push({ cls: 'npt-b-dim', text: '', leaf: true, copy: 'leaf', title: 'A leaf: no tag under it.' });
     else badges.push({ cls: 'npt-b-dim', text: plural(kids.length, 'child', 'children') });
-    if (this.counts && hasOwn(this.counts, id)) badges.push({ cls: 'npt-b-dim', text: this.counts[id] });
+    if (this.counts && hasOwn(this.counts, id)) {
+      var orphan = this.counts[id] === 'unused' && !kids.length;
+      badges.push({ cls: 'npt-b-dim', text: this.counts[id] + (orphan ? ', orphan' : ''), title: orphan ? '# Nothing carries this tag and ' +
+        'no tag is under it\nOrphan Cleanup lists it, unless its **Exclusion Filters** leave it out.' : '' });
+    }
 
+    // The twisty's blank is two no-break spaces, which a text editor shows as something else.
+    row._nptCopy = new Array(depth + 1).join('  ') + twisty.textContent.replace(/\u00a0/g, ' ') + (t.name ? tagText(t.name, id) : 'unknown') +
+      ' [' + id + ']' + badges.map(function (b) { return ' | ' + (b.copy || b.text); }).join('');
     badges.forEach(function (b) {
       var node = el('span', 'npt-badge ' + b.cls, b.text);
+      if (b.shield) node.appendChild(shieldIcon());
+      if (b.leaf) node.appendChild(C.leafGlyph(b.title));
       if (b.title) node.title = b.title;
       if (b.act) {
         node.addEventListener('click', function (ev) {
@@ -3218,13 +3866,15 @@
     function list(label, ids) {
       if (!ids.length) return;
       // "Parents: 3", not "Parents (3)". Every other bracketed number in this dialog
-      // is a id, and a heading that broke the rule read as the tag with id 3.
+      // is an id, and a heading that broke the rule would read as the tag with id 3.
       line('npt-i-label', label + ': ' + ids.length);
       var body = el('div', 'npt-i-body');
       var capped = ids.slice(0, 24);
       capped.forEach(function (tid, i) {
-        var link = el('span', 'npt-i-link', tagLabel(g, tid));
-        link.title = 'Jump to this tag';
+        var link = el('span', 'npt-i-link');
+        link.appendChild(tagDecor(el('span', null, idCut(tagCaption(g, tid), tid)), tid));
+        link.appendChild(el('span', null, ' ↖'));
+        link.title = 'Show this tag in the tree on the left';
         link.addEventListener('click', function () { self.jumpTo(tid, null); });
         body.appendChild(link);
         if (i < capped.length - 1) body.appendChild(el('span', null, ', '));
@@ -3241,12 +3891,42 @@
     // ᝯㄝₓ Core's own setting is what decides otherwise, for every link in this repo.
     // An `<a>` rather than a click handler, so middle-click and ctrl-click do what
     // they do everywhere else.
-    var title = el('a', 'npt-i-title', tagLabel(g, id));
+    var title = el('a', 'npt-i-title');
+    title.appendChild(tagDecor(el('span', null, idCut(tagCaption(g, id), id)), id));
+    title.appendChild(el('span', null, ' 🔗'));
     title.href = '/tags/' + id;
     title.target = linkTarget();
     title.rel = 'noreferrer';
     title.title = 'Open this tag' + (linkTarget() ? ' in a new tab' : '');
     this.inspectEl.appendChild(title);
+
+    // What the row's tooltip says, whole: the picture (Core's, cached, Stash's placeholder none), every alias, the
+    // description, and the custom fields. A picture answering after another tag was selected lands in a detached box.
+    var t = g.byId[id], pic = el('div', 'npt-i-pic');
+    this.inspectEl.appendChild(pic);
+    tagTipImage(id).then(function (src) {
+      if (!src) return;
+      var img = el('img');
+      img.src = src;
+      img.alt = '';
+      pic.appendChild(img);
+    });
+    var aliases = (t.aliases || []).filter(function (a) { return !!a; });
+    if (aliases.length) {
+      line('npt-i-label', 'Aliases: ' + aliases.length);
+      line('npt-i-body', aliases.join(', '));
+    }
+    if (t.description) {
+      line('npt-i-label', 'Description');
+      line('npt-i-body', t.description);
+    }
+    var cf = t.custom_fields || {}, cfKeys = Object.keys(cf).sort();
+    if (cfKeys.length) {
+      line('npt-i-label', 'Custom fields: ' + cfKeys.length);
+      line('npt-i-body', cfKeys.map(function (k) {
+        return k + ': ' + (cf[k] !== null && typeof cf[k] === 'object' ? JSON.stringify(cf[k]) : String(cf[k]));
+      }).join('\n'));
+    }
 
     var anc = [], k, ancMap = g.ancestorsOf(id);
     for (k in ancMap) if (hasOwn(ancMap, k)) anc.push(k);
@@ -3290,19 +3970,18 @@
   // everything under it, and relying on the server's default would leave the number
   // ambiguous.
   //
-  // The button says what a click *does*, before and after: 'Load counts' while there
-  // are none, 'Refresh counts' once there are. It shipped saying 'Counts loaded' -
-  // a status, on the one control whose caption a user reads to find out whether it is
-  // still worth pressing, and pressing it does still fetch them again.
+  // The button says what a click *does*, before and after: 'Load Counts' while there
+  // are none, 'Rescan Counts' once there are - never a status, on the one control whose
+  // caption a user reads to find out whether it is still worth pressing.
   TreeView.prototype.loadCounts = function () {
     var self = this;
     if (!this.ready() || this._countsBusy) return;
     this._countsBusy = true;
-    this.countsBtn.textContent = 'Loading...';
+    this.countsBtn.textContent = 'Loading…';
     gqlRequest(
       'query NPTTagCounts { findTags(filter: { per_page: -1 }) { tags { id ' +
-      'scene_count(depth: 0) image_count(depth: 0) gallery_count(depth: 0) ' +
-      'performer_count(depth: 0) } } }', null
+      'scene_count(depth: 0) scene_marker_count(depth: 0) image_count(depth: 0) gallery_count(depth: 0) ' +
+      'performer_count(depth: 0) studio_count(depth: 0) group_count(depth: 0) } } }', null
     ).then(function (data) {
       var tags = ((data.findTags || {}).tags) || [];
       self.counts = {};
@@ -3312,6 +3991,10 @@
         if (t.image_count) parts.push(t.image_count + ' images');
         if (t.gallery_count) parts.push(t.gallery_count + ' galleries');
         if (t.performer_count) parts.push(t.performer_count + ' performers');
+        // What Orphan Cleanup counts too, so "unused" means what it does there.
+        if (t.scene_marker_count) parts.push(t.scene_marker_count + ' markers');
+        if (t.studio_count) parts.push(t.studio_count + ' studios');
+        if (t.group_count) parts.push(t.group_count + ' groups');
         self.counts[t.id] = parts.length ? parts.join(' · ') : 'unused';
       });
       self.countsBtn.textContent = REFRESH_COUNTS_LABEL;
@@ -3327,42 +4010,33 @@
     });
   };
 
-  // The graph exports (Copy as DOT / Copy as Mermaid) are gone. They
-  // emitted valid Graphviz and Mermaid for the selection or the whole DAG, and the
-  // drawn result was unreadable at real library size - which is the same reason this
-  // dialog is a tree and not a node-link graph in the first place. Reintroducing them
-  // needs an answer to legibility, not another output format.
-
   // ── Auto normalize on entity updates ──────────────────────────────────────
   //
-  // The two tasks answer "normalize my whole library, once". These two settings
-  // answer "and keep it that way": every entity Stash saves is re-normalized in the
+  // The run tasks answer "normalize my whole library, once". The auto-mode setting
+  // answers "and keep it that way": every entity Stash saves is re-normalized in the
   // chosen direction, immediately, with no dialog.
   //
   // That is a deliberate departure from everything else in this plugin, where
-  // nothing is written without a plan on screen and a Proceed. Auto-Prune deletes
+  // nothing is written without a plan on screen and an Apply N Changes. Auto-Prune deletes
   // tag assignments silently, one save at a time, and there is no dialog Undo out
   // here, because there is no dialog to hang one on - each save's writes are one run
   // in ᝯㄝₓ Core's Undo History, and that is the only way back. The setting
   // descriptions say so; do not soften them.
   //
   // Which entity-types are covered, and in which direction, is the one auto-mode
-  // string - so a type is off, pruned or rolled up on its own. The all-off default
-  // carries over unchanged: a fresh install reacts to nothing until the user has said
+  // string - so a type is off, pruned or rolled up on its own. Every type starts Off:
+  // a fresh install reacts to nothing until the user has said
   // which types they have thought about, and the task dialog starts from the same
   // answer rather than from a second list that could disagree with it.
   //
-  // Three things keep this from eating a library:
+  // Four things keep this from eating a library:
   //
-  // 1. Prune and Roll-Up are exact inverses, and a type carries exactly one of them,
-  //    so the incoherent combination the two global booleans allowed cannot be
-  //    expressed any more. That is the point of the tri-state: the old pair had four
-  //    combinations for three meanings, and the fourth had to be documented as a
-  //    no-op and warned about on the settings page.
-  // 2. guarded() stops our own writes - auto or task - from re-entering.
+  // 1. Prune and Roll-Up are exact inverses, and a type carries exactly one of them:
+  //    the tri-state cannot express both at once.
+  // 2. Our own writes - auto or task - are told by their name (`mutation NPT_…`) and never re-enter.
   // 3. A lease, so *other* reactive plugins stand down while we write. This is what
   //    keeps the sibling's auto-merge from bouncing our prune straight back.
-  // 4. A per-entity cooldown, for when 3 is not honoured. A plugin older than the
+  // 4. A per-entity cooldown, for when 3 is not honored. A plugin older than the
   //    protocol, or a server-side `hooks:` plugin that never sees this window, can
   //    still write back the tags we removed; without the cooldown, prune and that
   //    plugin ping-pong over one entity for as long as the tab is open. After we
@@ -3383,9 +4057,8 @@
   var AUTO_MODES_NAME = 'Auto-mode per entity-type';
 
   // Settings are re-read on demand and cached, rather than polled on a timer the way
-  // the sibling does. The tasks were this plugin's only entry point until now, so
-  // there is no main loop to hang a poll off, and an idle tab should cost nothing:
-  // this way a library nobody is editing issues no queries at all.
+  // the sibling does: an idle tab should cost nothing, and this way a library nobody
+  // is editing issues no queries at all.
   var _autoSettings = null, _autoSettingsAt = 0, _autoSettingsPending = null;
 
   function invalidateAutoSettings() {
@@ -3416,7 +4089,7 @@
   // The hierarchy is the expensive read - every tag in the library - and it changes
   // far less often than entities do, so it is cached for longer and invalidated
   // outright whenever a tag mutation goes past (see the fetch wrapper). Without that
-  // invalidation a newly created parent would not be honoured for a minute.
+  // invalidation a newly created parent would not be honored for a minute.
   var _autoGraph = null, _autoGraphAt = 0, _autoGraphPending = null, _autoGraphGen = 0;
 
   // A read already in flight was asked before the mutation, so it is not kept either: it still
@@ -3426,7 +4099,22 @@
     _autoGraphAt = 0;
     _autoGraphPending = null;
     _autoGraphGen++;
+    reprobeSoon();
   }
+
+  // **The page in view is planned again once the drops have gone quiet**, a second after the last (the user, 2026-11-28: read
+  // "right after a drop"): its buttons then count against the hierarchy as it is, and the read is over before the next page
+  // wants it. Quiet, because a bulk edit of tags tells of every write and each read is the whole hierarchy.
+  var REPROBE_QUIET_MS = 1000;
+  var _reprobeTimer = null;
+  function reprobeSoon() {
+    if (_reprobeTimer) clearTimeout(_reprobeTimer);
+    _reprobeTimer = setTimeout(function () { _reprobeTimer = null; entityCheck = null; entityButtonsTick(); }, REPROBE_QUIET_MS);
+  }
+
+  // A tag written by anything - another plugin, another tab - leaves the hierarchy held here out of date (the UI audit's F16,
+  // 2026-11-23): dropped, and read again by whoever next asks.
+  if (typeof C.onWritten === 'function') C.onWritten(function (w) { if (w.types.indexOf('Tag') !== -1) invalidateAutoGraph(); });
 
   function autoGraph(settings) {
     var now = Date.now();
@@ -3470,7 +4158,7 @@
     });
   }
 
-  // Auto-mode's console lines carry the same "Name" (id) shape as the dialog's, and
+  // Auto-mode's console lines carry the same "Name" [id] shape as the dialog's, and
   // out here there is no head to put the legend in - so it is said once, before the
   // first line the user ever sees, rather than on every line or not at all. The flag
   // is module-scoped because autoSink() returns a fresh object per reaction.
@@ -3526,17 +4214,18 @@
     if (!_autoExcludeWarned) {
       _autoExcludeWarned = true;
       console.warn('[npt] ' + excl.why + ', so the ' +
-        '"Exclude entities carrying this tag" filter cannot be applied. Auto-mode is doing ' +
+        '"Exclude Entities Carrying This Tag" filter cannot be applied. Auto-mode is doing ' +
         'nothing until that setting is fixed or cleared.');
     }
     return false;
   }
 
   function autoNormalize(type, ids, leased) {
-    var wanted = [];
+    var wanted = [], seen = {};
+    // A map, not `indexOf`: a bulk edit of 20,000 froze the page for a quarter second (review 2026-11-02).
     ids.forEach(function (id) {
       var sid = String(id);
-      if (sid && !cooledDown(type, sid) && wanted.indexOf(sid) === -1) wanted.push(sid);
+      if (sid && !seen[sid] && !cooledDown(type, sid)) { seen[sid] = true; wanted.push(sid); }
     });
     if (!wanted.length) return Promise.resolve();
 
@@ -3548,10 +4237,8 @@
 
       // Someone else is rewriting entities in bulk right now. Their writes look
       // exactly like user edits from in here, and normalizing each one as it lands
-      // is how two plugins undo each other. Ours is taken further down, and
-      // guarded() has already excluded every write we issue ourselves - so the only
-      // thing that can reach this while our own lease is held is a user's save in
-      // this tab, which is precisely one that should wait.
+      // is how two plugins undo each other. Our own lease does not count: our writes
+      // never reach this (their name), so a save under it is a user's.
       if (autoSuppressed() || leased) return;
 
       return autoGraph(s).then(function (graph) {
@@ -3571,7 +4258,7 @@
             var delta = planEntity(type, ent, mode, ctx);
             if (!delta) return;
             plan.push({
-              type: type, id: ent.id, label: entityLabel(type, ent), name: entityName(type, ent),
+              type: type, id: ent.id, label: entityLabel(type, ent), name: entityName(type, ent), file: fileNamed(type, ent),
               add: delta.add, remove: delta.remove, reason: delta.reason,
             });
           });
@@ -3595,7 +4282,7 @@
             return applyBatch(batches[i++], sink, graph).then(nextBatch);
           }
           var recorded = function () { if (sink.journalRun) sink.journalRun.finish(); };
-          return guarded(nextBatch).then(function () {
+          return Promise.resolve().then(nextBatch).then(function () {
             lease.release();
             recorded();
           }, function (e) {
@@ -3649,10 +4336,10 @@
   // Show more; every "summary\n\ndetail" setting cut to its summary with the rest in a
   // hover box; the red banner when this script is not the installed one; and the
   // README link. Everything below it on this page is this plugin's own: the auto-mode
-  // row taken over by its dialog, and the two custom-field marks.
+  // row taken over by its dialog, and the Exclusion Filters row.
   //
   // The README link is the manifest's `url:` with the file name on it, under the
-  // description where the eye already is. Stash renders that URL only as an unlabelled
+  // description where the eye already is. Stash renders that URL only as an unlabeled
   // chain icon in the header, and a description cannot carry a link: Stash passes it to
   // React as a child, so any <a> in it is escaped and shown as text.
   var README_URL = 'https://github.com/gregttx/GTTxStashPluginsRelease/blob/main/GTTx-NormalizeParentTags/README.md';
@@ -3675,11 +4362,9 @@
   //
   // **The id is on the row, not on an input.** A STRING or NUMBER setting goes
   // through `ModalSetting` -> `ChangeButtonSetting`, which puts the id on the row
-  // div; only a BOOLEAN puts it on a control (the `Form.Switch`). Everything here
-  // that walks *up* from `settingElement` was right either way, which is why nothing
-  // noticed - but reading `.value` off it as though it were a text box, and
-  // `display:none` on it, hid the whole row, heading and description with it. That is
-  // exactly what the live screenshot showed.
+  // div; only a BOOLEAN puts it on a control (the `Form.Switch`). Reading `.value` off
+  // it as though it were a text box, or `display:none` on it, would hide the whole row,
+  // heading and description with it.
   //
   // So this replaces the row's two Stash-rendered halves and leaves the rest of it
   // alone: the raw string in `.value` becomes the same line in words, and the Edit
@@ -3697,11 +4382,10 @@
   //    same hook calls this tick.
   //  - **The button is orange like its twin in Settings - Tasks** (`settingButton`).
   //
-  // The canonical rewrite that used to live here went with the text box. Stash's
-  // modal is still reachable if ours never builds, and a config file can hold
-  // anything, so the value is still normalized - from the settings rather than from
-  // the field, and only once per distinct string, so a save that fails cannot become
-  // a loop.
+  // Stash's modal is still reachable if ours never builds, and a config file can hold
+  // anything, so the value is normalized - from the settings rather than from the
+  // field, and only once per distinct string, so a save that fails cannot become a
+  // loop.
   var FIELD_LINE_ID = 'npt-modes-line';
   var FIELD_BTN_ID  = 'npt-modes-button';
   var _normalizedFrom = null;
@@ -3767,65 +4451,101 @@
 
   // Re-applied every tick rather than once: React re-renders these panels and hands
   // back its own elements. The task buttons are on a different tab from the settings,
-  // so they are painted whether or not our group is showing. Every task of ours is
-  // orange, as every ᝯㄝₓ plugin's is, whether it writes or not.
+  // so they are painted whether or not our group is showing. A task whose dialog
+  // writes is orange; Show Tag Hierarchy only reads, so it is Stash's blue (the user, 2026-12-10: "blue: only reads; orange: writes").
   function settingsTick() {
     var group = page.group();
     page.decorate(group);
-    paintTaskButtons(PLUGIN_NAME, TASKS, function () { return PLUGIN_BTN_VARIANT; });
+    paintTaskButtons(PLUGIN_NAME, TASKS, function (name) { return name === TASK_TREE ? 'btn-primary' : PLUGIN_BTN_VARIANT; });
     modeFieldTick();
     exclusionDialog.tick(group);
+    loopBannerTick(group);
+    // A button's caption in its setting's name drawn as the button (Core's `btnWords`; the user, 2026-11-17: "a button like frame/text
+    // ... Same thing should be done in all similar settings across all our plugins").
+    if (group) {
+      var rowOf = function (k) { var r = settingRow(PLUGIN_ID, k); return r && r.querySelector ? r.querySelector('h3') : null; };
+      C.btnWords(rowOf('d1ShowSceneButtons'), ['Prune', 'Roll-Up']);
+      C.btnWords(rowOf('d2ShowTagHierarchyButton'), 'Show in Tag Hierarchy');
+    }
   }
 
   // ── The exclusion filters, one row and a dialog ───────────────────────────
   //
-  // Eight settings about what Prune and Roll-Up leave alone were eight rows of the group, and
-  // the page read as a wall. They are one row now, opened into a dialog of Core's
-  // (`settingsDialog`): stored under the same keys, so nothing already set moves and
-  // config.yml still edits them; each keeps its whole description on hover. The two boxes
-  // naming a custom field get its ⓕ beside them, where the rows used to carry it.
+  // Ten settings about what Prune and Roll-Up leave alone are one row of the group, opened
+  // into a dialog of Core's (`settingsDialog`): stored each under its own key, so config.yml
+  // edits them; each keeps its whole description on hover. The two boxes naming a custom
+  // field get its ⓕ beside them.
   var EXCL_FIELDS = [
     { key: 'b1ExcludeEntityWithTagName', label: 'Exclude Entities Carrying This Tag', warn: 'semi',
       text: true, wide: true, tag: true, mark: function (v) { return C.tagMark(v); },
-      tip: 'Enter one tag name. Any entity carrying that tag is left untouched by both tasks.\n\nMatched by ' +
-        'exact name first, then by the name in any case or an alias, as the link beside it finds it - the ' +
-        'run names the tag it used. The tag must be carried directly - a parent of it does not count. ' +
-        'For markers, carrying it as the primary tag also excludes the marker.' },
+      tip: '# Exclude Entities Carrying This Tag\n' +
+        'Enter one tag name. Any entity carrying that tag is **left untouched** by both tasks.\n\n' +
+        'Matched by exact name first, then by the name in any case or an alias, as the link beside it finds it - the run names ' +
+        'the tag it used.\n' +
+        '- The tag must be carried **directly** - a parent of it does not count.\n' +
+        '- For markers, carrying it as the primary tag also excludes the marker.' },
     { key: 'b2ExcludeOrganized', label: 'Exclude Entities Marked as Organized', warn: 'semi',
-      tip: 'Skip any entity whose Organized flag is set.\n\nIn Stash 0.31 only scenes, images, galleries ' +
-        'and studios have that flag; performers, groups and markers have none, so this setting cannot ' +
-        'skip them. If a later Stash adds the flag to more types, they are covered without a plugin ' +
-        'update.' },
+      tip: '# Exclude Entities Marked as Organized\n' +
+        'Skip any entity whose Organized flag is set.\n\n' +
+        'In Stash 0.31 only scenes, images, galleries and studios have that flag; performers, groups and markers have none, so ' +
+        'this setting **cannot skip** them.\n' +
+        '---\n' +
+        'If a later Stash adds the flag to more types, they are covered without a plugin update.' },
     { key: 'c1ExcludeTagWithIgnoreAutoTag', label: 'Never Add or Remove Tags Set to Ignore Auto Tag', warn: 'semi',
-      tip: 'Tags with "Ignore Auto Tag" enabled are neither added by Roll-Up nor removed by Prune.\n\nThey ' +
+      tip: '# Never Add or Remove Tags Set to Ignore Auto Tag ((off by default))\n' +
+        'Tags with "Ignore Auto Tag" enabled are neither added by **Roll-Up** nor removed by **Prune**.\n\nThey ' +
         'still count as present, so they can still imply the removal of their own parents.' },
     { key: 'c2ExcludeAddTagNameContains', label: 'Never Add Tags Whose Name Contains', warn: 'semi',
       text: true, wide: true,
-      tip: 'Enter one or more substrings separated by spaces. Roll-Up will not add a tag whose name ' +
-        'contains any of them.\n\nMatched anywhere in the name, case-sensitive, and any Unicode ' +
-        'character can be used - handy for namespace-markers. A substring cannot itself contain a space ' +
-        'unless you set a separator below. Skipping a tag does not stop its own parents from being added.' },
+      tip: '# Never Add Tags Whose Name Contains\n' +
+        'Enter one or more substrings separated by spaces. **Roll-Up** will not add a tag whose name contains any of them.\n\n' +
+        'Matched anywhere in the name, case-sensitive, and any Unicode character can be used - handy for namespace-markers.\n' +
+        '---\n' +
+        'A substring cannot itself contain a space unless you set a separator below. Skipping a tag does not stop its own ' +
+        'parents from being added.' },
     { key: 'c3ExcludeRemoveTagNameContains', label: 'Never Remove Tags Whose Name Contains', warn: 'semi',
       text: true, wide: true,
-      tip: 'Enter one or more substrings separated by spaces. Prune will not remove a tag whose name ' +
-        'contains any of them, even when a descendant tag makes it redundant.\n\nMatched anywhere in the ' +
-        'name, case-sensitive, and any Unicode character can be used - handy for namespace-markers. A ' +
-        'substring cannot itself contain a space unless you set a separator below.' },
+      tip: '# Never Remove Tags Whose Name Contains\n' +
+        'Enter one or more substrings separated by spaces. **Prune** will not remove a tag whose name contains any of them, ' +
+        'even when a descendant tag makes it redundant.\n\n' +
+        'Matched anywhere in the name, case-sensitive, and any Unicode character can be used - handy for namespace-markers.\n' +
+        '---\n' +
+        'A substring cannot itself contain a space unless you set a separator below.' },
+    { key: 'c8FollowImportantMark', label: 'Follow the Important Tag Mark', warn: 'semi',
+      tip: '# Follow the Important Tag Mark\n' +
+        'On: **Never Remove Tags Whose Name Contains** also protects the Important Tag Mark, put in front of the words in its ' +
+        'box, wherever the plugin that sets the mark is installed - so a new mark is followed without editing the box.\n\n' +
+        'Off: only the words in the box, as with no Important Tag Mark on the page.\n' +
+        '---\n' +
+        'Until you set it, it starts On where the box holds exactly the Important Tag Mark, and Off where the two differ.' },
+    { key: 'c7UnpruneWhilePruning', label: 'Unprune While Pruning', warn: 'semi',
+      tip: '# Unprune While Pruning\n' +
+        'On: a type set to **Prune** - in **Normalize Parent Tags...** or on save - also puts back every tag **Never Remove ' +
+        'Tags Whose Name Contains** protects that another tag on the entity implies and the entity lacks, as **Unprune ' +
+        'Tags...** does. A Never Add filter still keeps a tag off.\n\n' +
+        'Off: **Prune** only removes; **Unprune Tags...** puts them back when run.\n' +
+        '---\n' +
+        'The **Prune** button on an entity only removes either way.' },
     { key: 'c4TagNameSeparator', label: 'Separator for the Two "Name Contains"', warn: 'semi',
       text: true,
-      tip: 'Leave this empty to separate those substrings on spaces.\n\nEnter any character - a comma, a ' +
-        'pipe, or any Unicode character you do not use in tag names - to separate on that instead, which ' +
-        'is how a substring can then contain a space. It is matched literally, so punctuation needs no ' +
-        'escaping, and surrounding whitespace is trimmed from each substring.' },
+      tip: '# Separator for the Two "Name Contains"\n' +
+        'Leave this empty to separate those substrings on spaces.\n\n' +
+        'Enter any character - a comma, a pipe, or any Unicode character you do not use in tag names - to separate on that ' +
+        'instead, which is how a substring can then contain a space.\n' +
+        '---\n' +
+        'It is matched literally, so punctuation needs no escaping, and surrounding whitespace is trimmed from each substring.' },
     { key: 'c5ExcludeAddTagWithCustomFieldName', label: 'Never Add Tags Marked via This Custom Field', warn: 'semi',
       text: true, wide: true, cf: true, mark: function (v) { return v ? cfTipMark(v) : null; },
-      tip: 'Enter a custom field name. Roll-Up will not add a tag that has this custom field.\n\nOnly the ' +
-        'presence of the field matters - its value is ignored, so any value at all excludes the tag. ' +
-        'Remove the field from a tag to have it added again. Skipping a tag does not stop its own ' +
-        'parents from being added.' },
+      tip: '# Never Add Tags Marked via This Custom Field\n' +
+        'Enter a custom field name. **Roll-Up** will not add a tag that has this custom field.\n\n' +
+        'Only the presence of the field matters - its value is ignored, so any value at all excludes the tag. Remove the field ' +
+        'from a tag to have it added again.\n' +
+        '---\n' +
+        'Skipping a tag does not stop its own parents from being added.' },
     { key: 'c6ExcludeRemoveTagWithCustomFieldName', label: 'Never Remove Tags Marked via This Custom Field', warn: 'semi',
       text: true, wide: true, cf: true, mark: function (v) { return v ? cfTipMark(v) : null; },
-      tip: 'Enter a custom field name. Prune will not remove a tag that has this custom field, even when a ' +
+      tip: '# Never Remove Tags Marked via This Custom Field\n' +
+        'Enter a custom field name. **Prune** will not remove a tag that has this custom field, even when a ' +
         'descendant tag makes it redundant.\n\nOnly the presence of the field matters - its value is ' +
         'ignored, so any value at all protects the tag.' },
   ];
@@ -3846,7 +4566,8 @@
     if (s.b2ExcludeOrganized) on.push(['Organized entities']);
     if (s.c1ExcludeTagWithIgnoreAutoTag) on.push(['tags set to Ignore Auto Tag']);
     if (q('c2ExcludeAddTagNameContains')) on.push(['Roll-Up adds no tag whose name contains ' + words('c2ExcludeAddTagNameContains')]);
-    if (q('c3ExcludeRemoveTagNameContains')) on.push(['Prune removes no tag whose name contains ' + words('c3ExcludeRemoveTagNameContains')]);
+    var kept = removeTermsOf(s);
+    if (kept.length) on.push(['Prune removes no tag whose name contains ' + kept.map(function (t) { return '"' + t + '"'; }).join(' or ')]);
     if (q('c5ExcludeAddTagWithCustomFieldName')) on.push(['Roll-Up adds no tag carrying the custom field ', cf('c5ExcludeAddTagWithCustomFieldName')]);
     if (q('c6ExcludeRemoveTagWithCustomFieldName')) on.push(['Prune removes no tag carrying the custom field ', cf('c6ExcludeRemoveTagWithCustomFieldName')]);
     if (!on.length) return 'Nothing is excluded.';
@@ -3860,7 +4581,7 @@
     id: PLUGIN_ID, shortName: PLUGIN_SHORT_NAME, prefix: 'npt', key: 'exclusions', title: 'Exclusion Filters',
     line: 'Which entities and which tags Prune and Roll-Up leave alone: a tag or Organized on the entity, ' +
       'Ignore Auto Tag, and words in a tag\'s name or a custom field on it, for adding and removing apart. ' +
-      'Eight settings, in a dialog.',
+      'Ten settings, in a dialog.',
     fields: EXCL_FIELDS,
     summary: exclusionSummary,
     settings: function () { return _autoSettings || DEFAULTS; },
@@ -3874,12 +4595,10 @@
   // ── Manual buttons on an entity page ──────────────────────────────────────
   //
   // **Prune Tags and Roll-Up Tags, on the entity's own edit form, disabled with a
-  // reason when they would do nothing.** Everything this plugin did was library-wide or
-  // automatic; the one thing it could not do was answer "what would this entity
-  // change?" without a run over everything. Every type with a page of its own gets
-  // them - a marker has none. They used to be drawn only with work to do and removed
-  // once it was done, and live that was a hazard: a click removed the button a second
-  // later, the row closed up, and the next click landed on whatever slid under the
+  // reason when they would do nothing.** They answer "what would this entity change?"
+  // without a run over everything. Every type with a page of its own gets them - a
+  // marker has none. Disabled rather than removed: a button that goes away once its work
+  // is done closes the row up, and the next click lands on whatever slid under the
   // pointer - Delete, at worst. A disabled button holds the row still.
   //
   // **A click stages into the tag box in front of you and writes nothing.** Stash's own
@@ -3898,25 +4617,25 @@
   var PRUNE_BTN_CLASS = 'npt-prune-btn';
   var ROLLUP_BTN_CLASS = 'npt-rollup-btn';
   var ENTITY_BTNS = [
-    { mode: MODE_PRUNE, cls: PRUNE_BTN_CLASS, base: 'Prune Tags',
+    { mode: MODE_PRUNE, cls: PRUNE_BTN_CLASS, base: 'Prune Tags', busy: 'Removing Tags\u2026',
       none: function (noun) {
-        return 'Nothing to prune: no tag in the box is implied by a more specific tag ' +
+        return '# Nothing to prune\nNo tag in the box is implied by a more specific tag ' +
           'on this ' + noun + '.';
       },
       title: function (noun) {
-        return 'Take out the tags on this ' + noun + ' that a more specific tag on it ' +
-          'already implies. They are removed from the tag box in front of you; nothing is ' +
-          'written until you press Stash\'s own Save.';
+        return '# Take out the tags on this ' + noun + ' that a more specific tag on it ' +
+          'already implies\nThey are removed from the tag box in front of you; nothing is ' +
+          'written until you press Stash\'s own **Save**.';
       } },
-    { mode: MODE_ROLLUP, cls: ROLLUP_BTN_CLASS, base: 'Roll-Up Tags',
+    { mode: MODE_ROLLUP, cls: ROLLUP_BTN_CLASS, base: 'Roll-Up Tags', busy: 'Adding Tags\u2026',
       none: function (noun) {
-        return 'Nothing to roll up: every parent this ' + noun + '\'s tags imply is ' +
+        return '# Nothing to roll up\nEvery parent this ' + noun + '\'s tags imply is ' +
           'already in the box.';
       },
       title: function (noun) {
-        return 'Put in the parent tags this ' + noun + '\'s own tags imply and it does not ' +
-          'carry. They are added to the tag box in front of you; nothing is written until ' +
-          'you press Stash\'s own Save.';
+        return '# Put in the parent tags this ' + noun + '\'s own tags imply and it does not ' +
+          'carry\nThey are added to the tag box in front of you; nothing is written until ' +
+          'you press Stash\'s own **Save**.';
       } },
   ];
 
@@ -3934,7 +4653,7 @@
 
   function pageKey() { var p = pageEntity(); return p ? p.key : null; }
 
-  // ── The scene's own tag control ───────────────────────────────────────────
+  // ── The entity's own tag control ──────────────────────────────────────────
   //
   // Stash's `TagSelect`, reached through `PluginApi`'s component patching. A
   // before-patch returns the argument list for the real render, so returning props
@@ -3976,7 +4695,7 @@
     _warnedNoStaging = true;
     console.warn('[npt] this Stash does not expose PluginApi component patching, so the ' +
       'Prune and Roll-Up buttons cannot put tags into the edit form. They open the review ' +
-      'dialog instead, which writes when you press Proceed.');
+      'dialog instead, which writes when you press Apply N Changes.');
   }
 
   // What the box is expected to hold: our own last staged list if we have written to it,
@@ -4064,9 +4783,10 @@
     if (!ids.length) return Promise.resolve([]);
     // By `ids`: a tag filter has no `id` criterion, so asking through one was refused and
     // every chip went out without its picture.
-    return gqlRequest('query NPTChips($ids: [ID!]) { findTags(ids: $ids, ' +
-      'filter: { per_page: -1 }) { tags { id name aliases image_path } } }', { ids: ids })
-      .then(function (data) { return ((data.findTags || {}).tags) || []; },
+    return C.readByIds(ids, function (some) {
+      return gqlRequest('query NPTChips($ids: [ID!]) { findTags(ids: $ids, filter: { per_page: -1 }) { tags { id name aliases image_path } } }', { ids: some });
+    })
+      .then(function (data) { return (((data || {}).findTags || {}).tags) || []; },
         function () { return []; })
       // **Every id gets a chip, whatever the query answered.** A chip without its picture
       // still selects the right tag; a tag silently dropped because its decoration could
@@ -4083,8 +4803,9 @@
       });
   }
 
-  // Resolves to a status string: 'staged' with a count, 'nochange', or 'nocontrol'.
-  function stageEntity(check, mode) {
+  // Resolves to a status string: 'staged' with a count, 'nochange', or 'nocontrol'. `beforeBox`: called once the chips to add
+  // are read, the box touched when the promise it returns settles.
+  function stageEntity(check, mode, beforeBox) {
     var delta = entityPlan(check, mode);
     if (!delta) return Promise.resolve({ status: 'nochange' });
     var current = formTagIds(check);
@@ -4111,6 +4832,8 @@
     var wanted = delta.add.map(String).filter(function (id) { return !have[id]; });
     if (!wanted.length) return Promise.resolve({ status: 'nochange' });
     return tagChips(wanted).then(function (chips) {
+      return Promise.resolve(beforeBox ? beforeBox() : null).then(function () { return chips; });
+    }).then(function (chips) {
       var next = (control.values || []).concat(chips);
       control.props.onSelect(next);
       control.values = next;
@@ -4123,7 +4846,7 @@
   // depends on whether this Stash can be patched, and a button promising a dialog it no
   // longer opens is worse than no promise at all. `_nptLabel` holds the intended caption,
   // because a click overwrites `textContent` while a flash is in flight.
-  var FLASH_MS = 1400;
+  var FLASH_MS = 1400, BUSY_PAINT_MS = 30;   // two frames: the working caption is on screen before the box is touched
   var _flashToken = 0;
 
   // **The button is its own feedback.** A successful Prune leaves nothing to prune, so
@@ -4151,12 +4874,13 @@
   function buildEntityButton(spec) {
     var btn = el('button', 'btn ' + PLUGIN_BTN_VARIANT + ' ' + spec.cls, spec.base);
     btn.type = 'button';
-    btn._coopOwner = PLUGIN_ID;   // read by `insertOrdered`'s cross-plugin priority scan
+    btn._coopOwner = PLUGIN_ID;   // read by Core's `insertOrdered`, its cross-plugin priority scan
     btn.addEventListener('click', function (ev) {
       if (ev && ev.preventDefault) ev.preventDefault();
       var check = entityCheck;
       if (!check || check.key !== pageKey() || check.status !== 'done') return;
       if (!stagingAvailable()) {
+        if (C.formUnsaved()) return;
         warnNoStagingOnce();
         if (_active) { _active.focus(); return; }
         startRun(TASK_RUN, { type: check.type, id: check.id, label: check.label, mode: spec.mode });
@@ -4164,23 +4888,68 @@
       }
       btn.disabled = true;
       btn._nptBusy = true;
-      stageEntity(check, spec.mode).then(function (r) {
-        btn._nptBusy = false;
-        if (r.status === 'staged') {
-          flash(btn, (spec.mode === MODE_PRUNE ? '\u2212' : '+') + r.count);
-          gateLog(stripEllipsis(spec.base) + ' staged ' + r.count + ' on ' + check.label);
-        } else if (r.status === 'nocontrol') {
-          flash(btn, 'No box');
-        } else {
-          flash(btn, 'No change');
-        }
-        entityButtonsTick();
-      }, function (e) {
-        btn._nptBusy = false;
-        flash(btn, 'Failed');
-        console.error('[npt]', e);
-      });
+      // **A word while it works** (the user, 2026-11-28: it "still does not show any word during the cache pause"): off under
+      // its own caption, the button said nothing between the press and its count. The box takes its chips in one stroke of
+      // Stash's own that can hold the page a second or two on a long list, so the word is given a moment to be drawn first.
+      // **A word for each step** (the user, 2026-11-28: "2. Go ahead"): Roll-Up first reads the tags it will add from the
+      // server - the reading caption - then puts them in the box; the caption says which of the two the wait is.
+      var drawn = function () { btn.textContent = spec.busy; return new Promise(function (ok) { setTimeout(ok, BUSY_PAINT_MS); }); };
+      btn.textContent = spec.mode === MODE_ROLLUP ? READING_CAPTION : spec.busy;
+      setTimeout(function () {
+        stageEntity(check, spec.mode, drawn).then(function (r) {
+          btn._nptBusy = false;
+          if (r.status === 'staged') {
+            flash(btn, (spec.mode === MODE_PRUNE ? '\u2212' : '+') + r.count);
+            gateLog(stripEllipsis(spec.base) + ' staged ' + r.count + ' on ' + check.label);
+          } else if (r.status === 'nocontrol') {
+            flash(btn, 'No box');
+          } else {
+            flash(btn, 'No change');
+          }
+          entityButtonsTick();
+        }, function (e) {
+          btn._nptBusy = false;
+          flash(btn, 'Failed');
+          console.error('[npt]', e);
+        });
+      }, BUSY_PAINT_MS);
     });
+    return btn;
+  }
+
+  // **The form's tag box may still be empty when its row is there**: Stash draws the form, then its chips - a moment later, a
+  // second or two for a scene with a hundred tags. A plan made from that empty box says "nothing to do" under the button's own
+  // caption (the user, 2026-11-28: it "does not show anything during the pause"). So until the box has once held a tag the
+  // server names for this entity, the buttons keep reading - no longer than BOX_WAIT_MS, for a box that never fills. With no
+  // box captured at all the plan is the server's, as it was.
+  var BOX_WAIT_MS = 8000;
+  function boxFilling(check) {
+    if (check.boxSeen || !stagingAvailable()) return false;
+    var server = ((check.ent || {}).tags || []).map(function (t) { return String(t.id); });
+    var control = server.length ? entityTagControl(server) : null;
+    if (!control || _stagedForm.key === check.key) { check.boxSeen = !server.length || _stagedForm.key === check.key; return false; }
+    if (!check.boxAt) check.boxAt = Date.now();
+    var have = {};
+    (control.values || []).forEach(function (t) { have[String(t.id)] = true; });
+    if (server.some(function (id) { return have[id]; }) || Date.now() - check.boxAt >= BOX_WAIT_MS) { check.boxSeen = true; return false; }
+    return true;
+  }
+
+  // A button's slot in the row, found or built - wide enough for its caption, the reading one and its working one, so the row
+  // holds still when one gives way to another under a pointer.
+  var READING_CAPTION = 'Reading Tags\u2026';
+  function entityButton(container, spec, dots) {
+    var btn = document.querySelector('.' + spec.cls);
+    if (btn) return btn;
+    btn = buildEntityButton(spec);
+    insertBeforeImportantAction(container, btn);
+    applyButtonSpacing(container, btn);
+    if (!btn.style.minWidth && btn.offsetWidth > 0) {
+      var wide = btn.offsetWidth;
+      [READING_CAPTION, spec.busy].forEach(function (cap) { btn.textContent = cap; wide = Math.max(wide, btn.offsetWidth); });
+      btn.style.minWidth = wide + 'px';
+      btn.textContent = spec.base + dots;
+    }
     return btn;
   }
 
@@ -4199,6 +4968,14 @@
       return;
     }
     gateLogOnce('sc:setting', 'entity buttons: the setting is on');
+    // **The read starts with the page, not with the Edit row** (the user, 2026-11-28): the entity and the hierarchy are asked
+    // for as the page opens, so the buttons have their answer by the time the Edit tab does. Not in a tab out of sight.
+    if (!entityCheck || entityCheck.key !== page.key) {
+      if (document.hidden) { removeEntityButtons(); return; }
+      entityCheck = { key: page.key, type: page.type, id: page.id,
+        label: page.type.label + ' [' + page.id + ']', status: 'pending', ent: null, ctx: null, why: '' };
+      checkEntity(entityCheck);
+    }
     // The edit form's button row - which is also where the tag box these buttons write
     // into lives. `.edit-buttons` on a Scene, the `.details-edit` without a Delete
     // elsewhere; absent until the Edit tab or form is open.
@@ -4209,61 +4986,93 @@
       removeEntityButtons();
       return;
     }
-    gateLogOnce('sc:container', 'entity buttons: row found on ' + page.type.label + ' ' + page.id);
-
-    if (!entityCheck || entityCheck.key !== page.key) {
-      entityCheck = { key: page.key, type: page.type, id: page.id,
-        label: page.type.label + ' ' + page.id, status: 'pending', ent: null, ctx: null, why: '' };
-      checkEntity(entityCheck);
-      return;
-    }
-    if (entityCheck.status !== 'done') return;
+    gateLogOnce('sc:container', 'entity buttons: row found on ' + page.type.label + ' [' + page.id + ']');
 
     var label = entityCheck.label, noun = page.type.label.toLowerCase();
     var dots = stagingAvailable() ? '' : '...';
+    // While the entity and the hierarchy are read both buttons stand in the row, off, saying so: a row that fills a second
+    // late reads as buttons that are not there.
+    var reading = entityCheck.status !== 'done' || boxFilling(entityCheck);
     ENTITY_BTNS.forEach(function (spec) {
+      var btn = entityButton(container, spec, dots);
+      btn._nptLabel = spec.base + dots;
+      if (reading) {
+        btn.disabled = true;
+        btn.title = 'Reading this ' + noun + '\'s tags and the tag hierarchy\u2026';
+        if (!btn._nptBusy && !(btn._nptFlashUntil > Date.now()) && btn.textContent !== READING_CAPTION) btn.textContent = READING_CAPTION;
+        return;
+      }
       var delta = entityPlan(entityCheck, spec.mode);
       var n = delta ? (spec.mode === MODE_PRUNE ? delta.remove.length : delta.add.length) : 0;
-      var showing = document.querySelector('.' + spec.cls);
       gateLogOnce('sc:' + spec.mode, spec.base + ', ' + label + ': ' +
         (n ? 'ENABLED - ' + plural(n, 'tag') : 'disabled' +
           (entityCheck.why ? ' - ' + entityCheck.why : ' - nothing to do')));
       // The count is on the title rather than the caption: a caption is a cross-plugin
       // contract - the siblings' dedup matches on button text - and a number in it would
       // change on every edit of the box.
-      var title = !n ? (entityCheck.why || spec.none(noun))
-        : spec.title(noun) + ' ' + plural(n, 'tag') + ' in the box right now.' +
-          (dots ? ' This Stash cannot be patched to reach the box, so the click opens the ' +
+      // With no box to stage into, the click's dialog writes this entity: gray while the Edit form holds unsaved edits (Core's
+      // `formUnsaved`) - a Save after it would put them back (the user, 2026-11-11: "same thing should happen to buttons which save
+      // immediately").
+      var unsaved = !!n && !!dots && !!C.formUnsaved();
+      var title = unsaved ? C.UNSAVED_TIP : !n ? (entityCheck.why || spec.none(noun))
+        : spec.title(noun) + '\n\n' + plural(n, 'tag') + ' in the box right now.' +
+          (dots ? '\n---\nThis Stash cannot be patched to reach the box, so the click opens the ' +
             'review dialog instead.' : '');
-      var btn = showing || buildEntityButton(spec);
-      btn._nptLabel = spec.base + dots;
       btn.title = title;
       // Not while a stage or its flash is in flight: that caption is this button's own
       // feedback, and the button stays as the click left it until the flash is over.
       if (!btn._nptBusy && !(btn._nptFlashUntil > Date.now())) {
-        btn.disabled = !n;
+        btn.disabled = !n || unsaved;
         if (btn.textContent !== btn._nptLabel) btn.textContent = btn._nptLabel;
-      }
-      if (!showing) {
-        insertBeforeImportantAction(container, btn);
-        applyButtonSpacing(container, btn);
       }
     });
   }
 
-  // A MutationObserver now, which this plugin did without for its whole life: a banner in
-  // a settings panel can arrive a second late, and a button in the row the user is
-  // already looking at cannot. Through the shared bus rather than an observer of its own -
-  // see "one MutationObserver" in the repo-root AGENTS.md.
-  var _busPending = null;
-  function onMutation() {
-    if (_busPending) return;
-    _busPending = setTimeout(function () { _busPending = null; npTick(); }, 100);
+  // ── Show in Tag Hierarchy, on a tag's page ────────────────────────────────
+  //
+  // Before Delete on the tag's navbar (the user, 2026-10-29): the tree opened with the tag selected and in view, under its
+  // first parent. Read-only, so Stash's blue; gone where Show in Tag Hierarchy Button on a Tag is off.
+  var TREE_BTN_CLASS = 'npt-tree-btn';
+  function treeButtonTick() {
+    var m = /^\/tags\/(\d+)(?:[/?#]|$)/.exec(window.location.pathname || '');
+    var showing = document.querySelector('.' + TREE_BTN_CLASS);
+    if (m && !_autoSettings) { autoSettings().then(function () { treeButtonTick(); }, function () {}); return; }
+    var row = m && _autoSettings.d2ShowTagHierarchyButton ? C.detailButtonContainer('npt-tree-row') : null;
+    if (showing && (!row || showing.parentNode !== row)) { if (showing.parentNode) showing.parentNode.removeChild(showing); showing = null; }
+    if (!row) return;
+    var btn = showing || el('button', 'btn btn-primary ' + TREE_BTN_CLASS, 'Show in Tag Hierarchy');
+    btn._nptTag = m[1];
+    if (showing) return;
+    btn.type = 'button';
+    btn._coopOwner = PLUGIN_ID;   // read by Core's `insertOrdered`, its cross-plugin priority scan
+    btn.style = 'align-self:flex-start;';
+    btn.title = '# Open **Show Tag Hierarchy** with this tag selected and in view\nUnder its first parent, where it has ' +
+      'several.\n---\nRead-only: it changes nothing.';
+    btn.addEventListener('click', function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      showInTree(btn._nptTag);
+    });
+    insertBeforeImportantAction(row, btn);
+  }
+  function showInTree(id) {
+    if (_active instanceof TreeView) {
+      if (_active.graph && hasOwn(_active.graph.byId, id)) _active.jumpTo(id, null);
+      else { _active.jumpOnLoad = id; _active.load(true); }
+      _active.focus();
+      return;
+    }
+    if (_active) { _active.focus(); return; }
+    _active = new TreeView(TASK_TREE);
+    _active.jumpOnLoad = id;
+    _active.build();
   }
 
   function npTick() {
     settingsTick();
     try { entityButtonsTick(); } catch (e) {
+      if (window.console && console.error) console.error('[npt]', e);
+    }
+    try { treeButtonTick(); } catch (e) {
       if (window.console && console.error) console.error('[npt]', e);
     }
   }
@@ -4273,11 +5082,7 @@
   // nothing. The timer plus the navigation hooks are enough, and they cannot fight a
   // React re-render.
   if (window.addEventListener) {
-    window.addEventListener('load', function () {
-      npTick();
-      var bus = domBus();
-      if (bus && bus.subscribe) bus.subscribe(onMutation);
-    });
+    window.addEventListener('load', function () { npTick(); });
     window.addEventListener('popstate', function () { setTimeout(npTick, 300); });
   }
   // Twice, because the checkbox is a controlled input: the click hands off to React,
@@ -4285,15 +5090,16 @@
   // value. The 0ms tick lands after that in the normal case and makes the notice
   // feel immediate; the 300ms one covers a slow render.
   document.addEventListener('click', function () {
+    // Not for each box a Shift-click range clicks (Core's `ranging`): the Shift-click itself has asked for both, and thousands of
+    // ticks held the page for a quarter of a minute (the live suite, 2026-12-11, a range over 4,000 boxes).
+    if (C && C.ranging && C.ranging()) return;
     setTimeout(npTick, 0);
     setTimeout(npTick, 300);
   }, true);
-  setInterval(npTick, 1000);
+  // On Core's shared page tick, and on the frame after Stash's page changes: a banner in a settings panel can arrive a second
+  // late, and a button in the row the user is already looking at cannot.
+  C.pageTick(npTick, { mutations: true });
   npTick();
-  (function () {
-    var bus = domBus();
-    if (bus && bus.subscribe) bus.subscribe(onMutation);
-  }());
   // The tag control is captured through a component patch, and `PluginApi` may not be on
   // the page yet at script bottom. Tried again on load, like the sibling's.
   if (!installTagSelectPatch() && window.addEventListener) {
@@ -4323,13 +5129,13 @@
     startRun(taskName);
   }, true);
 
-  // Layer 2: backstop for a click layer 1 did not recognise. The mutation is
+  // Layer 2: backstop for a click layer 1 did not recognize. The mutation is
   // answered from here with a synthesized success (Core's `fakeOk`) rather than being
   // forwarded, so the server never tries to exec a plugin that has nothing to exec.
 
   var _fetch = window.fetch;
   window.fetch = function (url, opts) {
-    // The task backstop stays first and ahead of the _writeDepth check below: the
+    // The task backstop stays first: the
     // mutation has to be *answered* rather than forwarded, and a task click is a
     // user action whether or not a write happens to be in flight.
     if (typeof url === 'string' && url.indexOf('/graphql') !== -1 && opts && opts.body) {
@@ -4346,7 +5152,7 @@
     }
 
     var p = _fetch.apply(this, arguments);
-    if (_writeDepth > 0 || typeof url !== 'string' || url.indexOf('/graphql') === -1 ||
+    if (typeof url !== 'string' || url.indexOf('/graphql') === -1 ||
         !opts || !opts.body) {
       return p;
     }
@@ -4355,6 +5161,9 @@
       var req = JSON.parse(opts.body);
       var q = req.query || '';
       var v = req.variables || {};
+      // Our own writes go by on their name, and only they: a tag edit, a settings save or a user's save made while one is
+      // in flight is read like any other.
+      if (/^\s*mutation NPT_/.test(q)) return p;
 
       // Any tag mutation invalidates the cached hierarchy. Cheap to test, and
       // without it a parent added in another tab is ignored for up to a minute.
@@ -4375,11 +5184,17 @@
           invalidateAutoSettings();
           // The hierarchy too: it carries aliases only while an exclusion tag is set (`tagQuery`).
           invalidateAutoGraph();
+          _loopState = null;
           settingsTick();
         });
       }
+      // That plugin's settings saved: its paths or its filter may have moved, and with them whether these modes loop. A turn
+      // later, once its own caches have let go of what they held.
+      if (/\bconfigurePlugin\b/.test(q) && v.plugin_id === PTP_ID) {
+        mutationSucceeded(p).then(function (ok) { if (ok) setTimeout(loopChanged, 0); });
+      }
 
-      // One type at most can match: Stash capitalises the type inside the bulk name,
+      // One type at most can match: Stash capitalizes the type inside the bulk name,
       // so no \b-anchored single name is a substring of a bulk one.
       TYPES.forEach(function (type) {
         var bulk = autoRe(type, 'bulk').test(q);

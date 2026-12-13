@@ -27,10 +27,10 @@
   // Binding rather than looking up per call is what keeps every call site below
   // reading exactly as it did when the block was local.
   var C = (window.__GTTx__ || {}).core;
-  // The Core floor, ᝯㄝₓ Core 5.27.0 or newer, told by the newest export it binds (`sharedRead`).
+  // The Core floor, ᝯㄝₓ Core 6.61.6 or newer, told by the newest export it binds (`pressTwice`, a button that asks twice).
   // Below it nothing else in this file can run, and no shared code is left to say so.
-  if (!C || typeof C.sharedRead !== 'function') {
-    var NAME = 'ᝯㄝₓ Custom Fields Bulk Editor', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 5.27.0 or newer, installed and '
+  if (!C || typeof C.pressTwice !== 'function') {
+    var NAME = 'ᝯㄝₓ Custom Fields Bulk Editor', NO_CORE = NAME + ' cannot start: it needs ᝯㄝₓ Core 6.61.6 or newer, installed and '
       + 'enabled. Install or update it from the same source and reload the page.';
     if (window.console && console.error) console.error('[cfbe] ' + NO_CORE);
     // Said where it shows, too. Stash still draws this plugin's settings and task buttons from
@@ -55,8 +55,10 @@
     mark();
     return;
   }
+  // COMPAT: a Core with no `idTag`, where an id follows every name it is written after (since GTTxCore 6.79.0); remove when the Core floor is 6.79.0.
+  var idTag = C.idTag || function (id) { return ' [' + id + ']'; }, idMarks = C.idMarks || function (n) { return n; };
   // Shared with every ᝯㄝₓ plugin, from Core.
-  var button = C.button;
+  var button = C.button, trashIcon = C.trashIcon, tagQuoted = C.tagQuoted;
   var hasOwn = C.hasOwn, hasClass = C.hasClass, el = C.el, byClass = C.byClass, gqlRequest = C.gqlRequest,
     settingRow = C.settingRow, showDefaults = C.showDefaults, coopObject = C.coopObject, coop = C.coop,
     plural = C.plural, linkTarget = C.linkTarget, copyToClipboard = C.copyToClipboard, saveLogFile = C.saveLogFile,
@@ -64,13 +66,16 @@
     cfTipTick = C.cfTipTick, staleReloadButton = C.staleReloadButton,
     installedVersion = C.installedVersion, ownTaskName = C.ownTaskName,
     paintButton = C.paintButton, paintTaskButtons = C.paintTaskButtons, wireEscape = C.wireEscape,
-    unwireEscape = C.unwireEscape, displayName = C.displayName, fakeOk = C.fakeOk;
+    unwireEscape = C.unwireEscape, fakeOk = C.fakeOk;
   // Every plugin's settings through Core's one shared read.
   var pluginConfig = C.pluginConfig;
 
   // How many lines a dialog draws at once: Core's Lines Drawn at Once, read where it is used.
   var linesDrawn = C.linesDrawn;
   var PLUGIN_ID   = 'CustomFieldsBulkEditor';
+  // The settings that name tags, which a tag rename made by a sibling plugin follows, and nothing else of ours (Core's
+  // `tagSettings`; the user, 2026-11-03, review 2026-11-02 #57).
+  C.tagSettings(PLUGIN_ID, { names: function (key) { return ['b1DescriptionTagName'].indexOf(key) !== -1; } });
   var PLUGIN_NAME = 'ᝯㄝₓ Custom Fields Bulk Editor';
   // The name the dialog head wears. The same string here, because this name already
   // fits in a title that goes on to name an entity-type and a count - the constant
@@ -83,7 +88,7 @@
   // still be running a script it cached before the edit. This constant travels
   // inside the file; bump it with the manifest and the yml, or the `version` suite
   // fails.
-  var PLUGIN_VERSION = '5.0.0';
+  var PLUGIN_VERSION = '6.0.0';
 
   // Printed before anything else runs, so a script that loads and then throws is told
   // apart from one that never loaded at all. Through whatever the console offers
@@ -109,8 +114,6 @@
 
   var CHUNK_SIZE   = 100;   // entity ids per read alias batch and per bulk mutation
   var READ_PAGE    = 5000;  // entities per page of the task's whole-library read
-  var UNDO_ARM_MS  = 4000;  // how long Undo stays armed for its second click
-  var TICK_MS      = 1000;
   // The busy cursor under the last line of the listing. The counters say how far a
   // read or a write has got; this says it is still going, which is the question a
   // page of 5,000 entities leaves unanswered for seconds at a time.
@@ -185,15 +188,27 @@
     a1SkipImagesInTask: false,
     b1DescriptionTagName: DEFAULT_STORE_TAG,
     c1ExcludeFromAddListField: 'ᱜ╦╦🞮_exclude_from_add_list',
-    d1LockedFields: '',
+    // The fields the plugins shipped to everyone keep or read under a name of their own: locked, no edit by hand takes a mark
+    // off. A plugin not shipped to everyone asks for its own (`apiLockOnce`).
+    d1LockedFields: 'ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan, ᱜ╦╦🞮_Perf_Auto_Tag_Perf_Ignore, ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Kept, ' +
+      'ᱜ╦╦🞮_StashBox_Official_Names, ᱜ╦╦🞮_StashBox_Reviewed, ᱜ╦╦🞮_Annotations, ᱜ╦╦🞮_Notes, ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Keep_Off, ' +
+      'ᱜ╦╦🞮_Do_Not_Propagate_Tag, ᱜ╦╦🞮_Original_Filename, ᱜ╦╦🞮_Do_Not_Auto_Rename, ᱜ╦╦🞮_Variant_Base_Name, ᱜ╦╦🞮_Variant_Stash_ID',
   };
+  // Every setting's default, for Core's Reset to Default Settings: the locked
+  // list with every field a plugin had locked once (`apiLockOnce`), as a fresh install holds it - never asked again.
+  C.settingDefaults(PLUGIN_ID, function (raw) {
+    var out = {}, k;
+    for (k in DEFAULTS) if (hasOwn(DEFAULTS, k)) out[k] = DEFAULTS[k];
+    out.d1LockedFields = withLocks(DEFAULTS.d1LockedFields, String((raw || {})[LOCKS_ADDED_KEY] || '').split('\n').filter(Boolean));
+    return out;
+  });
 
   // The custom fields no bulk write of this plugin's, or of Find & Replace's, may touch:
-  // exact names, comma- or newline-separated. A lock guards a field a person or another
-  // plugin keeps by hand - an archived filename, a pinned base-title - against the one
-  // press that rewrites it across the library, and on Stash's own edit form against a
-  // hand's edit or removal too (`lockFormTick`, `lockGuard`). Adding one where it is
-  // missing is never stopped.
+  // exact names, comma- or newline-separated. A lock stops edits by hand - this plugin's
+  // Overwrite, Remove and Rename of the field, and on Stash's own edit form a hand's edit
+  // or removal (`lockFormTick`, `lockGuard`) - never the write of the ᝯㄝₓ plugin that keeps
+  // the field (the user, 2026-11-22: "Locked CF are not allowing manual edit of the field, but any GTTx plugin should be allowed to change them").
+  // Adding one where it is missing is never stopped.
   function lockedFields(s) {
     var out = [];
     String((s && s.d1LockedFields) || '').split(/[,\n]/).forEach(function (t) {
@@ -201,6 +216,30 @@
       if (t && out.indexOf(t) === -1) out.push(t);
     });
     return out;
+  }
+
+  // **Locks the plugin adds once, to a list that already exists.** The default fills a box never set;
+  // a list the user keeps gets these too, once - each name recorded under `LOCKS_ADDED_KEY` (a key no
+  // settings page draws), so one the user takes off again stays off. Answers the names still to add.
+  var LOCKS_ADDED_KEY = 'd2LocksAddedOnce';
+  var ADD_LOCKS_ONCE = ['ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan', 'ᱜ╦╦🞮_Perf_Auto_Tag_Perf_Ignore', 'ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Kept',
+    'ᱜ╦╦🞮_StashBox_Official_Names', 'ᱜ╦╦🞮_StashBox_Reviewed',
+    // ᝯㄝₓ Annotator's notes, staged into Stash's form and let through by `lockPass` alone (the user, 2026-11-14: "the CF should be
+    // locked by default").
+    'ᱜ╦╦🞮_Annotations', 'ᱜ╦╦🞮_Notes',
+    // Performer Auto-Tag's Keep Off field, with its other two (the user, 2026-11-22: "Yes, go ahead").
+    'ᱜ╦╦🞮_Perf_Auto_Tag_Tags_Keep_Off',
+    // The fields named before the rule that a plugin's own field is locked by default (the user, 2026-12-03: "go ahead and add them
+    // all"): Propagate's exclusion field, Scene Filename Manager's archive, and Scene Variants' three.
+    'ᱜ╦╦🞮_Do_Not_Propagate_Tag', 'ᱜ╦╦🞮_Original_Filename', 'ᱜ╦╦🞮_Do_Not_Auto_Rename', 'ᱜ╦╦🞮_Variant_Base_Name', 'ᱜ╦╦🞮_Variant_Stash_ID'];
+  function locksToAdd(raw) {
+    var done = String((raw && raw[LOCKS_ADDED_KEY]) || '').split('\n');
+    return ADD_LOCKS_ONCE.filter(function (n) { return done.indexOf(n) === -1; });
+  }
+  function withLocks(list, names) {
+    var have = lockedFields({ d1LockedFields: list });
+    names.forEach(function (n) { if (have.indexOf(n) === -1) have.push(n); });
+    return have.join(', ');
   }
 
   // Which of `names` are locked, in the order given - for the sentence that refuses.
@@ -219,11 +258,16 @@
 
   function lockSentence(names) {
     return (names.length === 1 ? '"' + names[0] + '" is' : '"' + names.join('", "') + '" are') +
-      ' locked in this plugin\u2019s Locked Custom Fields setting: ' +
+      ' locked in this plugin\'s Locked Custom Fields setting: ' +
       (names.length === 1 ? 'its' : 'their') + ' name, description and values cannot change, ' +
       'and ' + (names.length === 1 ? 'it' : 'they') + ' cannot be removed from an entity - ' +
       'only added where missing. Take ' +
       (names.length === 1 ? 'it' : 'them') + ' off that list first.';
+  }
+  // The same as a tooltip, laid out (ᝯㄝₓ Core's `# `): the names and the setting the lead, the rest under it.
+  function lockedTip(names) {
+    var s = lockSentence(names.map(C.tipEsc)), i = s.indexOf(' setting: ') + 8;
+    return '# ' + s.slice(0, i) + '\n' + s.charAt(i + 2).toUpperCase() + s.slice(i + 3);
   }
   // The default this replaced: a name in a namespace with no owner, so a setting
   // still reading it is moved onto the prefixed one wherever it is read.
@@ -303,7 +347,7 @@
     },
     performers: {
       key: 'performers', label: 'Performer', plural: 'Performers',
-      one: 'findPerformer', fields: 'name',
+      one: 'findPerformer', fields: 'name stash_ids { endpoint stash_id }',
       route: /^\/performers\/(\d+)(?:[/?#]|$)/,
       bulk: 'bulkPerformerUpdate', bulkInput: 'BulkPerformerUpdateInput',
       single: 'performerUpdate', singleInput: 'PerformerUpdateInput',
@@ -370,6 +414,9 @@
       // Except this one: the empty string cannot name a tag, so it means the same as
       // never having set it.
       if (!s.b1DescriptionTagName) s.b1DescriptionTagName = DEFAULT_STORE_TAG;
+      // This load already locks what the seed is about to add to a list that exists.
+      var adds = locksToAdd(raw);
+      if (adds.length && hasOwn(raw, 'd1LockedFields') && raw.d1LockedFields != null) s.d1LockedFields = withLocks(raw.d1LockedFields, adds);
       seedDefaults(raw);
       return s;
     });
@@ -384,36 +431,47 @@
   // Writing the defaults in once settles both: the box shows the name it is actually
   // using, and clearing it becomes a visible choice. Only keys that are absent are
   // seeded, so this can never overwrite an answer the user has given, and the whole
-  // map goes back because `configurePlugin` replaces it rather than merging.
+  // map goes back, read again as it is written (Core's `writePluginSettings`), because
+  // `configurePlugin` replaces it rather than merging.
   // Silent on failure: a settings write nobody asked for must not put an error in
   // front of someone who came here to look at custom fields.
+  // One write of the lock list at a time (live, 2026-11-23): the seed and a sibling's `lockOnce` both wrote it from the same read
+  // as a page loaded, and the later took the earlier's lock off again until the next load. The seed stands back while one is in
+  // flight and reads the settings again once it has landed; `apiLockOnceAll` reads only once the one before it has landed.
+  var _lockWrite = null;
   var _seeded = false;
   function seedDefaults(raw) {
     if (_seeded) return;
-    var input = {};
+    if (_lockWrite) { _lockWrite.then(function () { if (!_seeded) loadSettings(true).then(null, function () {}); }); return; }
+    var patch = {};
     var missing = 0;
     var k;
-    for (k in raw) if (hasOwn(raw, k)) input[k] = raw[k];
     for (k in DEFAULTS) {
       // An empty default has nothing to show in the box, so there is nothing to seed.
       if (!hasOwn(DEFAULTS, k) || typeof DEFAULTS[k] === 'boolean' || DEFAULTS[k] === '') continue;
       if (hasOwn(raw, k) && raw[k] != null) continue;
-      input[k] = DEFAULTS[k];
+      patch[k] = DEFAULTS[k];
       missing++;
     }
     // And the one upgrade: a hide field still named the unprefixed default is written
     // back under the prefixed one, so the box says what `effective` is already using.
     // COMPAT: a hide field still set to `Exclude_from_add_list`
     // (since CustomFieldsBulkEditor 2.0.1); remove when `LEGACY_HIDE_FIELD` goes.
-    if (input.c1ExcludeFromAddListField === LEGACY_HIDE_FIELD) {
-      input.c1ExcludeFromAddListField = DEFAULTS.c1ExcludeFromAddListField;
+    if (raw.c1ExcludeFromAddListField === LEGACY_HIDE_FIELD) {
+      patch.c1ExcludeFromAddListField = DEFAULTS.c1ExcludeFromAddListField;
+      missing++;
+    }
+    // A list that exists gets each lock to add once (`locksToAdd`), recorded so it is never added again.
+    var adds = locksToAdd(raw);
+    if (adds.length) {
+      if (hasOwn(raw, 'd1LockedFields') && raw.d1LockedFields != null) patch.d1LockedFields = withLocks(raw.d1LockedFields, adds);
+      patch[LOCKS_ADDED_KEY] = String(raw[LOCKS_ADDED_KEY] || '').split('\n').filter(Boolean).concat(adds).join('\n');
       missing++;
     }
     if (!missing) return;
     _seeded = true;
-    gqlRequest('mutation CFBE_SeedSettings($id: ID!, $input: Map!) ' +
-      '{ configurePlugin(plugin_id: $id, input: $input) }',
-    { id: PLUGIN_ID, input: input }).then(null, function () { _seeded = false; });
+    var mine = _lockWrite = C.writePluginSettings(PLUGIN_ID, patch, 'CFBE_SeedSettings').then(null, function () { _seeded = false; })
+      .then(function () { if (_lockWrite === mine) _lockWrite = null; });
   }
 
   // Shown on Stash's settings page from its first paint, by the same rule (Core's
@@ -631,19 +689,19 @@
     '.cfbe-modal{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:4px;' +
     'width:min(100rem,94vw);max-height:88vh;display:flex;flex-direction:column;}' +
     '.cfbe-head{padding:.75rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);}' +
-    '.cfbe-title{font-size:1.1rem;font-weight:600;}' +
+    '.cfbe-title{font-size:var(--gttx-fs-title,1.1rem);font-weight:600;}' +
     '.cfbe-warn{color:var(--gttx-highlight,#ffc107);margin-top:.35rem;}' +
     '.cfbe-note{color:var(--gttx-muted,#a7b6c2);margin-top:.35rem;}' +
-    '.cfbe-legend{color:var(--gttx-dim,#7d8f9c);margin-top:.35rem;font-size:.8rem;}' +
+    '.cfbe-legend{color:var(--gttx-dim,#a0b0bc);margin-top:.35rem;font-size:var(--gttx-fs-body,.8rem);}' +
     '.cfbe-progress{padding:.5rem 1rem;border-bottom:1px solid var(--gttx-border,#394b59);color:var(--gttx-muted,#a7b6c2);' +
     'white-space:pre-wrap;}' +
-    '.cfbe-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:.8rem;' +
+    '.cfbe-log{flex:1 1 auto;overflow:auto;padding:.5rem 1rem;font-family:monospace;font-size:var(--gttx-fs-body,.8rem);' +
     'line-height:1.35;min-height:14rem;}' +
     '.cfbe-line{white-space:pre-wrap;word-break:break-word;}' +
-    '.cfbe-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid #ff7373;' +
-    'background:rgba(255,115,115,.14);color:#ff7373;font-size:.95rem;line-height:1.45;' +
+    '.cfbe-stale{margin:.5rem 0;padding:.6rem .75rem;border-left:4px solid var(--gttx-error,#ff7373);' +
+    'background:rgba(255,115,115,.14);color:var(--gttx-error,#ff7373);font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;' +
     'font-weight:600;}' +
-    '.cfbe-ERROR{color:#ff7373;} .cfbe-WARN{color:var(--gttx-highlight,#ffc107);} .cfbe-INFO{color:var(--gttx-muted,#a7b6c2);}' +
+    '.cfbe-ERROR{color:var(--gttx-error,#ff7373);} .cfbe-WARN{color:var(--gttx-highlight,#ffc107);} .cfbe-INFO{color:var(--gttx-muted,#a7b6c2);}' +
     '.cfbe-foot{padding:.75rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
     '.cfbe-foot button{margin-right:.5rem;}' +
@@ -679,8 +737,8 @@
     // and `linesDrawn()` is what keeps it bounded - the same trade the siblings
     // make with `LOG_RENDER_CAP`.
     '.cfbe-list{width:100%;height:100%;min-height:0;box-sizing:border-box;overflow:auto;' +
-    'background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
-    'font-family:monospace;font-size:.8rem;line-height:1.9;padding:.35rem .5rem;}' +
+    'background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;' +
+    'font-family:monospace;font-size:var(--gttx-fs-body,.8rem);line-height:1.9;padding:.35rem .5rem;}' +
     // A modifier on the shared `.cfbe-log`, not an edit to it: that rule is pinned
     // byte-identical across the four dialogs (`.tests/style.test.js`) and its 14rem
     // floor is right for a plain log. This box holds the whole session - listings and
@@ -693,10 +751,14 @@
     // reason this list exists at all. Vertical padding is 0 for the same reason it
     // would otherwise overlap the line above.
     '.cfbe-pill{display:inline;border-radius:3px;padding:0 .3rem;background:var(--gttx-card,#30404d);}' +
-    '.cfbe-pill-act{background:var(--gttx-raised,#394b59);color:var(--gttx-muted,#a7b6c2);}' +
-    '.cfbe-pill-ent{background:#2c4a63;text-decoration:none;}' +
+    '.cfbe-pill-act{background:var(--gttx-chosen,#404346);color:var(--gttx-muted,#a7b6c2);}' +
+    // A link on the dialog's own background, as Stash draws one: its blue read 3.82:1 on the old blue pill (the user,
+    // 2026-10-29). 🔗 after it, drawn by CSS so a copy or a selection reads the name alone.
+    '.cfbe-pill-ent{background:none;text-decoration:none;}' +
+    '.cfbe-pill-ent:hover{text-decoration:underline;}' +
+    '.cfbe-pill-ent::after{content:"\\00a0\\1F517";display:inline-block;text-decoration:none;}' +
     '.cfbe-pill-cf{cursor:pointer;}' +
-    '.cfbe-pill-ent:hover,.cfbe-pill-cf:hover{background:var(--gttx-raised,#425a6b);}' +
+    '.cfbe-pill-cf:hover{background:var(--gttx-raised,#3c4f5d);}' +
     '.cfbe-pill-copied{background:var(--gttx-match-bg,#3f6b46);}' +
     // Real text, so it takes the selection highlight like the rest of the line;
     // `selectionText` is what keeps it out of what gets copied.
@@ -710,12 +772,12 @@
     // that box will store. Small, gray and sans-serif like the ␀ it sits next to: it
     // is a fact *about* the value rather than part of it, and a listing full of them
     // still has to read as a list of values.
-    '.cfbe-vtype{color:var(--gttx-dim,#7d8f9c);font-size:.8rem;font-family:sans-serif;}' +
+    '.cfbe-vtype{color:var(--gttx-dim,#a0b0bc);font-size:var(--gttx-fs-body,.8rem);font-family:sans-serif;}' +
     '.cfbe-pill-failed{background:var(--gttx-error-bg,#7a3b3b);}' +
     '.cfbe-editor{padding:.5rem 1rem;border-top:1px solid var(--gttx-border,#394b59);display:flex;gap:.5rem;' +
     'flex-wrap:wrap;align-items:center;}' +
-    '.cfbe-label{color:var(--gttx-muted,#a7b6c2);font-size:.85rem;white-space:nowrap;}' +
-    '.cfbe-input,.cfbe-select{background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
+    '.cfbe-label{color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);white-space:nowrap;}' +
+    '.cfbe-input,.cfbe-select{background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);' +
     'border-radius:3px;padding:.25rem .5rem;}' +
     '.cfbe-input{flex:1 1 10rem;min-width:8rem;}' +
     // The × that empties a filter box, inside the box. `NormalizeParentTags` got here
@@ -725,14 +787,14 @@
     // `.cfbe-input` at large does not, since the editor's two boxes have no ×.
     '.cfbe-inputwrap{position:relative;display:flex;align-items:center;flex:1 1 0;}' +
     '.cfbe-clear{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);' +
-    'background:none;border:0;color:var(--gttx-muted,#a7b6c2);font-size:1.1rem;line-height:1;cursor:pointer;' +
+    'background:none;border:0;color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-title,1.1rem);line-height:1;cursor:pointer;' +
     'padding:0 .35rem;}' +
     '.cfbe-clear:hover{color:var(--gttx-fg,#f5f8fa);}' +
     '.cfbe-filterbox{padding-right:1.9rem;}' +
     // The value box is disabled while the mode is the whole query, and these inputs
     // set their own background and color, so the browser's own disabled look does not
     // show through.
-    '.cfbe-input:disabled{opacity:.5;}' +
+    '.cfbe-input:disabled{opacity:.3;}' +
     // The mode currently chosen cannot be applied over the scope as it stands. The log's
     // own ERROR red, on the select - which is what is visible while the list is shut -
     // and on the one option it is about, which is what is visible while it is open.
@@ -740,51 +802,59 @@
     // **An option inherits the select's color**, so reddening the select reddens every
     // option in the list with it. The middle rule puts them back; the marked one is two
     // classes deep and outranks it. Without that pair, "mark Rename" marks all four.
-    '.cfbe-bad{color:#ff7373;}' +
-    'select.cfbe-bad{border-color:#ff7373;}' +
+    '.cfbe-bad{color:var(--gttx-error,#ff7373);}' +
+    'select.cfbe-bad{border-color:var(--gttx-error,#ff7373);}' +
     'select.cfbe-bad option{color:var(--gttx-fg,#f5f8fa);}' +
-    'select.cfbe-bad option.cfbe-bad{color:#ff7373;}' +
+    'select.cfbe-bad option.cfbe-bad{color:var(--gttx-error,#ff7373);}' +
     // ── The manage-descriptions dialog ──────────────────────────────────────
     //
     // Two panes over one log. None of these selectors exists in a sibling, so
     // `.tests/style.test.js` correctly leaves them alone - the pinning is for rules two
     // dialogs both draw, and no other dialog here has a second pane.
     '.cfbe-panes{display:flex;gap:.5rem;padding:.5rem 1rem;flex:2 1 auto;min-height:0;}' +
-    '.cfbe-names{flex:0 0 20rem;overflow:auto;min-height:8rem;background:var(--gttx-bg,#1f2b33);' +
+    '.cfbe-names{flex:0 0 20rem;overflow:auto;min-height:8rem;background:var(--gttx-bg,#202b33);' +
     'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.25rem 0;}' +
     '.cfbe-name{display:block;width:100%;box-sizing:border-box;text-align:left;border:0;' +
-    'background:none;color:var(--gttx-fg,#f5f8fa);font-family:monospace;font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-fg,#f5f8fa);font-family:monospace;font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'padding:.1rem .5rem;}' +
     '.cfbe-name:hover{background:var(--gttx-raised,#3c4f5d);}' +
-    '.cfbe-name-on{background:var(--gttx-raised,#425a6b);}' +
+    '.cfbe-name-on{background:var(--gttx-chosen,#404346);}' +
     '.cfbe-name-orphan{color:var(--gttx-highlight,#ffc107);}' +
     // Not the orphan highlight: a store-tag field is accounted for, not a loose end.
     '.cfbe-name-store{color:#48aff0;}' +
     // After the two above, so a locked orphan or store-tag field still reads as locked.
-    '.cfbe-name-locked{color:#ff7373;}' +
+    '.cfbe-name-locked{color:var(--gttx-error,#ff7373);}' +
+    // The mark alone keeps the orphan color under a lock, so orphans read at a glance (the user, 2026-11-23).
+    '.cfbe-orphan-mark,.cfbe-arrow{color:var(--gttx-highlight,#ffc107);}' +
+    // Unlocked once: the highlight inverted, as Scene Variants' tab badge.
+    '.cfbe-once{margin-left:.3em;background:var(--gttx-highlight,#ffc107);color:#000;border-radius:.25rem;padding:0 .35em;font-size:75%;font-weight:700;vertical-align:text-top;}' +
+    // An edit not yet applied - a description or a name - shows where it is (the user, 2026-11-23: "highlighting an edited
+    // name or edited description"): a bar before its row, and around the box that holds it.
+    '.cfbe-name-edited{box-shadow:inset 3px 0 0 var(--gttx-highlight,#ffc107);font-weight:bold;}' +
+    '.cfbe-edited{border-color:var(--gttx-highlight,#ffc107) !important;box-shadow:0 0 0 1px var(--gttx-highlight,#ffc107);}' +
     '.cfbe-detail{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.35rem;}' +
-    '.cfbe-detail-head{color:var(--gttx-muted,#a7b6c2);font-size:.85rem;display:flex;align-items:center;' +
+    '.cfbe-detail-head{color:var(--gttx-muted,#a7b6c2);font-size:var(--gttx-fs-strong,.85rem);display:flex;align-items:center;' +
     'gap:.35rem;flex-wrap:wrap;}' +
     // The selected field's name *is* the rename box - the heading was already showing
     // it, so an editable one is the same words with a caret in them. Monospace, like
     // every other place a field name is shown here.
-    '.cfbe-namebox{flex:1 1 12rem;min-width:8rem;background:var(--gttx-bg,#1f2b33);color:var(--gttx-fg,#f5f8fa);' +
-    'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.15rem .4rem;' +
-    'font-family:monospace;font-size:.8rem;}' +
-    '.cfbe-readonly-row button{display:none;}' +
-    '.cfbe-rename,.cfbe-lock{padding:.05rem .4rem;line-height:1.2;flex:0 0 auto;}' +
+    '.cfbe-namebox{flex:1 1 12rem;min-width:8rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg,#f5f8fa);' +
+    'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.1rem .35rem;' +
+    'font-family:monospace;font-size:var(--gttx-fs-body,.8rem);}' +
+    '.cfbe-readonly-row button:not(.cfbe-descbtn){display:none;}' +
+    '.cfbe-rename,.cfbe-lock,.cfbe-drop{padding:.05rem .4rem;line-height:1.2;flex:0 0 auto;}' +
     // Gray, not orange: the glyph drowned on the orange. Large enough to read as a switch.
     '.cfbe-lock{font-size:1.25rem;padding:0 .35rem;}' +
-    '.cfbe-text{width:100%;box-sizing:border-box;min-height:5rem;background:var(--gttx-bg,#1f2b33);' +
+    '.cfbe-text{width:100%;box-sizing:border-box;min-height:5rem;background:var(--gttx-bg,#202b33);' +
     'color:var(--gttx-fg,#f5f8fa);border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.35rem .5rem;' +
-    'font-family:inherit;font-size:.85rem;resize:vertical;color-scheme:dark;}' +
+    'font-family:inherit;font-size:var(--gttx-fs-strong,.85rem);resize:vertical;color-scheme:dark;}' +
     // **The grip the user drags, drawn rather than left to the browser.** Chrome paints
     // the default one in the widget colors of a light page - a white square on this
     // dark box - and a `::-webkit-resizer` with a background of its own replaces that
     // image outright, so the triangle has to be drawn here or there is nothing to take
     // hold of. `color-scheme:dark` above is the other half, for the scrollbar beside it
     // and for Firefox, which has no such pseudo-element.
-    '.cfbe-text::-webkit-resizer{background:linear-gradient(315deg,var(--gttx-dim,#7d8f9c) 0 45%,' +
+    '.cfbe-text::-webkit-resizer{background:linear-gradient(315deg,var(--gttx-dim,#a0b0bc) 0 45%,' +
     'transparent 45%);}' +
     // **`flex-basis:0`, not `auto`, and that is what makes the box above resizable.** A
     // basis of `auto` is the content's own height, and this list holds every entity
@@ -794,9 +864,9 @@
     // therefore sat at its minimum however far it was dragged. With a basis of 0 there
     // is no deficit to distribute: the textarea keeps the height it was given and this
     // box grows into whatever is left.
-    '.cfbe-users{flex:1 1 0;overflow:auto;min-height:5rem;background:var(--gttx-bg,#1f2b33);' +
+    '.cfbe-users{flex:1 1 0;overflow:auto;min-height:5rem;background:var(--gttx-bg,#202b33);' +
     'border:1px solid var(--gttx-border,#394b59);border-radius:3px;padding:.35rem .5rem;font-family:monospace;' +
-    'font-size:.8rem;line-height:1.9;}' +
+    'font-size:var(--gttx-fs-body,.8rem);line-height:1.9;}' +
     // The same modifier trick `.cfbe-listwrap` is: the shared `.cfbe-log` claims the
     // column with `flex:1 1 auto`, and in this dialog the panes above it are what the
     // room belongs to. Editing the shared rule for a local need is what the pinning in
@@ -809,7 +879,7 @@
     '.cfbe-divider::after{content:"";display:block;height:2px;margin-top:.2rem;' +
     'background:var(--gttx-border,#394b59);border-radius:1px;}' +
     '.cfbe-divider:hover::after{background:var(--gttx-accent,#7cc4ff);}' +
-    '.cfbe-readme{font-size:.8rem;margin-top:.35rem;display:inline-block;}' +
+    '.cfbe-readme{font-size:var(--gttx-fs-body,.8rem);margin-top:.35rem;display:inline-block;}' +
     // The box a tag's tooltip opens instead of the browser's own, which cannot hold a
     // picture. Fixed to the viewport and placed from the node, because the logs these
     // open over are `overflow:auto` boxes that would clip a positioned child against
@@ -817,9 +887,9 @@
     // pointer would fire mouseleave on the node, close, hand the pointer back and
     // reopen. Unprefixed, like the Reload UI button's id - six plugins draw this one
     // box and it belongs to none of them.
-    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:1700;' +
+    '.gttx-tipbox{display:none;position:fixed;left:0;top:0;z-index:2010;' +
     'width:20rem;max-width:90vw;padding:.5rem .65rem;background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);' +
-    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:.8rem;line-height:1.45;' +
+    'border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;font-size:var(--gttx-fs-body,.8rem);line-height:1.45;' +
     'white-space:pre-wrap;pointer-events:none;text-align:left;font-family:inherit;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-tipbox.gttx-tip-open{display:block;}' +
@@ -853,7 +923,7 @@
     '.gttx-cftipbox{display:none;position:fixed;left:0;top:0;' +
     'z-index:1600;width:max-content;max-width:min(48rem,60vw);padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.gttx-cftipped.gttx-cftip-open .gttx-cftipbox{display:block;}' +
     '.cfbe-tagicon{margin-left:.9rem;text-decoration:none;}' +
@@ -879,7 +949,7 @@
     '.cfbe-own-group .sub-heading .cfbe-p:last-child{margin-bottom:0;}' +
     '.cfbe-desc-collapsed .cfbe-p:not(:first-child){display:none;}' +
     '.cfbe-desc-toggle{display:block;margin-top:.25rem;padding:0;border:0;' +
-    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:.8rem;cursor:pointer;' +
+    'background:none;color:var(--gttx-accent,#7cc4ff);font-size:var(--gttx-fs-body,.8rem);cursor:pointer;' +
     'text-decoration:underline;}' +
     // The per-setting hover box: a summary on the row, the rest behind a ⓘ that opens
     // from the mark, the summary or the setting's own name. Stash's `title` slot cannot
@@ -895,7 +965,7 @@
     '.cfbe-tipbox{display:none;position:absolute;left:0;bottom:calc(100% + .35rem);' +
     'z-index:1500;width:max-content;max-width:100%;padding:.5rem .65rem;' +
     'background:var(--gttx-bg,#202b33);color:var(--gttx-fg2,#d6dee4);border:1px solid var(--gttx-border-strong,#425a6b);border-radius:3px;' +
-    'font-size:.92rem;line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
+    'font-size:var(--gttx-fs-sub,.95rem);line-height:1.45;white-space:pre-wrap;pointer-events:none;' +
     'box-shadow:0 2px 10px rgba(0,0,0,.55);}' +
     '.cfbe-tipped.cfbe-tip-open .cfbe-tipbox{display:block;}' +
     // The menu item, in the Highlighted Text Color because it is the one thing this plugin puts
@@ -1073,7 +1143,7 @@
       if (!task) return;
       if (event.preventDefault) event.preventDefault();
       if (event.stopPropagation) event.stopPropagation();
-      if (task === TASK_DESC) startDescRun(); else startRun(null, null);
+      if (task === TASK_DESC) startDescRun(null); else startRun(null, null);
     }, true);
   }
 
@@ -1108,8 +1178,8 @@
   // nothing: the defaults name the wrong store tag and hide field for a user who set their own, and
   // the Locked Custom Fields list is not in force. `unread` is what every write checks.
   function noteUnread(run) {
-    run.unread = 'this plugin\u2019s settings could not be read - close and open the dialog again';
-    run.msg('ERROR', 'This plugin\u2019s settings could not be read, so nothing here is written: the ' +
+    run.unread = 'this plugin\'s settings could not be read - close and open the dialog again';
+    run.msg('ERROR', 'This plugin\'s settings could not be read, so nothing here is written: the ' +
       'defaults it lists on are not your settings, and the Locked Custom Fields list is not in force. ' +
       'Close and open it again to try again.');
     run.syncApply();
@@ -1126,13 +1196,16 @@
   // The manage-descriptions task. Same shape as the whole-library one - the settings
   // are read at the click, not at load - because both of its settings name something
   // the dialog is about to go looking for.
-  function startDescRun() {
+  // `want`: `{ from, to }`, a rename to stage once the library is read (`apiOpenRename`).
+  function startDescRun(want) {
     if (_active || _opening) { if (_active) _active.focus(); return; }
     _opening = true;
     var go = function (s) {
       _opening = false;
       if (_active) return;
       _active = new DescRun(s);
+      _active.wantRename = want || null;
+      _active.onClosed = want && typeof want.closed === 'function' ? want.closed : null;
       _active.begin();
     };
     loadSettings(true).then(go, function () { go(defaultsCopy()); if (_active) noteUnread(_active); });
@@ -1182,16 +1255,15 @@
     this.undone = 0;
     // Set by checkVersion when the running script is not the one Stash has installed.
     this.stale = false;
-    this.undoArmed = 0;
     // Which type the whole-library read is on, and how far into it: the progress line
     // is the only thing saying a 15-second read is moving at all.
     this.loadingWhat = '';
     // How many entities were left out because they are this plugin's own plumbing -
     // today only ever the store tag, and reported rather than dropped in silence.
     this.storeSkipped = 0;
-    // Every line the listing holds, uncapped, as plain text - what Copy log copies.
-    // Built beside the nodes rather than read back off them, so the 1000-line render
-    // cap does not silently truncate a copied log too.
+    // Every line the listing holds, uncapped, as plain text - what Copy Log copies.
+    // Built beside the nodes rather than read back off them, so the render
+    // cap (`linesDrawn()`) does not silently truncate a copied log too.
     this.listText = [];
     this.state = 'loading';
     this.build();
@@ -1241,7 +1313,7 @@
     head.appendChild(this.noteEl);
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'cfbe-progress', 'Loading...');
+    this.progressEl = el('div', 'cfbe-progress', 'Loading…');
     this.modal.appendChild(this.progressEl);
 
     var filters = el('div', 'cfbe-search cfbe-search-wrap');
@@ -1252,6 +1324,7 @@
       var typeOpts = [['', 'All types']];
       this.specs.forEach(function (s) { typeOpts.push([s.key, s.plural]); });
       this.typeFilter = this.select('cfbe-filter-type', typeOpts, '');
+      this.typeFilter.title = '# Only lines of this entity-type\n**All types** lists every one.';
       this.typeFilter.addEventListener('change', function () { self.filterChanged(); });
       filters.appendChild(el('span', 'cfbe-label', 'Type'));
       filters.appendChild(this.typeFilter);
@@ -1268,6 +1341,7 @@
       ['', 'Any', FIELDS_TIPS['']], ['has', 'With fields', FIELDS_TIPS.has],
       ['none', 'Without fields', FIELDS_TIPS.none],
     ], '');
+    this.fieldsFilter.title = '# Which entities are listed, by whether they carry any custom field\nEach choice says what it lists.';
     this.fieldsFilter.addEventListener('change', function () { self.filterChanged(); });
     filters.appendChild(el('span', 'cfbe-label', 'Fields'));
     filters.appendChild(this.fieldsFilter);
@@ -1279,14 +1353,16 @@
     this.entFilter = this.input('cfbe-filter-ent');
     // The one filter box whose subject is not on the line as plain text: the row shows
     // the entity as a pill, so the box has to say what shape it is matching against.
-    this.entFilter.title = this.entMode.title = 'Matches the entity name and id together, ' +
-      'as name, space, id in brackets - so "Cool Scene (42)", "Cool Scene" and "(42)" all ' +
+    this.entFilter.title = this.entMode.title = '# Matches the entity name and id together\n' +
+      'As name, space, id in brackets - so "`Cool Scene [42]`", "`Cool Scene`" and "`[42]`" all ' +
       'find that one row.';
     filters.appendChild(this.clearable(this.entFilter));
     filters.appendChild(el('span', 'cfbe-label', 'Filter by Name'));
     this.nameMode = this.select('cfbe-filter-namemode', TEXT_MODES, 'contains');
     filters.appendChild(this.nameMode);
     this.nameFilter = this.input('cfbe-filter-name');
+    this.nameFilter.title = this.nameMode.title = '# Only lines whose custom field name matches\nBy the mode beside the box, in any letter case. ' +
+      'A press on the box lists what was typed here before.';
     filters.appendChild(this.clearable(this.nameFilter));
     filters.appendChild(el('span', 'cfbe-label', 'Filter by Value'));
     // The mode is a control of its own rather than something typed into the box, because
@@ -1297,11 +1373,12 @@
     // The two truth modes are one predicate away from being a lie about themselves -
     // "no" and "off" are true by it - so the rule goes on the control rather than in a
     // release note nobody has open.
-    this.valueMode.title = '"is true" reads a value the way the add-list filter does: ' +
-      'empty, 0 and false are not true, and everything else is - "no" and "off" included. ' +
+    this.valueMode.title = '# "is true" reads a value the way the add-list filter does\n' +
+      'Empty, `0` and `false` are not true, and everything else is - "`no`" and "`off`" included. ' +
       '"is empty" is the narrower of the two.';
     filters.appendChild(this.valueMode);
     this.valueFilter = this.input('cfbe-filter-value');
+    this.valueFilter.title = '# Only lines whose value matches\nBy the mode beside the box. A press on the box lists what was typed here before.';
     filters.appendChild(this.clearable(this.valueFilter));
     [this.nameFilter, this.entFilter, this.valueFilter].forEach(function (i) {
       i.addEventListener('input', function () { self.filterChanged(); });
@@ -1365,9 +1442,11 @@
     this.nameLabel = el('span', 'cfbe-label', 'Custom Field name');
     fields.appendChild(this.nameLabel);
     this.nameInput = this.input('cfbe-field-name');
+    this.nameInput.title = '# The custom field the operation acts on\nIts name as stored; the list offers the names the library uses.';
     fields.appendChild(this.nameInput);
     fields.appendChild(el('span', 'cfbe-label', 'Custom Field value'));
     this.valueInput = this.input('cfbe-field-value');
+    this.valueInput.title = '# The value the operation writes\nOr, for a rename, the field\'s new name.';
     fields.appendChild(this.valueInput);
     [this.nameInput, this.valueInput].forEach(function (i) {
       i.addEventListener('input', function () { self.syncApply(); });
@@ -1395,21 +1474,21 @@
     this.undoBtn = button('Undo', 'cfbe-undo cfbe-hidden');
     this.undoBtn.className = this.undoBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     this.rescanBtn = button('Rescan', 'cfbe-rescan cfbe-hidden');
-    this.copyBtn = button('Copy log', 'cfbe-copy');
-    this.saveLogBtn = button('Save log', 'cfbe-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn = button('Copy Log', 'cfbe-copy');
+    this.saveLogBtn = button('Save Log', 'cfbe-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.closeBtn = button('Close', 'cfbe-close cfbe-hidden');
     this.applyBtn.disabled = true;
-    this.undoBtn.title = 'Put back the value each entity carried before Apply, field by field. ' +
+    this.undoBtn.title = '# Put back the value each entity carried before **Apply**, field by field\n' +
       'Only what this dialog wrote, and only while it stays open.';
-    this.rescanBtn.title = 'Read the custom fields again and list what they are now. ' +
-      'Undo stays available; a fresh Apply is what replaces it.';
-    this.copyBtn.title = 'Copy the counters, the [INFO] lines and the whole listing as plain ' +
-      'text - including the lines the 1000-line cap leaves off the screen.';
+    this.rescanBtn.title = '# Read the custom fields again and list what they are now\n' +
+      '**Undo** stays available; a fresh **Apply** is what replaces it.';
+    this.copyBtn.title = '# Copy the counters, the `[INFO]` lines and the whole listing as plain ' +
+      'text\nIncluding the lines **Lines Drawn at Once** leaves off the screen.';
 
     this.cancelBtn.addEventListener('click', function () { self.close(); });
-    this.applyBtn.addEventListener('click', function () { self.apply(); });
+    this.applyBtn.addEventListener('click', function () { if (C.pressTwice(self, self.applyBtn, 'write', 'apply')) self.apply(); });
     this.undoBtn.addEventListener('click', function () { self.undo(); });
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
@@ -1417,10 +1496,10 @@
     this.closeBtn.addEventListener('click', function () { self.close(); });
 
     // The siblings' footer order, which three of the four plugins already had:
-    // <write> Cancel [Stop] Copy log Undo Rescan Close. There is no Stop here - a
+    // <write> Cancel [Stop] Copy Log Undo Rescan Close. There is no Stop here - a
     // write is one bulk mutation per batch and the dialog disables its own footer for
-    // the duration - so Apply takes Proceed's leading position and the rest follow.
-    [this.applyBtn, this.cancelBtn, this.copyBtn, this.saveLogBtn, this.undoBtn, this.rescanBtn, this.closeBtn]
+    // the duration - so Apply takes Apply N Changes's leading position and the rest follow.
+    [this.applyBtn, this.cancelBtn, this.closeBtn, this.undoBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn]   // the footer's one order: `dialog-chrome.md`
       .forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
@@ -1447,6 +1526,8 @@
     var list = el('datalist');
     list.id = 'cfbe-history-' + key;
     input.setAttribute('list', list.id);
+    // COMPAT: a Core with no `historyBox`, where the box keeps the browser's own list (since GTTxCore 6.58.0); remove when the Core floor is 6.58.0.
+    if (typeof C.historyBox === 'function') C.historyBox(input, list, true);
     this.historyLists[key] = list;
     this.fillHistory(key, (readFilterHistory() || {})[key] || []);
     input.addEventListener('change', function () {
@@ -1478,6 +1559,7 @@
     var clear = el('button', 'cfbe-clear cfbe-hidden', '\u00d7');
     clear.type = 'button';
     clear.title = 'Empty this filter.';
+    clear.setAttribute('aria-label', clear.title);
     var sync = function () { self.show(clear, !!input.value); };
     input.addEventListener('input', sync);
     clear.addEventListener('click', function () {
@@ -1537,11 +1619,13 @@
     // describes a library this dialog has already changed, so offering Apply again
     // over it would write from a plan the user is no longer looking at.
     this.show(this.cancelBtn, !applied);
-    this.show(this.applyBtn, !applied);
+    // Always there: off, saying it is written, after a write (the UI audit's A5, 2026-11-23).
+    this.show(this.applyBtn, true);
     // Shown for as long as there is something to take back, in *any* state - not only
     // in `applied`. A Rescan returns the dialog to `listing`, and hiding Undo there
     // would mean rescanning quietly threw the undo away.
     this.show(this.undoBtn, this.changes.length > 0);
+    this.undoBtn.textContent = 'Undo' + C.pressDots('write');
     this.show(this.rescanBtn, listing || applied);
     this.show(this.closeBtn, applied);
     this.cancelBtn.disabled = busy;
@@ -1638,15 +1722,20 @@
     // gone the scope is the listing, and a listing is counted in lines while a write is
     // counted in entities - so the number the user needs before pressing is one nothing
     // on screen would otherwise state.
-    var covers = 'Apply covers ' + plural(this.covered || 0, 'entity', 'entities') +
-      ' - the ones listed now. Clear the filters to cover everything this dialog read.';
-    this.applyBtn.title = this.unread ? 'Nothing is written: ' + this.unread + '.'
-      : locked.length ? lockSentence(locked) : rename && !this.renameName
-      ? 'Rename needs one field name in scope: what Apply covers carries more than one, ' +
+    var covers = 'Apply covers ' + plural(this.covered || 0, 'entity', 'entities') + ' - the ones listed now',
+      clear = 'Clear the filters to cover everything this dialog read.';
+    // `Apply N Changes`, the count the entities a press writes (the UI audit's B9, 2026-11-23).
+    var applies = this.applyBtn.disabled ? 0 : this.covered || 0, caption = (applies ? 'Apply ' + plural(applies, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.applyBtn.textContent !== caption) this.applyBtn.textContent = caption;
+    this.applyBtn.title = this.state === 'applied' ? '# Written\n**Rescan** reads the library again, to edit it further.'
+      : this.state !== 'listing' ? 'Still working.'
+      : this.unread ? 'Nothing is written: ' + this.unread + '.'
+      : locked.length ? lockedTip(locked) : rename && !this.renameName
+      ? '# Rename needs one field name in scope\nWhat **Apply** covers carries more than one, ' +
         'or nothing at all. Filter the list down to a single field name first.'
-      : (rename
-        ? 'Rename "' + this.renameName + '" on everything in scope, keeping each value. '
-        : '') + covers;
+      : rename
+        ? '# Rename "' + C.tipEsc(this.renameName) + '" on everything in scope, keeping each value\n' + covers + '. ' + clear
+        : '# ' + covers + '\n' + clear;
     // What the value box will actually store, beside the box: Stash's numeric
     // conversion is invisible until something compares the field as a number.
     this.valueTypeEl.textContent = this.valueInput.disabled
@@ -1672,6 +1761,7 @@
   Run.prototype.msg = function (kind, message) {
     var line = el('div', 'cfbe-line cfbe-' + kind);
     line.appendChild(textNode('[' + kind + '] ' + message));
+    idMarks(line);
     this.listEl.appendChild(line);
     if (this.spinEl) this.listEl.appendChild(this.spinEl);   // back to the end
     this.scrollList();
@@ -1789,8 +1879,8 @@
   // the legend describes. Emitted once per read, so a rescan restates it.
   Run.prototype.summarise = function () {
     if (this.storeSkipped) {
-      this.msg('INFO', 'The custom field descriptions are kept on tag ' + _storeTagId +
-        ', which is left out of this listing: what it carries is this plugin\'s own ' +
+      this.msg('INFO', 'The custom field descriptions are kept on tag [' + _storeTagId +
+        '], which is left out of this listing: what it carries is this plugin\'s own ' +
         'plumbing. Edit the descriptions in Settings - Tasks - "' + TASK_DESC + '".');
     }
     // The rows a `none` entity contributes are lines rather than fields, so they are
@@ -1819,7 +1909,7 @@
         ', but Stash has ' + installed + ' installed. Reload the page (F5) before applying ' +
         'anything; if this warning comes back, hard-refresh with Ctrl+Shift+R ' +
         '(\u2318+Shift+R on a Mac).';
-      // Into the log as well as the box: Copy log is how a user reports this, and a
+      // Into the log as well as the box: Copy Log is how a user reports this, and a
       // warning that only exists as chrome is one they cannot paste.
       self.msg('WARN', msg);
       self.showStale(msg);
@@ -1874,7 +1964,7 @@
         var ent = data && data['r' + i];
         // An entity deleted between the selection and the read is reported rather
         // than silently dropped: the count in the head came from the selection.
-        if (!ent) { self.msg('WARN', spec.label + ' ' + id + ' no longer exists.'); return; }
+        if (!ent) { self.msg('WARN', spec.label + ' [' + id + '] no longer exists.'); return; }
         if (!self.keep(spec, ent)) return;
         self.take(spec, ent);
       });
@@ -1889,8 +1979,10 @@
     for (var k in fields) {
       if (hasOwn(fields, k)) { this.withFields++; break; }
     }
-    this.entities.push({ spec: spec, id: String(ent.id),
-      display: displayName(ent) || 'untitled', fields: fields });
+    // No title: named by its file, `file` saying so - "Untitled Scene beach.mp4" in a line (Core's `entityText`; (the user, 2026-11-20: "Every plugin, through Core")).
+    var own = ent.title || ent.name || '', file = own ? '' : C.entityFile(ent);
+    if ((ent.stash_ids || []).length) _boxIds[spec.key + ':' + ent.id] = ent.stash_ids;
+    this.entities.push({ spec: spec, id: String(ent.id), display: own || file, file: !!file, fields: fields });
   };
 
   // The task's read: one query per type, paged. `per_page: -1` is the repo's
@@ -1925,8 +2017,9 @@
     var got = [];
 
     function page(n) {
+      // By id: a fixed order, so an entity edited during the read is neither listed twice nor missed (review 2026-11-02).
       return gqlRequest('query CFBE_ReadAll { ' + query + '(filter: { per_page: ' +
-        READ_PAGE + ', page: ' + n + ' }) { count ' + spec.key + ' { id ' + spec.fields +
+        READ_PAGE + ', page: ' + n + ', sort: "id", direction: ASC }) { count ' + spec.key + ' { id ' + spec.fields +
         ' custom_fields } } }', null).then(function (data) {
         if (self.closed) return;
         var res = (data && data[query]) || {};
@@ -1976,13 +2069,13 @@
       for (var k in e.fields) { if (hasOwn(e.fields, k)) names.push(k); }
       names.sort();
       if (!names.length) {
-        rows.push({ spec: e.spec, id: e.id, display: e.display,
+        rows.push({ spec: e.spec, id: e.id, display: e.display, file: e.file,
           name: '', value: '', raw: undefined, none: true });
         return;
       }
       fieldCount += names.length;
       names.forEach(function (k) {
-        rows.push({ spec: e.spec, id: e.id, display: e.display,
+        rows.push({ spec: e.spec, id: e.id, display: e.display, file: e.file,
           name: k, value: valueText(e.fields[k]), raw: e.fields[k] });
       });
     });
@@ -2079,8 +2172,15 @@
 
   function pill(kind, text) { return el('span', 'cfbe-pill cfbe-pill-' + kind, text); }
 
-  function entityPill(spec, id, display) {
-    var a = el('a', 'cfbe-pill cfbe-pill-ent', '"' + display + '" (' + id + ')');
+  // The stash-box links of each performer the listing read, for Core's mark after its name (the user, 2026-12-05: "The
+  // stash-box mark: OC, PAT and CFBE: Yes"). The mark takes no part in a selection, so a line copies as it did.
+  var _boxIds = {};
+  // COMPAT: a Core with no `boxMark`, where no performer gets the mark (since GTTxCore 6.67.0); remove when the Core floor is 6.67.0.
+  function boxMarkOf(spec, id) { var ids = _boxIds[spec.key + ':' + id]; return ids && C.boxMark ? C.boxMark(ids) : null; }
+
+  // `file`: `display` is the file an entity with no title is named by, in italics.
+  function entityPill(spec, id, display, file) {
+    var a = el('a', 'cfbe-pill cfbe-pill-ent' + (file ? ' gttx-file' : ''), (file ? display : display ? C.nameText(display, '') : C.entityText(spec.label, '', '')) + idTag(id, display));
     a.href = '/' + spec.key + '/' + id;
     a.target = linkTarget();
     a.rel = 'noopener noreferrer';
@@ -2089,6 +2189,7 @@
     // and the descriptions dialog's carriers pane - so the card goes on here and nowhere
     // else. It replaces the title above while it is open and hands it back after.
     entityTip(a, spec.key, id);
+    if (file) C.fileLink(a, spec.key, id, display);   // two of one file name shown: each its path (Core's `fileLink`)
     return a;
   }
 
@@ -2119,7 +2220,7 @@
     // pill says *which* of the two things on the line it copies, and labels the
     // description rather than letting a sentence run on from the click.
     p.title = named
-      ? 'Click to copy Name' + (desc ? '\nDescription: ' + desc : '')
+      ? '# Click to copy Name' + (desc ? '\nDescription :: ' + C.tipEsc(desc) : '')
       : 'Click to copy' + (raw === undefined
         ? '' : '\nStored as ' + typeWord(raw) + '.');
     p.addEventListener('click', function () {
@@ -2171,7 +2272,9 @@
     // and the type word in front of a line is the only thing that says which.
     var spec = r.spec || this.spec;
     row.appendChild(textNode(spec.label + ' '));
-    row.appendChild(entityPill(spec, r.id, r.display));
+    row.appendChild(entityPill(spec, r.id, r.display, r.file));
+    var sb = boxMarkOf(spec, r.id);
+    if (sb) row.appendChild(sb);
     row.appendChild(textNode(': '));
     appendField(row, before, r.none ? 'this entity carries no custom fields' : null);
     if (action) {
@@ -2192,7 +2295,7 @@
 
   Run.prototype.lineText = function (r, action, before, after) {
     var spec = r.spec || this.spec;
-    return (action ? action + ' ' : '') + spec.label + ' "' + r.display + '" (' + r.id + '): ' +
+    return (action ? action + ' ' : '') + C.entityText(spec.label, r.file ? '' : r.display, r.file ? r.display : '') + ' [' + r.id + ']: ' +
       // The mark is dropped from copied text everywhere else here, because it stands
       // for nothing being there. A whole line that would otherwise end in a colon is
       // the one place that leaves the reader with nothing at all, so it says the words.
@@ -2217,7 +2320,7 @@
 
   // One place where the cap is applied, so both the listing and the change recap say
   // the same thing when there is more than the DOM should hold. `text` runs over
-  // *every* item, capped or not: Copy log is not a copy of the DOM, and it hangs on
+  // *every* item, capped or not: Copy Log is not a copy of the DOM, and it hangs on
   // the block rather than on the run so an earlier block can still be copied whole.
   //
   // A listing goes into a block of its own, appended after whatever the log already
@@ -2238,7 +2341,7 @@
     // `.tests/npt-harness.js` stores an element's own text in. Every `appendChild` after
     // the assignment nulled it there, so `copyLog` silently fell back to reading the
     // DOM: the uncapped text this line exists for was never once exercised by a suite,
-    // while the checks about Copy log all passed off the fallback.
+    // while the checks about Copy Log all passed off the fallback.
     block._cfbeText = items.map(function (item) { return text.call(self, item); });
     items.slice(0, linesDrawn()).forEach(function (item) {
       block.appendChild(build.call(self, item));
@@ -2265,9 +2368,9 @@
   }
 
   // The entity as one string to filter on. Not the pill's own text, which quotes the
-  // name: typing what the row shows has to work, and `"Cool Scene" (42)` would then
-  // refuse `Cool Scene (42)` over a quote nobody thinks of as part of the name.
-  function entityText(r) { return r.display + ' (' + r.id + ')'; }
+  // name: typing what the row shows has to work, and `"Cool Scene" [42]` would then
+  // refuse `Cool Scene [42]` over a quote nobody thinks of as part of the name.
+  function entityText(r) { return r.display + ' [' + r.id + ']'; }
 
   // The value test is judged on the **raw** value, not on the text the row shows: an
   // empty array is `[]` on screen and not-true underneath, and the mode has to agree
@@ -2506,7 +2609,7 @@
         // is a merge, not a rename, and it is not this dialog's to decide.
         if (hasOwn(e.fields, name)) { skipped.collide.push({ value: valueText(e.fields[name]) }); return; }
         changes.push({
-          spec: e.spec, id: e.id, display: e.display, entity: e, name: from, to: name,
+          spec: e.spec, id: e.id, display: e.display, file: e.file, entity: e, name: from, to: name,
           had: true, before: e.fields[from], after: e.fields[from], remove: false,
         });
       });
@@ -2530,7 +2633,7 @@
         skipped.present.push({ value: now }); return;
       }
       changes.push({
-        spec: e.spec, id: e.id, display: e.display, entity: e, name: name,
+        spec: e.spec, id: e.id, display: e.display, file: e.file, entity: e, name: name,
         had: has, before: has ? e.fields[name] : null,
         after: mode === 'remove' ? null : value, remove: mode === 'remove',
       });
@@ -2612,10 +2715,6 @@
   // tag carries that field to hide *itself* and is never in this dialog's scope
   // (`keep`), so its own mark has to be moved by hand or it un-hides itself the same way.
   //
-  // The description filed under the old name is deliberately *not* moved here. The
-  // descriptions dialog compares the store's `hideField` with the setting and moves it
-  // on its next open - that is the code that knows how to write the store, and this one
-  // would be a second copy of it.
   // A rename moves the field's **description** with it, for every field and not only
   // the hide one: the description is filed under the name, so a rename that left it
   // behind turned it into an orphan and left the renamed field undescribed - the value
@@ -2638,7 +2737,7 @@
     } else if (!_storeTagId || !_store || !hasOwn(_descriptions, from)) return Promise.resolve();
     if (_store.broken || (_store.version && cmpVersion(_store.version, PLUGIN_VERSION) > 0)) {
       this.msg('WARN', 'The description filed under "' + from + '" stays there: the ' +
-        'description store on tag ' + _storeTagId + ' is ' + (_store.broken
+        'description store on tag [' + _storeTagId + '] is ' + (_store.broken
         ? 'not something this plugin wrote' : 'from a newer release') + ', and this ' +
         'dialog will not write over it. "Manage Custom Field Descriptions and Locks..." says how ' +
         'to recover it.');
@@ -2646,8 +2745,7 @@
     }
     if (mode !== 'drop' && hasOwn(_descriptions, to)) {
       this.msg('INFO', '"' + to + '" already has a description, so the one under "' +
-        from + '" was left where it is rather than written over. Both are in "Manage ' +
-        'Custom Field Descriptions...".');
+        from + '" was left where it is rather than written over. Both are in "' + TASK_DESC + '".');
       return Promise.resolve();
     }
 
@@ -2709,7 +2807,7 @@
   // is what an Undo needs to know.
   //
   // The whole map goes back because `configurePlugin` replaces `plugins.<id>` rather
-  // than merging it, the same reason `seedDefaults` sends `raw` along with its keys.
+  // than merging it.
   Run.prototype.followHideRename = function (from, to) {
     var self = this;
     return gqlRequest('query CFBEConfig($ids: [ID!]) { configuration { plugins(include: $ids) } }', { ids: [PLUGIN_ID] }).then(function (data) {
@@ -2724,8 +2822,7 @@
         self.settings.c1ExcludeFromAddListField = to;
         self.msg('INFO', 'The "Hide from Add Lists - Custom Field Name" setting now ' +
           'reads "' + to + '", so what was marked with "' + from + '" stays hidden ' +
-          'from the add lists. Its description moves with it the next time "Manage ' +
-          'Custom Field Descriptions..." is opened.');
+          'from the add lists.');
         self.moveStoreMark(from, to);
         return true;
       });
@@ -2754,7 +2851,7 @@
         delete _storeTagFields[from];
         _storeTagFields[to] = MARK_VALUE;
       }, function () {
-        self.msg('WARN', 'The description store tag (' + _storeTagId + ') still carries "' +
+        self.msg('WARN', 'The description store tag [' + _storeTagId + '] still carries "' +
           from + '" rather than "' + to + '", so it may start showing up in the add lists.');
       });
   };
@@ -2844,8 +2941,15 @@
             if (moved) self.hideRename = { from: planned.from, to: planned.name };
           });
         });
+      }).then(null, function (e) {
+        self.msg('ERROR', 'After the rename, its description or Hide from Add Lists setting could not be moved: ' + (e && e.message ? e.message : String(e)));
+      // Recorded whatever the follow-up did: the writes above landed all the same (review 2026-11-03).
       }).then(function () {
         self.recordPass(label, planned.changes, written, false, held);
+      }).then(null, function () { /* recordPass says its own failures */ }).then(function () {
+        // Undo only now: offered while the follow-up above ran, it raced it (review 2026-11-02).
+        self.setState('applied');
+        self.renderProgress();
       });
       // The local copy is moved with the server's, so Undo compares against what the
       // dialog actually wrote rather than against the map it read at open.
@@ -2857,8 +2961,6 @@
         } else c.entity.fields[c.name] = planned.value;
       });
       self.renderChanges(planned, false);
-      self.setState('applied');
-      self.renderProgress();
     });
   };
 
@@ -2871,31 +2973,24 @@
   // across a selection, with Close as its neighbour.
   Run.prototype.undo = function () {
     var self = this;
-    var now = Date.now();
-    if (!this.undoArmed || now - this.undoArmed > UNDO_ARM_MS) {
-      this.undoArmed = now;
-      this.undoBtn.textContent = 'Undo ' + plural(this.changes.length, 'change') + '?';
-      setTimeout(function () {
-        if (self.undoBtn.textContent !== 'Undo') self.undoBtn.textContent = 'Undo';
-      }, UNDO_ARM_MS);
-      return;
-    }
-    this.undoArmed = 0;
-    this.undoBtn.textContent = 'Undo';
+    // An other write (Core's `pressTwice`): where those ask, it asks with its count.
+    if (!C.pressTwice(this, this.undoBtn, 'write', 'undo ' + plural(this.changes.length, 'change'))) return;
 
     // An Add onto a locked field, or a Rename onto a locked name, is undone by taking the
-    // locked field off again - which a lock forbids. Those entities keep it; the rest of
-    // the undo goes ahead, and a line says how many were kept and why.
+    // locked field off again: a lock stops edits by hand, and this undo takes back only this
+    // dialog's own write (the user, 2026-11-09). A line says how many and which fields.
     var settings = this.settings;
     var removes = function (c) {
       return c.to ? lockedAmong(settings, [c.to]).length > 0
         : !c.had && lockedAmong(settings, [c.name]).length > 0;
     };
-    var kept = this.changes.filter(removes);
-    var undoable = this.changes.filter(function (c) { return !removes(c); });
-    if (kept.length) {
-      this.msg('WARN', 'Kept on ' + plural(kept.length, 'entity', 'entities') + ': ' +
-        lockSentence(lockedAmong(settings, kept.map(function (c) { return c.to || c.name; }))));
+    var through = this.changes.filter(removes);
+    var undoable = this.changes;
+    if (through.length) {
+      var names = lockedAmong(settings, through.map(function (c) { return c.to || c.name; }));
+      // INFO: an undo through a lock is no fault (the user, 2026-11-10).
+      this.msg('INFO', 'Taken off ' + plural(through.length, 'entity', 'entities') + ' although locked: ' +
+        names.map(function (n) { return '"' + n + '"'; }).join(', ') + ' - a lock stops edits by hand, not the undo of this dialog\'s own write.');
     }
     if (!undoable.length) return;
 
@@ -2942,14 +3037,16 @@
         self.hideRename = null;
         return self.followHideRename(h.to, h.from);
       });
-      undoable.forEach(function (c) {
+      // Only what the undo's writes landed on is put back here and listed: a failed chunk is still as applied (review 2026-11-02).
+      var back = undoable.filter(function (c) { return hasOwn(undoWritten, c.spec.key + ':' + c.id); });
+      back.forEach(function (c) {
         if (c.to) delete c.entity.fields[c.to];
         if (c.had) c.entity.fields[c.name] = c.before;
         else delete c.entity.fields[c.name];
       });
       // The listing names what was put back, not the entities a lock kept.
       var all = self.changes;
-      self.changes = undoable;
+      self.changes = back;
       self.renderChanges(null, true);
       self.changes = all;
       // Back to `applied` rather than to `listing`: the listing this dialog opened
@@ -2971,9 +3068,9 @@
   function journalEntries(changes, reversed) {
     var out = [];
     changes.forEach(function (c) {
-      var base = { type: c.spec.key, id: String(c.id), name: c.display || '' };
+      var base = { type: c.spec.key, id: String(c.id), name: c.display || '', file: c.file || undefined };
       var one = function (field, before, after) {
-        out.push({ type: base.type, id: base.id, name: base.name, field: 'custom_fields.' + field,
+        out.push({ type: base.type, id: base.id, name: base.name, file: base.file, field: 'custom_fields.' + field,
           before: reversed ? after : before, after: reversed ? before : after });
       };
       if (c.to) {
@@ -3141,7 +3238,7 @@
     copyToClipboard(this.logLines(), function (ok) {
       holdWidth(self.copyBtn);
       self.copyBtn.textContent = ok ? 'Copied' : 'Failed';
-      setTimeout(function () { self.copyBtn.textContent = 'Copy log'; }, 2000);
+      setTimeout(function () { self.copyBtn.textContent = 'Copy Log'; }, 2000);
     });
   };
 
@@ -3179,7 +3276,6 @@
     this.stale = false;
     this.storeSkipped = 0;
     this.loadingWhat = '';
-    this.undoArmed = 0;
     this.tag = null;             // the store tag as read, null if there is none yet
     this.store = null;           // its parsed blob
     this.base = {};              // descriptions as read - what the diff is against
@@ -3192,6 +3288,7 @@
     this.created = false;        // this dialog is what made the store tag
     this.undoTo = null;          // the tag's name and description before Apply
     this.migration = null;       // an armed custom field rename, once the scan finds one
+    this.once = {};              // locked fields unlocked once: until the next Apply, in this dialog alone
     this.state = 'loading';
     this.build();
   }
@@ -3201,11 +3298,11 @@
     var self = this;
 
     this.backdrop = el('div', 'cfbe-backdrop');
-    this.modal = el('div', 'cfbe-modal cfbe-tall');
+    this.modal = el('div', 'cfbe-modal cfbe-tall cfbe-descmodal');
     this.backdrop.appendChild(this.modal);
 
     var head = el('div', 'cfbe-head');
-    head.appendChild(el('div', 'cfbe-title',
+    var foldTitle = head.appendChild(el('div', 'cfbe-title',
       PLUGIN_SHORT_NAME + ' - Manage Custom Field Descriptions and Locks'));
     // The stale-script warning gets a box of its own, in the same red the settings
     // banner uses, rather than a sentence appended to `noteEl` among the run's other
@@ -3217,23 +3314,25 @@
     head.appendChild(el('div', 'cfbe-warn',
       'Backing up your database before proceeding is strongly recommended. Undo only reverses what this dialog wrote, ' +
       'while it stays open, and cannot account for changes made elsewhere in the meantime.'));
-    head.appendChild(el('div', 'cfbe-legend',
+    var foldPart1 = head.appendChild(el('div', 'cfbe-legend',
       'Every custom field in the library is on the left, with how many entities carry ' +
-      'it; pick one to write what it means. A field marked [orphan] has a description ' +
+      'it; pick one to write what it means. A • before a name marks a field with a description, a * one with an edit or a rename not yet applied, drawn bold behind a bar. A field marked [orphan] has a description ' +
       'but no entity left carrying it; one marked [store tag] is carried only by the ' +
       'tag the descriptions themselves live on, which this scan leaves out. ' +
       'The descriptions live in the description of one ' +
       'tag, and nothing is written until you press Apply. A value under a field that is ' +
       'not text says so after it - num, bool or null - the same mark the bulk dialog ' +
       'draws, since a null and an empty value look alike. Counts are written with ' +
-      'prefix "x". The lock in front of the name is a switch: pressing it writes the ' +
-      'field into, or out of, the Locked Custom Fields setting at once - a setting, not ' +
-      'the library, so Apply has no part in it.'));
+      'prefix "x". The lock in front of the name is a switch of three states: locked; unlocked once, ' +
+      'a 1 beside the open lock, until the next Apply locks it again, with nothing written; and unlocked, which writes the ' +
+      'field out of the Locked Custom Fields setting at once - a setting, not the library, so Apply has no part in it.'));
+    // The description folded under the title (Core's `foldDesc`; the user, 2026-11-11: "Can you do that on all busy task dialogs?").
+    C.foldDesc(foldTitle, [foldPart1], 'cfbe');
     this.noteEl = el('div', 'cfbe-note', '');
     head.appendChild(this.noteEl);
     this.modal.appendChild(head);
 
-    this.progressEl = el('div', 'cfbe-progress', 'Loading...');
+    this.progressEl = el('div', 'cfbe-progress', 'Loading…');
     this.modal.appendChild(this.progressEl);
 
     var panes = this.panesEl = el('div', 'cfbe-panes');
@@ -3255,14 +3354,14 @@
     // only thing that writes.
     this.nameBox = el('input', 'cfbe-namebox cfbe-hidden');
     this.nameBox.type = 'text';
-    this.nameBox.title = 'The custom field\'s own name. Change it to stage a rename of the ' +
-      'field across the library; Apply writes it, and Undo Rename takes it off.';
+    this.nameBox.title = '# The custom field\'s own name\nChange it to stage a rename of the ' +
+      'field across the library; **Apply** writes it, and **Undo Rename** takes it off.';
     // **Undo Rename, not Rename.** Typing a new name *is* the instruction, so a second
     // press to confirm it was a click for nothing; what the row needs is a way back. So
     // the button appears only once a rename is staged, and takes it off.
     this.renameBtn = button('Undo Rename', 'cfbe-rename cfbe-hidden');
     this.renameBtn.className = this.renameBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
-    this.renameBtn.title = 'Put the custom field\'s name back to what the library has, and ' +
+    this.renameBtn.title = '# Put the custom field\'s name back to what the library has\nAnd ' +
       'take the staged rename off with it.';
     this.nameBox.addEventListener('input', function () { self.syncRename(); });
     // **On `change`, never on `input`** - the browser saying the user has finished with
@@ -3272,6 +3371,12 @@
     this.renameBtn.addEventListener('click', function () { self.undoRename(); });
     this.detailEl.appendChild(this.nameBox);
     this.detailEl.appendChild(this.renameBtn);
+    // One orphan's description deleted, staged as Prune stages them all; a locked one waits for its lock to come off.
+    this.dropBtn = button('', 'cfbe-drop cfbe-hidden');
+    this.dropBtn.appendChild(trashIcon());
+    this.dropBtn.setAttribute('aria-label', 'Delete this orphan\'s description');
+    this.dropBtn.addEventListener('click', function () { if (self.sel != null) self.prune([self.sel]); });
+    this.detailEl.appendChild(this.dropBtn);
     detail.appendChild(this.detailEl);
     // The name and the description are two things about one field, so they get a head
     // each rather than one head naming the field and a box under it that has to be
@@ -3279,11 +3384,13 @@
     detail.appendChild(el('div', 'cfbe-detail-head', DESC_HEAD));
     this.textEl = el('textarea', 'cfbe-text');
     this.textEl.disabled = true;
+    this.textEl.title = '# What the selected custom field means\nShown wherever a ᝯㄝₓ plugin names the field. Pick a field on the left first; a locked one is opened with its lock.';
     this.textEl.addEventListener('input', function () {
       if (self.sel == null) return;
       // Guarded here as well as by `disabled`: a locked description is not taken.
-      if (descLocked(self.settings, self.sel)) {
+      if (self.isLocked(self.sel)) {
         self.textEl.value = String(self.desc[self.sel] || '');
+        C.updated(self.textEl);
         return;
       }
       self.desc[self.sel] = self.textEl.value;
@@ -3305,14 +3412,19 @@
     this.modal.appendChild(listWrap);
 
     var ops = el('div', 'cfbe-editor');
-    this.pruneBtn = button('Prune orphans', 'cfbe-prune');
-    this.pruneBtn.title = 'Drop every description whose custom field no longer exists ' +
-      'on any entity. Staged like every other edit here: Apply is what writes it.';
+    this.pruneBtn = button('Prune Orphans', 'cfbe-prune');
+    this.pruneBtn.title = '# Drop every description whose custom field no longer exists ' +
+      'on any entity\n---\nStaged like every other edit here: **Apply** is what writes it.';
     this.pruneBtn.addEventListener('click', function () { self.prune(); });
     ops.appendChild(this.pruneBtn);
     this.migrateBtn = button('Migrate', 'cfbe-migrate cfbe-hidden');
     this.migrateBtn.className = this.migrateBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
-    this.migrateBtn.addEventListener('click', function () { self.armMigration(); });
+    this.migrateBtn.addEventListener('click', function () {
+      var o = self.offer;
+      if (!o) { self.armMigration(); return; }
+      self.offer = null;
+      if (self.stageSettingRename(o.from, o.to)) self.migrateBtn.disabled = true;
+    });
     ops.appendChild(this.migrateBtn);
     this.modal.appendChild(ops);
 
@@ -3323,26 +3435,26 @@
     this.undoBtn = button('Undo', 'cfbe-undo cfbe-hidden');
     this.undoBtn.className = this.undoBtn.className.replace('btn-secondary', PLUGIN_BTN_VARIANT);
     this.rescanBtn = button('Rescan', 'cfbe-rescan cfbe-hidden');
-    this.copyBtn = button('Copy log', 'cfbe-copy');
-    this.saveLogBtn = button('Save log', 'cfbe-savelog');
-    this.saveLogBtn.title = 'Download what Copy log copies as a text file named by the date and time: a long log ' +
+    this.copyBtn = button('Copy Log', 'cfbe-copy');
+    this.saveLogBtn = button('Save Log', 'cfbe-savelog');
+    this.saveLogBtn.title = '# Download what **Copy Log** copies as a text file named by the date and time\nA long log ' +
       'may be too large to paste, and a file can be kept with the backup.';
     this.closeBtn = button('Close', 'cfbe-close cfbe-hidden');
     this.applyBtn.disabled = true;
-    this.undoBtn.title = 'Put the store tag back the way it was before Apply. ' +
+    this.undoBtn.title = '# Put the store tag back the way it was before **Apply**\n' +
       'Only what this dialog wrote, and only while it stays open.';
-    this.rescanBtn.title = 'Read the library and the store again. Unsaved edits in this ' +
+    this.rescanBtn.title = '# Read the library and the store again\nUnsaved edits in this ' +
       'dialog are kept.';
     this.copyBtn.title = 'Copy the counters and the whole log as plain text.';
 
     this.cancelBtn.addEventListener('click', function () { self.close(); });
-    this.applyBtn.addEventListener('click', function () { self.apply(); });
+    this.applyBtn.addEventListener('click', function () { if (C.pressTwice(self, self.applyBtn, 'write', 'apply')) self.apply(); });
     this.undoBtn.addEventListener('click', function () { self.undo(); });
     this.rescanBtn.addEventListener('click', function () { self.rescan(); });
     this.copyBtn.addEventListener('click', function () { self.copyLog(); });
     this.saveLogBtn.addEventListener('click', function () { saveLogFile('custom-fields-bulk-editor', self.logLines()); });
     this.closeBtn.addEventListener('click', function () { self.close(); });
-    [this.applyBtn, this.cancelBtn, this.copyBtn, this.saveLogBtn, this.undoBtn, this.rescanBtn, this.closeBtn]
+    [this.applyBtn, this.cancelBtn, this.closeBtn, this.undoBtn, this.rescanBtn, this.copyBtn, this.saveLogBtn]   // the footer's one order: `dialog-chrome.md`
       .forEach(function (b) { foot.appendChild(b); });
     this.modal.appendChild(foot);
 
@@ -3366,7 +3478,12 @@
   DescRun.prototype.writeChunk = Run.prototype.writeChunk;
   DescRun.prototype.copyLog = Run.prototype.copyLog;
   DescRun.prototype.logLines = Run.prototype.logLines;
-  DescRun.prototype.close = Run.prototype.close;
+  DescRun.prototype.close = function () {
+    Run.prototype.close.call(this);
+    var told = this.onClosed;
+    this.onClosed = null;
+    if (told) { try { told(); } catch (e) { /* the caller's own redraw */ } }
+  };
   DescRun.prototype.focus = Run.prototype.focus;
   DescRun.prototype.show = Run.prototype.show;
   DescRun.prototype.showStale = Run.prototype.showStale;
@@ -3416,14 +3533,14 @@
         this.settings.b1DescriptionTagName + '" to hold the descriptions, marked with ' +
         'custom field "' + STORE_FIELD + '" so that renaming it later cannot lose them.');
     } else {
-      this.msg('INFO', 'Descriptions are kept on tag "' + this.tag.name + '" (' +
-        this.tag.id + ')' + (this.store.version ? ', last written by version ' +
+      this.msg('INFO', 'Descriptions are kept on tag ' + tagQuoted(this.tag.name, this.tag.id) + ' [' +
+        this.tag.id + ']' + (this.store.version ? ', last written by version ' +
         this.store.version : '') + '.');
     }
 
     if (this.tag && this.store.broken) {
       this.blocked = 'the store tag\'s description is not valid JSON';
-      this.msg('ERROR', 'The description of tag ' + this.tag.id + ' is not something ' +
+      this.msg('ERROR', 'The description of tag [' + this.tag.id + '] is not something ' +
         'this plugin wrote: the JSON in it does not parse. Nothing will be written, so ' +
         'that whatever is in there is not lost. To recover: fix or delete that ' +
         'description by hand on the tag\'s own edit page, then reopen this dialog.');
@@ -3431,7 +3548,7 @@
     }
     if (this.store.version && cmpVersion(this.store.version, PLUGIN_VERSION) > 0) {
       this.blocked = 'the store was written by a newer version';
-      this.msg('ERROR', 'The store on tag ' + this.tag.id + ' was written by ' +
+      this.msg('ERROR', 'The store on tag [' + this.tag.id + '] was written by ' +
         PLUGIN_NAME + ' ' + this.store.version + ', and this page is running ' +
         PLUGIN_VERSION + '. Editing is off, because a newer release may keep things in ' +
         'there that this one would drop on the next write. To recover: install and load ' +
@@ -3527,8 +3644,8 @@
     if (storeOnly.length) {
       this.msg('INFO', plural(storeOnly.length, 'field') + ' marked [store tag]: ' +
         storeOnly.join(', ') + '. Nothing else in the library carries ' +
-        (storeOnly.length === 1 ? 'it' : 'them') + ', but the description store tag "' +
-        (this.tag ? this.tag.name : '') + '" does - and this scan leaves that tag out. ' +
+        (storeOnly.length === 1 ? 'it' : 'them') + ', but the description store tag ' +
+        (this.tag ? tagQuoted(this.tag.name, this.tag.id) : '""') + ' does - and this scan leaves that tag out. ' +
         'Not an orphan, and Prune leaves ' + (storeOnly.length === 1 ? 'it' : 'them') +
         ' alone.');
     }
@@ -3556,11 +3673,110 @@
       }
     }
 
+    // A field-name setting of any plugin changed, and its old name is still carried (the user, 2026-11-23: "I thought that a
+    // rename in the settings would trigger a rename offer in CFBE"): offered here as the hide field's is, one at a time.
+    this.offer = null;
+    var m0 = this.migration, self = this;
+    if (!(m0 && !m0.armed)) this.show(this.migrateBtn, false);
+    if ((!m0 || m0.done) && !this.wantRename && typeof C.fieldRenamesWaiting === 'function') {
+      var waiting = C.fieldRenamesWaiting().filter(function (w) { return (self.fields[w.from] || []).length > 0; });
+      if (waiting.length) {
+        var w = waiting[0], wn = this.fields[w.from].length;
+        this.offer = w;
+        this.migrateBtn.textContent = 'Rename ' + wn + ' to "' + w.to + '"';
+        this.migrateBtn.disabled = false;
+        this.migrateBtn.title = '# Stage the rename of "' + C.tipEsc(w.from) + '" to "' + C.tipEsc(w.to) + '"\nOn ' + plural(wn, 'entity', 'entities') +
+          ' still carrying the old name. Nothing is written until **Apply**.';
+        this.show(this.migrateBtn, true);
+        this.note(plural(wn, 'entity', 'entities') + (wn === 1 ? ' still carries "' : ' still carry "') + w.from + '", a name the ' + w.label + ' went by before: it goes by ' +
+          '"' + w.to + '" now. "Rename" stages the rename; Apply writes it.' +
+          (waiting.length > 1 ? ' ' + plural(waiting.length - 1, 'more rename') + ' of this kind wait: Rescan after this one offers the next.' : ''));
+      }
+    }
+
     this.setState('listing');
     // The selected field's entity list is drawn by `pick`, so a rescan redraws it too,
     // or the counts move and the list under them does not.
     if (this.sel != null) this.pick(this.sel); else this.renderNames();
     this.renderProgress();
+    if (this.wantRename) { var want = this.wantRename; this.wantRename = null; this.stageSettingRename(want.from, want.to); }
+  };
+
+  // A rename a setting asked for (the user, 2026-11-23: "CFBE. So the rename offer depends on CFBE being installed"; plan
+  // field-names.md): a plugin's setting now names `to`, and the library still carries `from`. Staged as the hide field's
+  // Migrate is - Apply writes it, Undo puts the old name back - with three differences, each the setting's doing: the new
+  // name may be carried already (the plugins have written under it since the save), so an entity holding both keeps both;
+  // a lock does not stop it, and moves with it; and a description the new name already has stays.
+  DescRun.prototype.stageSettingRename = function (from, to) {
+    from = String(from == null ? '' : from).trim();
+    to = String(to == null ? '' : to).trim();
+    if (!from || !to || from === to) return false;
+    if (!this.editable()) { this.msg('ERROR', 'The rename of "' + from + '" to "' + to + '" cannot be staged while this dialog cannot write.'); return false; }
+    var m = this.migration;
+    if (m && !m.done) {
+      this.msg('ERROR', 'A rename of "' + m.from + '" to "' + m.to + '" is already ' + (m.armed ? 'staged' : 'offered') +
+        '. Press Apply first, or close this dialog, before renaming another field.');
+      return false;
+    }
+    var carriers = this.fields[from] || [];
+    var both = carriers.filter(function (e) { return e.fields[to] !== undefined; }).length;
+    // A description already filed under the new name with nothing carrying that name yet - the default a plugin wrote for its
+    // field - is this field's: shown on the row being renamed, so it is seen going with it (the user, 2026-11-23: "Why not
+    // adding to the current name and it will migrate with?"). The dialog's copy only; Apply files it under the new name again.
+    if (carriers.length && !String(this.desc[from] || '').trim() && String(this.desc[to] || '').trim() && !hasOwn(this.fields, to)) {
+      this.desc[from] = this.desc[to];
+      delete this.desc[to];
+      if (hasOwn(this.base, to)) { this.base[from] = this.base[to]; delete this.base[to]; }
+      var notTo = function (n) { return n !== to; };
+      this.names = this.names.filter(notTo);
+      this.orphans = (this.orphans || []).filter(notTo);
+      this.msg('INFO', 'The description written for "' + to + '" is shown on "' + from + '": Apply moves it to the new name with the field.');
+    }
+    // The description goes with the field at Apply (`moveName`), not here: moved now, the row being renamed - still under its
+    // old name - would show an empty box (the user, 2026-11-23: "Now the description is gone").
+    if (hasOwn(this.desc, from)) {
+      if (!String(this.desc[to] == null ? '' : this.desc[to]).trim()) { if (!carriers.length) { this.desc[to] = this.desc[from]; delete this.desc[from]; } }
+      else this.msg('INFO', '"' + to + '" already has a description of its own, so the one under "' + from + '" stays where it is.');
+    }
+    if (!carriers.length) {
+      this.msg('INFO', 'Nothing carries "' + from + '" any more: there is nothing to rename to "' + to + '".');
+      if (this.names.indexOf(to) !== -1) this.pick(to); else this.renderNames();
+      this.syncApply();
+      return false;
+    }
+    this.migration = { from: from, to: to, entities: carriers, armed: true, viaSetting: true };
+    this.msg('INFO', 'Staged, as its setting now names it: rename custom field "' + from + '" to "' + to + '" on ' +
+      plural(carriers.length - both, 'entity', 'entities') + (both ? '; ' + plural(both, 'entity', 'entities') + ' already holding "' + to + '" will keep both fields' : '') +
+      '. Apply writes it, and Undo puts the old name back.' + (lockedAmong(this.settings, [from]).length ? ' "' + from + '" is locked: its lock moves to "' + to + '" with it. Until then it is unlocked once.' : ''));
+    if (lockedAmong(this.settings, [from]).length) this.once[from] = true;
+    // The field being renamed, selected and in view (the user, 2026-11-23: "make the renamed CF selected").
+    this.pick(from);
+    this.syncApply();
+    this.renderProgress();
+    return true;
+  };
+
+  // The lock of a field renamed for its setting, moved in the Locked Custom Fields setting: `to` locked where `from` was, and
+  // `from` let go once nothing carries it (`left`: something still does). Read fresh, one lock-list write at a time.
+  DescRun.prototype.followLock = function (from, to, left) {
+    var self = this;
+    var wrote = (_lockWrite || Promise.resolve()).then(function () { return pluginConfig(true); }).then(function (d) {
+      var raw = ((((d || {}).configuration || {}).plugins || {})[PLUGIN_ID]) || {};
+      var list = lockedFields({ d1LockedFields: hasOwn(raw, 'd1LockedFields') && raw.d1LockedFields != null ? raw.d1LockedFields : DEFAULTS.d1LockedFields });
+      if (list.indexOf(from) === -1) return false;
+      var next = list.filter(function (n) { return left || n !== from; });
+      if (next.indexOf(to) === -1) next.push(to);
+      if (next.join('\n') === list.join('\n')) return false;
+      return C.writePluginSettings(PLUGIN_ID, { d1LockedFields: next.join(', ') }, 'CFBELockRename').then(function () {
+        self.settings.d1LockedFields = next.join(', ');
+        self.msg('INFO', 'The lock on "' + from + '" ' + (left ? 'now covers "' + to + '" too: something still carries the old name.' : 'moved to "' + to + '".'));
+        return true;
+      });
+    });
+    var none = function () {}, mine = _lockWrite = wrote.then(none, none).then(function () { if (_lockWrite === mine) _lockWrite = null; });
+    return wrote.then(null, function (e) {
+      self.msg('WARN', 'The field was renamed, but its lock could not be moved (' + (e && e.message ? e.message : String(e)) + '): lock "' + to + '" by hand.');
+    });
   };
 
   DescRun.prototype.described = function (names) {
@@ -3578,50 +3794,72 @@
       var orphan = !hasOwn(self.fields, name) && !store;
       var has = String(self.desc[name] || '').trim() !== '';
       var changed = String(self.desc[name] || '') !== String(self.base[name] || '');
-      var locked = descLocked(self.settings, name);
-      var b = el('button', 'cfbe-name' + (self.sel === name ? ' cfbe-name-on' : '') +
+      var locked = self.isLocked(name), once = !!self.once[name];
+      // A rename staged and not applied: made by hand the row already has the new name, for a setting it keeps the old.
+      var m = self.migration, live = m && m.armed && !m.done ? m : null;
+      var renFrom = live && !live.viaSetting && live.to === name ? live.from : null;
+      var renTo = live && live.viaSetting && live.from === name ? live.to : null;
+      var edited = changed || renFrom || renTo;
+      var b = el('button', 'cfbe-name' + (self.sel === name ? ' cfbe-name-on' : '') + (edited ? ' cfbe-name-edited' : '') +
         (orphan ? ' cfbe-name-orphan' : store ? ' cfbe-name-store' : '') +
         (locked ? ' cfbe-name-locked' : ''),
-      (changed ? '* ' : has ? '• ' : '  ') + name +
-        (orphan ? ' [orphan]' : store ? ' [store tag] x1' : ' x' + self.fields[name].length));
+      (edited ? '* ' : has ? '• ' : '  ') + (renFrom || name));
+      // A staged rename reads `old -> new`, the arrow in the highlight color (the user, 2026-11-23).
+      if (renFrom || renTo) { b.appendChild(el('span', 'cfbe-arrow', ' \u2192 ')); b.appendChild(document.createTextNode(renTo || name)); }
+      b.appendChild(document.createTextNode(orphan ? '' : store ? ' [store tag] x1' : ' x' + self.fields[name].length));
+      if (orphan) b.appendChild(el('span', 'cfbe-orphan-mark', ' [orphan]'));
       b.type = 'button';
       b.title = orphan
-        ? 'Described, but no entity in this scan carries it'
+        ? '# Described, but no entity in this scan carries it'
         : store
-          ? 'Carried by the description store tag itself, which this scan leaves out - ' +
-            'no other entity carries it'
-          : plural(self.fields[name].length, 'entity', 'entities') + ' carry this field';
-      if (locked) b.title += '. Locked in the Locked Custom Fields setting.';
+          ? '# Carried by the description store tag itself, which this scan leaves out\n' +
+            'No other entity carries it.'
+          : '# ' + plural(self.fields[name].length, 'entity', 'entities') + ' carry this field';
+      // The mark before the name, said (the user, 2026-11-23: "the tooltip should say so").
+      b.title += '\n\n' + (changed ? '* Its description has an edit not yet applied.' : has ? '• It has a description.' : 'It has no description yet.');
+      if (renFrom) b.title += '\n* Renamed from "' + C.tipEsc(renFrom) + '", not yet applied.';
+      if (renTo) b.title += '\n* Its rename to "' + C.tipEsc(renTo) + '" is staged, not yet applied.';
+      if (locked) b.title += '\n\nLocked in the **Locked Custom Fields** setting.';
+      if (once) b.title += '\n\nUnlocked once: it locks again on Apply.';
       b.addEventListener('click', function () { self.pick(name); });
       self.namesEl.appendChild(b);
+      if (self.sel === name && self.selShown !== name && typeof b.scrollIntoView === 'function') { self.selShown = name; b.scrollIntoView({ block: 'nearest' }); }
     });
   };
 
   DescRun.prototype.pick = function (name) {
     this.sel = name;
+    var said = this.textEl.value;
     this.textEl.value = String(this.desc[name] || '');
-    this.textEl.disabled = !this.editable() || descLocked(this.settings, name);
-    this.textEl.title = descLocked(this.settings, name) ? lockSentence([name]) : '';
+    if (this.textEl.value !== said) C.updated(this.textEl);
+    this.textEl.disabled = !this.editable() || this.isLocked(name);
+    this.textEl.title = this.isLocked(name) ? lockedTip([name]) : '';
     this.sizeText();
     var users = this.fields[name] || [];
     // A field only the store tag carries has one carrier this scan never read, so the
     // pane names it and draws it as a row of its own rather than reading as an orphan.
     var store = !users.length && hasOwn(_storeTagFields, name) && this.tag;
     // The lock state on the switch in front of the name, and (Read-only) after it.
-    var locked = descLocked(this.settings, name);
-    this.detailLabel.textContent = NAME_HEAD + (locked ? ' (Read-only)' : '');
-    this.detailLabel.title = locked ? lockSentence([name])
-      : 'Not locked. Press the lock to protect its name, description and values from ' +
+    var locked = this.isLocked(name), once = !!this.once[name];
+    // A rename staged for a setting: the box holds the name the field is going to (the user, 2026-11-23: "I was expecting to
+    // see ..._Annotations Highlighted"), and a lock on it is said to move with it rather than to make it read-only.
+    var goes = this.settingTo(name);
+    this.detailLabel.textContent = NAME_HEAD + (locked ? ' (Read-only)' : once ? goes ? ' (Unlocked once: this rename moves the lock with it)' : ' (Unlocked once)' : '');
+    this.detailLabel.title = locked ? lockedTip([name])
+      : once ? '# Unlocked once\nIts name, description and values can change in this dialog until the next **Apply**, which locks it again.'
+      : '# Not locked\nPress the lock to protect its name, description and values from ' +
         'bulk edits.';
     this.lockBtn.textContent = locked ? LOCK_MARK : UNLOCK_MARK;
+    if (once) this.lockBtn.appendChild(el('span', 'cfbe-once', '1'));
+    // A padlock alone names nothing to a screen reader: its state and the field it is on.
+    this.lockBtn.setAttribute('aria-label', (locked ? 'Locked' : once ? 'Unlocked once' : 'Not locked') + ': ' + name);
     this.lockBtn.title = locked
-      ? 'Locked. Press to take "' + name + '" out of the Locked Custom Fields setting, ' +
-        'written at once.'
-      : 'Not locked. Press to write "' + name + '" into the Locked Custom Fields setting, ' +
-        'at once: its name, description and values then cannot change, and it cannot be ' +
-        'removed from an entity - only added where missing.';
+      ? '# ((Locked)) Press to unlock "' + C.tipEsc(name) + '" once\nFor one **Apply** of this dialog, which locks it again. Nothing is written by the press; a second press unlocks it for good.'
+      : once ? '# ((Unlocked once)) This lock relocks on Apply\nUntil then "' + C.tipEsc(name) + '" can be edited and renamed in this dialog; everywhere else it stays locked.\n---\nPress to take it out of the **Locked Custom Fields** setting, written at once.'
+      : '# ((Not locked)) Press to write "' + C.tipEsc(name) + '" into the **Locked Custom Fields** setting, at once\n' +
+        'Its name, description and values then cannot change, and it cannot be removed from an entity - only added where missing.';
     this.show(this.lockBtn, true);
-    this.nameBox.value = name;
+    if (this.nameBox.value !== (goes || name)) { this.nameBox.value = goes || name; C.updated(this.nameBox); }
     this.show(this.nameBox, true);
     this.syncRename();
     // A staged rename has moved the name in this dialog's own maps and has not touched
@@ -3647,7 +3885,7 @@
     users.slice(0, linesDrawn()).forEach(function (e) {
       var row = el('div', 'cfbe-entry');
       row.appendChild(textNode(e.spec.label + ' '));
-      row.appendChild(entityPill(e.spec, e.id, e.display));
+      row.appendChild(entityPill(e.spec, e.id, e.display, e.file));
       row.appendChild(textNode(': '));
       appendValue(row, valueText(e.fields[valueKey]), e.fields[valueKey]);
       self.usersEl.appendChild(row);
@@ -3693,22 +3931,59 @@
   // edited until the description had been. `pick()` calls this one, and so does
   // `syncApply`, which is what keeps a state change (a write in flight, a blocked store)
   // reaching it too.
+  // The name a rename staged for a setting takes this field to, or null.
+  DescRun.prototype.settingTo = function (name) {
+    var m = this.migration;
+    return m && m.armed && !m.done && m.viaSetting && m.from === name ? m.to : null;
+  };
+
   DescRun.prototype.syncRename = function () {
-    this.nameBox.disabled = !this.editable() || this.sel == null;
+    var goes = this.sel == null ? null : this.settingTo(this.sel);
+    this.nameBox.disabled = !this.editable() || this.sel == null || !!goes;
+    this.nameBox.title = goes
+      ? '# The name its setting gives it\nStaged: **Apply** renames "' + C.tipEsc(this.sel) + '" to this across the library. To choose another name, change the setting.'
+      : '# The custom field\'s own name\nChange it to stage a rename of the field across the library; **Apply** writes it, and **Undo Rename** takes it off.';
     this.lockBtn.disabled = !this.editable() || this.sel == null || !!this.locking;
     // Offered only while there is a staged rename to take back, which is the whole of
     // what it does.
     this.show(this.renameBtn, this.sel != null && !!this.stagedFrom(this.sel));
+    var edit = function (n, on) { var c = n.className.replace(/ ?cfbe-edited/g, '') + (on ? ' cfbe-edited' : ''); if (c !== n.className) n.className = c; };
+    edit(this.nameBox, this.sel != null && (!!this.stagedFrom(this.sel) || !!goes));
+    edit(this.textEl, this.sel != null && String(this.desc[this.sel] || '').trim() !== String(this.base[this.sel] || ''));
     this.renameBtn.disabled = !this.editable();
+    var name = this.sel, orphan = name != null && (this.orphans || []).indexOf(name) !== -1 && hasOwn(this.desc, name);
+    var locked = orphan && this.isLocked(name);
+    this.show(this.dropBtn, orphan);
+    this.dropBtn.disabled = !orphan || !this.editable() || locked || !!this.locking;
+    this.dropBtn.title = !orphan ? '' : locked
+      ? '# "' + C.tipEsc(name) + '" is locked, so its description cannot be deleted\nUnlock it first with the lock before its name; ' +
+        'then this deletes it.'
+      : '# Delete the description of "' + C.tipEsc(name) + '"\nNo entity carries the field, so its row goes with it.\n---\nStaged like ' +
+        'every other edit here: **Apply** writes it, **Cancel** drops it.';
   };
 
   // The switch. The map is read from the server and sent back whole, since
   // `configurePlugin` replaces it; the dialog's own copy follows the write, and Stash's
   // cached configuration is evicted so the settings page shows the new list.
+  // **Three states** (the user, 2026-11-23: "[Locked]->[Unlocked Once]->[Unlocked]->[Locked] (unless an apply happen while
+  // unlocked once, in which case it is going back to [Lock])"). Unlocked once is this dialog's alone and writes nothing: the
+  // name stays in the Locked Custom Fields setting, so every other dialog and tab still holds it locked, and closing this one
+  // without an Apply leaves it locked. A field renamed while unlocked once takes its lock to the new name (`followLock`).
+  DescRun.prototype.isLocked = function (name) { return descLocked(this.settings, name) && !this.once[name]; };
+
   DescRun.prototype.toggleLock = function () {
     var self = this, name = this.sel;
     if (name == null || !this.editable() || this.locking) return;
     var was = descLocked(this.settings, name);
+    if (was && !this.once[name]) {
+      this.once[name] = true;
+      this.msg('INFO', '"' + name + '" is unlocked once: it locks again on Apply. The Locked Custom Fields setting is unchanged.');
+      this.renderNames();
+      this.pick(name);
+      this.syncApply();
+      return;
+    }
+    delete this.once[name];
     // A lock landing on a name with a rename staged would be applied to the new name
     // and refused for the old one: one instruction at a time.
     if (!was && this.stagedFrom(name)) {
@@ -3762,6 +4037,7 @@
     var from = this.sel == null ? null : this.stagedFrom(this.sel);
     if (!from || !this.editable()) return;
     this.nameBox.value = from;
+    C.updated(this.nameBox);
     this.renameField();
   };
 
@@ -3779,7 +4055,7 @@
         'a merge rather than a rename.');
       return;
     }
-    var locked = lockedAmong(this.settings, [this.stagedFrom(from) || from, from, to]);
+    var onceNow = this.once, locked = lockedAmong(this.settings, [this.stagedFrom(from) || from, from, to]).filter(function (n) { return !onceNow[n]; });
     if (locked.length) {
       this.msg('ERROR', 'Cannot rename "' + from + '" to "' + to + '": ' + lockSentence(locked));
       return;
@@ -3788,10 +4064,21 @@
     // direction: change the setting, and Migrate moves the entities. Renaming it from
     // here would leave the setting pointing at a name nothing carries, and everything
     // hidden would come back into the add lists with nothing saying so.
-    if (from === this.settings.c1ExcludeFromAddListField) {
+    // Refused only where Core cannot write that setting with the rename (the user, 2026-11-23: "yes, for one rule everywhere").
+    var hideName = this.stagedFrom(from) || from;
+    if (hideName === this.settings.c1ExcludeFromAddListField && !(typeof C.fieldNamedBy === 'function' && typeof C.fieldNameFollow === 'function' && C.fieldNamedBy(hideName).length)) {
       this.msg('ERROR', 'Cannot rename "' + from + '" from here: it is the field named by ' +
         'the "Hide from Add Lists" setting. Change that setting instead - this dialog then ' +
         'offers Migrate to move the entities, and the setting and the field stay in step.');
+      return;
+    }
+    // A field a setting names (the user, 2026-11-23, a setting following a rename made by hand: "yes"): the setting is
+    // written first in the same Apply, so the plugins and the library never part; a name the setting could not take is refused here.
+    var origName = this.stagedFrom(from) || from;
+    var named = typeof C.fieldNamedBy === 'function' ? C.fieldNamedBy(origName) : [];
+    var nameBad = named.length ? C.fieldRenameProblem(origName, to) : '';
+    if (nameBad) {
+      this.msg('ERROR', 'Cannot rename "' + from + '" to "' + to + '": it is the ' + named[0].label + ', and its setting would not take that name. ' + nameBad);
       return;
     }
     // One rename at a time. The slot holds the entities to write and the name to write
@@ -3812,10 +4099,11 @@
       this.msg('INFO', 'The staged rename of "' + orig + '" is canceled - the name is ' +
         'back to what the library has.');
     } else {
-      this.migration = { from: orig, to: to, entities: this.fields[from] || [], armed: true };
+      this.migration = { from: orig, to: to, entities: this.fields[from] || [], armed: true, follow: named.map(function (r) { return r.label; }), relock: !!this.once[orig] && descLocked(this.settings, orig) };
       this.msg('INFO', 'Staged: rename custom field "' + orig + '" to "' + to + '" on ' +
         plural((this.fields[from] || []).length, 'entity', 'entities') +
-        ', with its description. Apply writes it, and Undo puts the old name back.');
+        ', with its description. Apply writes it, and Undo puts the old name back.' +
+        (named.length ? ' It is the ' + this.migration.follow.join(', the ') + ': ' + (named.length === 1 ? 'that setting follows' : 'those settings follow') + ' in the same Apply.' : ''));
     }
 
     // The list, without a rescan: nothing has been written, so moving the name in this
@@ -3841,10 +4129,15 @@
     var move = function (bag) {
       if (bag && hasOwn(bag, from)) { bag[to] = bag[from]; delete bag[from]; }
     };
-    move(this.fields);
-    if (withDesc) move(this.desc);
+    // Onto a name the library already has (a rename for a setting): the carriers of both, and the description it has kept.
+    if (hasOwn(this.fields, from) && hasOwn(this.fields, to)) {
+      var had = this.fields[to];
+      this.fields[to] = had.concat(this.fields[from].filter(function (e) { return had.indexOf(e) === -1; }));
+      delete this.fields[from];
+    } else move(this.fields);
+    if (withDesc && !(hasOwn(this.desc, to) && String(this.desc[to]).trim())) move(this.desc);
     var swap = function (list) {
-      return (list || []).map(function (n) { return n === from ? to : n; });
+      return (list || []).map(function (n) { return n === from ? to : n; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
     };
     this.names = swap(this.names);
     this.orphans = swap(this.orphans);
@@ -3868,9 +4161,10 @@
     box.style.height = Math.min(want + 4, Math.round(room * 0.8)) + 'px';
   };
 
-  DescRun.prototype.prune = function () {
+  // `only`: the trash beside one orphan's name, which drops that one alone and never a locked one.
+  DescRun.prototype.prune = function (only) {
     var self = this;
-    var gone = this.prunable();
+    var gone = this.prunable().filter(function (n) { return !only || only.indexOf(n) !== -1; });
     if (!gone.length) { this.msg('INFO', 'No orphan descriptions to prune.'); return; }
     gone.forEach(function (n) { delete self.desc[n]; });
     // And out of the list with them: an orphan row is a *description* with no field
@@ -3883,16 +4177,19 @@
     if (gone.indexOf(this.sel) !== -1) {
       this.sel = null;
       this.textEl.value = '';
+      this.textEl.disabled = true;
       // The head is an editable name; leaving it naming a field that has just gone would
       // offer a rename of nothing.
       this.detailLabel.textContent = NAME_HEAD + ' - pick a custom field on the left.';
       this.show(this.nameBox, false);
       this.show(this.renameBtn, false);
     }
-    this.msg('INFO', 'Pruned ' + plural(gone.length, 'orphan description') +
+    this.msg('INFO', (only ? 'Deleted ' : 'Pruned ') + plural(gone.length, 'orphan description') +
       ': ' + gone.join(', ') + '. Apply writes it.');
     this.renderNames();
     this.syncApply();
+    // The trash pressed hides itself, which would drop the keyboard out of the dialog.
+    if (only && this.pruneBtn.focus) this.pruneBtn.focus();
   };
 
   DescRun.prototype.armMigration = function () {
@@ -3973,13 +4270,14 @@
     this.show(this.cancelBtn, !applied);
     this.show(this.applyBtn, true);
     this.show(this.undoBtn, !!this.undoTo || !!(this.migration && this.migration.done));
+    this.undoBtn.textContent = 'Undo' + C.pressDots('write');
     this.show(this.rescanBtn, state === 'listing' || state === 'applied');
     this.show(this.closeBtn, applied);
     this.cancelBtn.disabled = busy;
     this.undoBtn.disabled = busy;
     this.rescanBtn.disabled = busy;
     this.closeBtn.disabled = busy;
-    this.textEl.disabled = !edit || this.sel == null || descLocked(this.settings, this.sel);
+    this.textEl.disabled = !edit || this.sel == null || this.isLocked(this.sel);
     this.syncApply();
     this.spin(state === 'loading' || busy);
   };
@@ -3989,7 +4287,7 @@
   DescRun.prototype.prunable = function () {
     var self = this;
     return (this.orphans || []).filter(function (n) {
-      return hasOwn(self.desc, n) && !descLocked(self.settings, n);
+      return hasOwn(self.desc, n) && !self.isLocked(n);
     });
   };
 
@@ -4003,15 +4301,46 @@
     var staged = !!(this.migration && this.migration.armed && !this.migration.done);
     this.rescanBtn.disabled = staged || this.state === 'applying' || this.state === 'undoing';
     this.rescanBtn.title = staged
-      ? 'Not while a custom field rename is staged - press Apply first, or close this ' +
+      ? '# Not while a custom field rename is staged\nPress **Apply** first, or close this ' +
         'dialog to discard it.'
-      : 'Read the library and the store again. Unsaved edits in this dialog are kept.';
+      : '# Read the library and the store again\nUnsaved edits in this dialog are kept.';
     this.applyBtn.disabled = !this.editable() || this.stale || !this.pending();
+    // `Apply N Changes`, the count the lines its tooltip lists (the UI audit's B9, 2026-11-23).
+    var pend = this.applyBtn.disabled ? 0 : this.pendingLines().length, cap = (pend ? 'Apply ' + plural(pend, 'Change') : 'Apply') + C.pressDots('write');
+    if (this.applyBtn.textContent !== cap) this.applyBtn.textContent = cap;
     this.applyBtn.title = this.blocked || this.unread
       ? 'Editing is off: ' + (this.blocked || this.unread) + '.'
-      : 'Write the descriptions to the store tag. Nothing else in the library is ' +
-        'touched unless a rename is staged.';
+      : this.pendingTip();
     swapCancelForClose(this);
+  };
+
+  // What a press of Apply would write, one line each (the user, 2026-11-23: "tooltip on [Apply] reflecting properly what are
+  // the operations pending"). A rename made by hand carries its description: said on the rename's line, not as two edits.
+  DescRun.prototype.pendingLines = function () {
+    var lines = [], m = this.migration, staged = m && m.armed && !m.done ? m : null, d = this.diff(), carried = false;
+    if (staged) {
+      var gone = d.filter(function (c) { return c.name === staged.from && c.after === ''; })[0];
+      var come = d.filter(function (c) { return c.name === staged.to && c.before === ''; })[0];
+      if (gone && come && gone.before === come.after) { carried = true; d = d.filter(function (c) { return c !== gone && c !== come; }); }
+      if (staged.viaSetting && String(this.desc[staged.from] || '').trim() && !String(this.desc[staged.to] || '').trim()) carried = true;
+    }
+    if (staged) {
+      lines.push('Rename "' + C.tipEsc(staged.from) + '" to "' + C.tipEsc(staged.to) + '" on ' + plural(staged.entities.filter(function (e) { return !staged.viaSetting || e.fields[staged.to] === undefined; }).length, 'entity', 'entities') +
+        (carried ? ', with its description' : '') + (staged.follow && staged.follow.length ? ', and in its setting (' + staged.follow.join(', ') + ')' : '') +
+        (staged.viaSetting ? ', as its setting names it' : ''));
+    }
+    d.slice(0, 8).forEach(function (c) {
+      lines.push((c.before === '' ? 'Add the description of "' : c.after === '' ? 'Delete the description of "' : 'Change the description of "') + C.tipEsc(c.name) + '"');
+    });
+    if (d.length > 8) lines.push('And ' + plural(d.length - 8, 'more description'));
+    if (this.tag && this.tag.name !== this.settings.b1DescriptionTagName) lines.push('Rename the store tag to "' + C.tipEsc(this.settings.b1DescriptionTagName) + '"');
+    if (this.hideField !== this.settings.c1ExcludeFromAddListField) lines.push('Record the Hide from Add Lists field\'s name in the store');
+    return lines;
+  };
+  DescRun.prototype.pendingTip = function () {
+    var lines = this.pendingLines();
+    return lines.length ? '# Write ' + plural(lines.length, 'pending change') + '\n' + lines.join('\n') + '\n---\nDescriptions go to the store tag; nothing else in the library is touched unless a rename is listed.'
+      : '# Nothing to write\nEdit a description or a name first.';
   };
 
   DescRun.prototype.renderProgress = function () {
@@ -4061,8 +4390,10 @@
     this.renderProgress();
     this.undoTo = this.tag ? { name: this.tag.name, description: this.tag.description || '' } : null;
 
+    // A rename of the hide field made here goes with its setting (`runMigration`), so the store records the new name.
+    var mh = this.migration, hideTo = mh && mh.armed && !mh.done && !mh.viaSetting && mh.follow && mh.follow.length && mh.from === this.settings.c1ExcludeFromAddListField ? mh.to : null;
     var store = {
-      hideField: this.settings.c1ExcludeFromAddListField,
+      hideField: hideTo || this.settings.c1ExcludeFromAddListField,
       descriptions: {},
     };
     for (var k in this.desc) {
@@ -4112,10 +4443,10 @@
       }
       if (!self.tag) {
         self.created = true;
-        self.msg('INFO', 'Created tag "' + name + '"' + (tag ? ' (' + tag.id + ')' : '') +
+        self.msg('INFO', 'Created tag "' + name + '"' + (tag ? ' [' + tag.id + ']' : '') +
           ' to hold the descriptions.');
       } else if (self.tag.name !== name) {
-        self.msg('INFO', 'Renamed the store tag from "' + self.tag.name + '" to "' + name + '".');
+        self.msg('INFO', 'Renamed the store tag from "' + self.tag.name + '" to ' + tagQuoted(name, self.tag.id) + '.');
       }
       self.tag = { id: tag ? String(tag.id) : (self.tag && self.tag.id),
         name: name, description: description };
@@ -4151,6 +4482,10 @@
       self.undoTo = null;
     }).then(function () {
       self.setState('applied');
+      // The marks of what was pending go with the write, and so does every unlock-once.
+      self.once = {};
+      if (self.sel != null) self.pick(self.sel); else self.renderNames();
+      self.syncApply();
       self.renderProgress();
     });
   };
@@ -4186,18 +4521,31 @@
   // The staged custom field rename: one delta per (type, value), because entities that
   // shared a value share a mutation - the same grouping Undo in the other dialog uses,
   // and for the same reason.
-  DescRun.prototype.runMigration = function (reversed) {
+  DescRun.prototype.runMigration = function (reversed, followed) {
     var self = this;
     var m = this.migration;
     if (!m || !m.armed || (reversed ? !m.done : m.done)) return Promise.resolve();
     var from = reversed ? m.to : m.from;
     var to = reversed ? m.from : m.to;
     // Forward only: Undo is never gated, and puts back what this dialog wrote.
-    var locked = reversed ? [] : lockedAmong(this.settings, [from, to]);
+    // Nor is a rename a setting asked for: the lock goes with it (`followLock`).
+    var onceRun = this.once, locked = reversed || m.viaSetting ? [] : lockedAmong(this.settings, [from, to]).filter(function (n) { return !onceRun[n]; });
     if (locked.length) {
       this.msg('ERROR', 'The rename of "' + from + '" to "' + to + '" was not written: ' +
         lockSentence(locked));
       return Promise.resolve();
+    }
+
+    // The setting first, then the library (plan field-names.md, H4): a rename that stops half-way is then the state the
+    // offer shows. A setting that would not be written leaves the library alone.
+    if (m.follow && m.follow.length && !followed && typeof C.fieldNameFollow === 'function') {
+      return C.fieldNameFollow(from, to).then(function (labels) {
+        if (from === self.settings.c1ExcludeFromAddListField) self.settings.c1ExcludeFromAddListField = to;
+        if (labels.length) self.msg('INFO', 'The ' + labels.join(', the ') + ' setting' + (labels.length === 1 ? ' now names' : 's now name') + ' "' + to + '".');
+        return self.runMigration(reversed, true);
+      }, function (e) {
+        self.msg('ERROR', 'The rename of "' + from + '" to "' + to + '" was not written: its setting could not be changed (' + (e && e.message ? e.message : String(e)) + ').');
+      });
     }
 
     var groups = {};
@@ -4244,19 +4592,24 @@
         var renamed = [];
         m.entities.forEach(function (e) {
           if (e.fields[from] === undefined || !hasOwn(written, e.spec.key + ':' + e.id)) return;
-          renamed.push({ spec: e.spec, id: e.id, display: e.display || e.label || '', name: from, to: to,
+          renamed.push({ spec: e.spec, id: e.id, display: e.display || e.label || '', file: e.file, name: from, to: to,
             before: e.fields[from] });
         });
         journalSlices(pass, renamed, function () { return true; }, false)
           .then(function (line) { if (line) self.msg('INFO', line); });
-        m.done = !reversed;
+        // Done only where something landed; the dialog's copy moves the value only where it moved in Stash: a clash
+        // kept both fields and a refused write moved nothing, and the next Apply decides from this copy (review 2026-11-02).
+        m.done = !reversed && renamed.length > 0;
         m.entities.forEach(function (e) {
-          if (e.fields[from] === undefined) return;
+          if (e.fields[from] === undefined || e.clash || !hasOwn(written, e.spec.key + ':' + e.id)) return;
           e.fields[to] = e.fields[from];
           delete e.fields[from];
         });
         self.msg('INFO', (reversed ? 'Reversed the rename on ' : 'Renamed "' + from +
           '" to "' + to + '" on ') + plural(ok, 'entity', 'entities') + '.');
+        if (!(m.viaSetting || m.relock) || !renamed.length) return null;
+        // Undone, the old name is locked again beside the new; forward, let go once nothing carries it.
+        return self.followLock(from, to, reversed || m.entities.some(function (e) { return e.fields[from] !== undefined; }));
       });
   };
 
@@ -4266,17 +4619,7 @@
   // elsewhere is not something an undo of a description edit should do.
   DescRun.prototype.undo = function () {
     var self = this;
-    var now = Date.now();
-    if (!this.undoArmed || now - this.undoArmed > UNDO_ARM_MS) {
-      this.undoArmed = now;
-      this.undoBtn.textContent = 'Undo?';
-      setTimeout(function () {
-        if (self.undoBtn.textContent !== 'Undo') self.undoBtn.textContent = 'Undo';
-      }, UNDO_ARM_MS);
-      return;
-    }
-    this.undoArmed = 0;
-    this.undoBtn.textContent = 'Undo';
+    if (!C.pressTwice(this, this.undoBtn, 'write', 'undo')) return;   // an other write (Core's `pressTwice`)
     this.setState('undoing');
     this.renderProgress();
 
@@ -4403,9 +4746,8 @@
         if (glyph && glyph.parentNode) glyph.parentNode.removeChild(glyph);
         return;
       }
-      // The tag icon before the 🔗, as every box naming a tag draws it (Core's `tagGlyph`); a Core
-      // without it leaves the link alone.
-      if (!glyph && typeof C.tagGlyph === 'function') {
+      // The tag icon before the 🔗, as every box naming a tag draws it (Core's `tagGlyph`).
+      if (!glyph) {
         glyph = C.tagGlyph();
         glyph.id = STORE_LINK_ID + '-glyph';
       }
@@ -4460,7 +4802,24 @@
     if (lockRow && !hasClass(lockRow, 'cfbe-readonly-row')) {
       lockRow.className = ((lockRow.className || '') + ' cfbe-readonly-row').replace(/^\s+/, '');
     }
+    // Where the locks change, one click away (the user, 2026-10-19): a line of its own after the description.
+    if (lockRow) {
+      var line = document.getElementById(DESC_BTN_ID);
+      if (!line) {
+        line = el('div', 'cfbe-descline');
+        line.id = DESC_BTN_ID;
+        var btn = line.appendChild(C.settingButton(TASK_DESC, 'cfbe-descbtn', PLUGIN_ID));
+        btn.title = '# Open ' + TASK_DESC.replace(/\.\.\.$/, '') + '\nPress the lock in front of a field\'s name to lock or unlock it, ' +
+          'and give each field a description.\n---\nThe same dialog as the task on **Settings - Tasks**.';
+        btn.addEventListener('click', function (e) {
+          if (e.preventDefault) e.preventDefault();
+          startDescRun();
+        });
+      }
+      C.afterDescription(lockRow, line);
+    }
   }
+  var DESC_BTN_ID = 'cfbe-desc-button';
 
   function settingsTick() {
     var group = page.group();
@@ -4625,7 +4984,35 @@
     Gallery: ['findGalleries', 'galleries'], Performer: ['findPerformers', 'performers'],
     Studio: ['findStudios', 'studios'], Group: ['findGroups', 'groups'], Tag: ['findTags', 'tags'] };
 
-  // The refusal Stash will show, or null to let the save through.
+  // What becomes of a save touching a locked field: `{ refusal }` Stash will show, `{ body, kept }` the save to send instead,
+  // or null to send it as it is.
+  // The edit form's value box for field `n`, where the page shows one (`lockFormTick` marks a locked one `_cfbeLocked`).
+  function formValueBox(n) {
+    var rows = document.querySelectorAll ? document.querySelectorAll('.custom-fields-row') : [];
+    for (var i = 0; i < rows.length; i++) {
+      var field = rows[i].querySelector('.custom-fields-field'), label = field && field.querySelector('label');
+      var box = rows[i].querySelector('.custom-fields-value');
+      if (label && String(label.textContent || '').trim() === n) return box ? box.querySelector('input') : null;
+    }
+    return null;
+  }
+
+  // The custom fields typed into on Stash's Edit form, by name, until a form's save has been checked against them. Stash takes the
+  // form down as it posts - on an older Stash before it does - so the box itself cannot be asked by then: one left editable and typed in
+  // read as "not shown", and what was typed was dropped under the kept-as-stored notice (the live suite, 2026-12-11).
+  var _typed = {};
+  function noteTyped(e) {
+    var box = null;
+    for (var n = e && e.target; n; n = n.parentNode) {
+      var cls = ' ' + String(n.className || '') + ' ';
+      if (cls.indexOf(' custom-fields-value ') !== -1) box = n;
+      if (!box || cls.indexOf(' custom-fields-row ') === -1) continue;
+      var field = n.querySelector('.custom-fields-field'), label = field && field.querySelector('label');
+      if (label) _typed[String(label.textContent || '').trim()] = true;
+      return;
+    }
+  }
+
   function lockGuard(init) {
     var body = null;
     try { body = init && typeof init.body === 'string' ? JSON.parse(init.body) : null; } catch (e) { body = null; }
@@ -4636,6 +5023,9 @@
     if (!cf || typeof cf !== 'object') return Promise.resolve(null);
     var ids = input.ids || (input.id != null ? [input.id] : []);
     if (!ids.length) return Promise.resolve(null);
+    // Taken with the form's save it belongs to, before any wait.
+    var typed = {};
+    if (cf.full && ids.length === 1) { typed = _typed; _typed = {}; }
     return loadSettings(true).then(function (s) {
       var locked = lockedFields(s);
       var partial = cf.partial || {}, remove = cf.remove || [];
@@ -4646,21 +5036,36 @@
       var t = LOCK_TYPES[m[1]];
       return gqlRequest('query CFBE_LockRead($ids: [ID!]) { ' + t[0] + '(ids: $ids, filter: { per_page: -1 }) { ' +
         t[1] + ' { id custom_fields } } }', { ids: ids.map(String) }).then(function (d) {
-        var hit = [];
+        var hit = [], kept = [];
         (((d || {})[t[0]] || {})[t[1]] || []).forEach(function (e) {
           var now = e.custom_fields || {};
           touched.forEach(function (n) {
             if (!hasOwn(now, n) || hit.indexOf(n) !== -1) return;   // absent: adding it is allowed
             var gone = cf.full ? !hasOwn(cf.full, n) : remove.indexOf(n) !== -1;
             var next = cf.full ? cf.full[n] : partial[n];
-            if (gone || (hasOwn(cf.full || partial, n) && JSON.stringify(next) !== JSON.stringify(now[n]))) hit.push(n);
+            if (!gone && !(hasOwn(cf.full || partial, n) && JSON.stringify(next) !== JSON.stringify(now[n]))) return;
+            // A sibling's own list, folded into this save by it - Alternate Titles & Studios' alternate titles, edited in its list under Title
+            // even when locked (the user, 2026-11-08) - is let through for the one value it handed over (`__GTTx__.lockPass`), keyed
+            // `<Type>:<id>|<field>` where a sibling hands over more than one field of a save (its alternate studios too, 2026-11-09).
+            var lp = (window.__GTTx__ || {}).lockPass || {}, pass = lp[m[1] + ':' + String(e.id) + '|' + n] || lp[m[1] + ':' + String(e.id)];
+            if (pass && pass.field === n && (gone ? pass.value === null : JSON.stringify(next) === JSON.stringify(pass.value))) return;
+            // Stash's form posts every field it holds (`full`), a locked one read-only in it: a value other than the stored
+            // one there is the page's older copy - another write landed since it was read - not an edit. The stored value
+            // goes instead, and the rest of the save through (the user, 2026-11-03: a tag's rename refused so).
+            // Only where its box is read-only or not shown, and nothing was typed in it: one the page left editable may hold
+            // what the user typed, which is refused as before (review 2026-11-03).
+            var box = cf.full && ids.length === 1 ? formValueBox(n) : null;
+            if (cf.full && ids.length === 1 && !typed[n] && !(box && !box._cfbeLocked)) {
+              cf.full[n] = now[n];
+              kept.push(n);
+            } else hit.push(n);
           });
         });
-        if (!hit.length) return null;
-        return 'Not saved: ' + hit.map(function (n) { return '"' + n + '"'; }).join(', ') + (hit.length === 1 ? ' is' : ' are') +
+        if (!hit.length) return kept.length ? { body: JSON.stringify(body), kept: kept } : null;
+        return { refusal: 'Not saved: ' + hit.map(function (n) { return '"' + n + '"'; }).join(', ') + (hit.length === 1 ? ' is' : ' are') +
           ' locked in \u176f\u311d\u2093 Custom Fields Bulk Editor\'s Locked Custom Fields, and this save would change or ' +
           'remove ' + (hit.length === 1 ? 'its value' : 'their values') + '. Unlock ' + (hit.length === 1 ? 'it' : 'them') +
-          ' there first; nothing was written.';
+          ' there first; nothing was written.' };
       });
     }).then(null, function () { return null; });
   }
@@ -4676,13 +5081,34 @@
     var ns = window.__GTTx__;
     if (!window.fetch || ns.cfbeSelectFilter) return;
     ns.cfbeSelectFilter = true;
+    if (document.addEventListener) document.addEventListener('input', noteTyped, true);
+    ns.cfbe = { noteTyped: noteTyped };   // for the suites, as Scene Variants' `__GTTx__.svr`
     var orig = window.fetch;
     window.fetch = function (url, init) {
       var self = this, args = arguments;
       // A save that would change a locked field is held for the check, and refused.
       if (init && typeof init.body === 'string' && /custom_fields/.test(init.body) && /Update\s*\(/.test(init.body)) {
-        return lockGuard(init).then(function (refusal) {
-          return refusal ? fakeOk({ errors: [{ message: refusal }], data: null }) : orig.apply(self, args);
+        return lockGuard(init).then(function (g) {
+          if (g && g.refusal) return fakeOk({ errors: [{ message: g.refusal }], data: null });
+          if (!g) return orig.apply(self, args);
+          var sent = {}, k;
+          for (k in init) if (hasOwn(init, k)) sent[k] = init[k];
+          sent.body = g.body;
+          // Said once Stash has taken the save: one it refuses (a name already taken) went nowhere (review 2026-11-03). The
+          // copy is read before the page gets the answer: Stash's client ends the request once it has read its own, which
+          // cut a copy read later short (seen live, 2026-11-03).
+          return orig.call(self, url, sent).then(function (resp) {
+            var copy;
+            try { copy = resp.clone().json(); } catch (e) { return resp; }
+            return copy.then(function (j) {
+              if (j && !j.errors && j.data) {
+                C.notice(PLUGIN_SHORT_NAME, g.kept.map(function (n) { return '"' + n + '"'; }).join(', ') + ' kept as stored: ' +
+                  (g.kept.length === 1 ? 'it is' : 'they are') + ' locked in Locked Custom Fields, and the page held an older value, ' +
+                  'written since it was read. The rest of the save went through; reload the page to see the stored value.', 'info');
+              }
+              return resp;
+            }, function () { return resp; });
+          });
         });
       }
       var out = orig.apply(this, arguments);
@@ -4830,6 +5256,9 @@
   // skips the store tag for exactly that reason. So it asks for the descriptions as
   // strings and hands back the ones it changed, and the JSON stays this plugin's.
   //
+  // It writes when a sibling's dialog opens, with no press, once per field (the user, 2026-11-22, asked whether that is
+  // meant: "leave it - it runs once per field").
+  //
   // **It never creates the store tag.** A caller loading is not a user action, and
   // making a tag in somebody's library because another plugin's script ran is exactly
   // the write §22 refuses to make even from a dialog that is open. So where there is no
@@ -4856,14 +5285,30 @@
     _descQueue = run.then(null, function () {});
     return run;
   }
+  // The store as read for the descriptions being filed as a page loads: one read shared by the calls of its first seconds.
+  var _descRead = null, DESC_READ_MS = 30000;
+  function describeRead() {
+    var now = Date.now();
+    if (_descRead && now - _descRead.at < DESC_READ_MS) return _descRead.promise;
+    var p = filterSettings().then(function (s) { return readStore(s); });
+    _descRead = { at: now, promise: p };
+    p.then(null, function () { if (_descRead && _descRead.promise === p) _descRead = null; });
+    return p;
+  }
+
   function describeFieldNow(name, description) {
     var field = String(name == null ? '' : name).trim();
     var text = String(description == null ? '' : description).trim();
     if (!field || !text) return Promise.resolve('rejected');
-    return filterSettings().then(function (s) {
-      return readStore(s).then(function () { return s; });
-    }).then(function () {
+    // Every plugin files its fields' default descriptions as it loads (the user, 2026-11-23: a default description "is a
+    // default setting", initialized when default settings are - at plugin load): a dozen calls in a page's first second.
+    // One read of the store answers them all where the field is described already, which is every load but a field's
+    // first; one that is not is read afresh before it is written, so the write is made from the store as it is then.
+    return describeRead().then(function () {
       if (hasOwn(_descriptions, field)) return 'kept';
+      return filterSettings().then(function (s) { return readStore(s); }).then(function () { return null; });
+    }).then(function (kept) {
+      if (kept || hasOwn(_descriptions, field)) return 'kept';
       if (!storeWritable()) {
         _pendingDescriptions[field] = text;
         return 'queued';
@@ -4920,28 +5365,41 @@
   //    an entry for it would file somebody's sentence under a field nothing carries.
   //    Those names come back in `skipped` rather than failing the write.
   //  - **It never queues.** `describeField` queues because it runs at *load*, where
-  //    there is no user and no dialog. This one runs from a caller's own Proceed, where
+  //    there is no user and no dialog. This one runs from a caller's own Apply N Changes, where
   //    a silent deferral would report a write that has not happened. A store that
   //    cannot be written rejects, with the reason in the message.
   // One at a time: each call reads the store, patches it and writes the whole of it back, so two at
   // once would each write over the other - two descriptions reported written, one in the library.
   // Siblings send them in parallel batches (Entity Name Maintainer, De-Spicer).
+  //
+  // `opts.ifCurrent` ({ name: text }) makes a name's write conditional: written only while the store
+  // holds exactly that text, else skipped. It is also the one way past a lock, and a narrow one: a
+  // field locked once by a plugin rather than by hand - this plugin's own (`ADD_LOCKS_ONCE`), or a sibling's
+  // own field it locked through `lockOnce` (`LOCKS_ADDED_KEY`, the user, 2026-11-09: "Yes: a CFBE patch, then
+  // SVR's two sentences are replaced") - whose stored description is exactly the text the caller says was
+  // filed: a plugin bringing shipped text up to date. A description the
+  // user wrote never matches, so it is never touched; name, values and every other write stay locked.
   var _descQueue = Promise.resolve();
-  function apiUpdateDescriptions(patch) {
-    var run = _descQueue.then(function () { return updateDescriptionsNow(patch); });
+  function apiUpdateDescriptions(patch, opts) {
+    var run = _descQueue.then(function () { return updateDescriptionsNow(patch, opts); });
     _descQueue = run.then(null, function () {});
     return run;
   }
-  function updateDescriptionsNow(patch) {
+  function updateDescriptionsNow(patch, opts) {
+    var ifCurrent = (opts && opts.ifCurrent && typeof opts.ifCurrent === 'object') ? opts.ifCurrent : {};
     if (!patch || typeof patch !== 'object') {
       return Promise.reject(new Error('updateDescriptions needs an object of name -> description.'));
     }
     // The lock list read fresh, not off the filter's once-a-page cache: a lock added a
     // minute ago must hold. A read that fails writes nothing rather than guess.
-    var locks = null;
+    var locks = null, lockedOnce = [];
     return loadSettings(true).then(function (s) {
       locks = s;
-      return readStore(s);
+      // The names a plugin locked once, the read `loadSettings` just renewed: a hand's lock is never among them.
+      return pluginConfig(false).then(function (d) {
+        var raw = ((((d || {}).configuration || {}).plugins || {})[PLUGIN_ID]) || {};
+        lockedOnce = String(raw[LOCKS_ADDED_KEY] || '').split('\n').filter(Boolean);
+      }, function () { lockedOnce = []; }).then(function () { return readStore(s); });
     }, function () {
       throw new Error('The settings could not be read, so the Locked Custom Fields list is ' +
         'unknown and no description is written.');
@@ -4964,7 +5422,9 @@
       var written = [], skipped = [];
       for (var name in patch) {
         if (!hasOwn(patch, name)) continue;
-        if (!hasOwn(descriptions, name) || descLocked(locks, name)) { skipped.push(name); continue; }
+        var expected = hasOwn(ifCurrent, name);
+        if (!hasOwn(descriptions, name) || (expected && descriptions[name] !== String(ifCurrent[name])) ||
+          (descLocked(locks, name) && !(expected && (ADD_LOCKS_ONCE.indexOf(name) !== -1 || lockedOnce.indexOf(name) !== -1)))) { skipped.push(name); continue; }
         var text = String(patch[name] == null ? '' : patch[name]);
         if (text === descriptions[name]) continue;
         descriptions[name] = text;
@@ -4989,6 +5449,56 @@
   // resolves to a worker answering `isLocked(name)` synchronously, from settings read
   // now. The list is this plugin's setting, so the rule stays here rather than being
   // copied; a failed read rejects, and a caller treats that as "cannot tell".
+  // A sibling's own field locked once, the way `locksToAdd` adds the ones named here: added to the list - the
+  // default's, where none is kept yet - and recorded under `LOCKS_ADDED_KEY`, so one taken off stays off.
+  // Resolves true when it wrote.
+  function apiLockOnce(name) { return apiLockOnceAll([name]); }
+  // Several names in one settings write (2026-11-09: Scene Variants' two fields), so a sibling locking two never writes twice -
+  // each write makes every plugin read its settings again. Resolves true where any was added.
+  function apiLockOnceAll(names) {
+    names = (names || []).map(function (n) { return String(n == null ? '' : n).trim(); }).filter(Boolean);
+    if (!names.length) return Promise.resolve(false);
+    var wrote = (_lockWrite || Promise.resolve()).then(function () { return pluginConfig(true); }).then(function (d) {
+      var raw = ((((d || {}).configuration || {}).plugins || {})[PLUGIN_ID]) || {};
+      var done = String(raw[LOCKS_ADDED_KEY] || '').split('\n').filter(Boolean);
+      var add = names.filter(function (n, i) { return done.indexOf(n) === -1 && names.indexOf(n) === i; });
+      if (!add.length) return false;
+      var patch = {};
+      patch.d1LockedFields = withLocks(hasOwn(raw, 'd1LockedFields') && raw.d1LockedFields != null ? raw.d1LockedFields : DEFAULTS.d1LockedFields, add);
+      patch[LOCKS_ADDED_KEY] = done.concat(add).join('\n');
+      return C.writePluginSettings(PLUGIN_ID, patch, 'CFBELockOnceState').then(function () { return true; });
+    });
+    var none = function () {}, mine = _lockWrite = wrote.then(none, none).then(function () { if (_lockWrite === mine) _lockWrite = null; });
+    return wrote;
+  }
+
+  // `openRename(from, to)`: the descriptions dialog opened on the rename of what still carries `from` to `to`, staged - for a
+  // setting that now names `to` (Core's Custom Field Names, a sibling's field-name setting). Nothing is written before its
+  // Apply. Answers false where another dialog of this plugin's is open and it could only bring that one forward.
+  // `closed`: called once as the dialog this opened, or staged the rename in, closes - the caller's count is then stale.
+  function apiOpenRename(from, to, closed) {
+    if (_active && _active instanceof DescRun) { _active.focus(); if (typeof closed === 'function') _active.onClosed = closed; return _active.stageSettingRename(from, to); }
+    if (_active || _opening) { if (_active) _active.focus(); return false; }
+    startDescRun({ from: from, to: to, closed: closed });
+    return true;
+  }
+
+  // `lockFollow(from, to)`: a field's setting now names `to` - where `from` is locked, `to` is too, at once and whatever
+  // still carries either; the rename lets `from` go once nothing carries it (`followLock`). Resolves true where it wrote.
+  function apiLockFollow(from, to) {
+    from = String(from == null ? '' : from).trim();
+    to = String(to == null ? '' : to).trim();
+    if (!from || !to || from === to) return Promise.resolve(false);
+    var wrote = (_lockWrite || Promise.resolve()).then(function () { return pluginConfig(true); }).then(function (d) {
+      var raw = ((((d || {}).configuration || {}).plugins || {})[PLUGIN_ID]) || {};
+      var list = lockedFields({ d1LockedFields: hasOwn(raw, 'd1LockedFields') && raw.d1LockedFields != null ? raw.d1LockedFields : DEFAULTS.d1LockedFields });
+      if (list.indexOf(from) === -1 || list.indexOf(to) !== -1) return false;
+      return C.writePluginSettings(PLUGIN_ID, { d1LockedFields: list.concat([to]).join(', ') }, 'CFBELockFollow').then(function () { return true; });
+    });
+    var none = function () {}, mine = _lockWrite = wrote.then(none, none).then(function () { if (_lockWrite === mine) _lockWrite = null; });
+    return wrote.then(null, function () { return false; });
+  }
+
   function apiLocks() {
     return loadSettings(true).then(function (s) {
       var names = lockedFields(s);
@@ -5007,7 +5517,11 @@
   coop().api[PLUGIN_ID] = {
     version: API_VERSION,
     locks: apiLocks,
+    lockOnce: apiLockOnce,
+    lockOnceAll: apiLockOnceAll,
     describeField: apiDescribeField,
+    openRename: apiOpenRename,
+    lockFollow: apiLockFollow,
     descriptions: apiDescriptions,
     updateDescriptions: apiUpdateDescriptions,
   };
@@ -5027,7 +5541,7 @@
     window.addEventListener('load', tick);
     window.addEventListener('popstate', function () { setTimeout(tick, 300); });
   }
-  setInterval(tick, TICK_MS);
+  C.pageTick(tick);
   tick();
   installSelectFilter();
 }());

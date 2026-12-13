@@ -3,7 +3,7 @@
 
 Requires Stash 0.31.0 or newer and [ᝯㄝₓ Core](../GTTx-Core/README.md), installed and enabled alongside
 it. A source index (Stash's Settings → Plugins → Available Plugins) installs Core for you; a hand
-copy must copy the `GTTxCore` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
+copy must copy the `GTTx-Core` folder too. Without Core it does nothing but say so, in red under its name on Settings → Plugins and
 Settings → Tasks and in the browser console.
 
 Which tags, performers, studios and groups does nothing use any more?
@@ -16,13 +16,21 @@ the ones you tick.
 
 **Settings → Tasks → Plugin Tasks → Find Orphans...**
 
-The dialog lists every orphan it finds, under one heading per type, each a link with its hover card
-and its id. **Nothing is ticked**: tick what to delete, or press **Select All**, then press **Delete...**
-twice - the first press only asks.
+The dialog lists every orphan it finds, under one heading per type - Tags, Studios and Groups split into
+**With Others Under Them** and **Leaves 🍃** where a type holds both kinds - each a link with its hover card
+and its id, in as many columns as the dialog is wide - read down each, then on to the next; a name too long
+for its column is cut short, and its row's tooltip names it in full. A tag, a performer or a studio linked to a [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">stash-box</abbr>](../GLOSSARY.md#stash-box) has ᝯㄝₓ Core's [SB over ID mark](../GTTx-Core/README.md#linked-to-a-stash-box) after its id, its links in the mark's tooltip. **Nothing is ticked**: tick what to delete, or press **Select All**, then press **Delete²**, which [asks twice](../GTTx-Core/README.md#asking-twice)
+twice - the first press only asks, and a tick changed before the second makes the next press ask again.
 
-**Show:** above the list has a switch for each type it holds, with its count. Untick one to hide
-that type: **Select All**, **Unselect All**, the count on **Delete...** and the delete itself then
-leave it alone, ticked or not, until it is shown again.
+**Every heading folds**: click it, or press Enter or Space on it, to hide what is under it, and again to open it; all
+start open. What a folded heading hides is left alone by **Select All**, the counts and the buttons, as the Show switches'
+hidden rows are, so nothing is done to a row out of sight.
+
+**Show:** above the list has an on/off button for each type it holds, with its count. Turn one off to hide
+that type: **Select All**, **Unselect All**, the count on **Delete²** and the delete itself then
+leave it alone, ticked or not, until it is shown again. **Remember Choices**, at the end of the strip,
+keeps these buttons and the folded headings for the next time the dialog opens, in this browser; unticked,
+as it starts, the dialog opens with everything shown.
 
 ## What counts as an orphan
 
@@ -33,7 +41,7 @@ studios:
 |---|---|
 | Tag | a scene, a marker (as its primary tag or one of its tags), an image, a gallery, a performer, a studio or a group |
 | Performer | a scene, an image, a gallery or a group |
-| Studio | a scene, an image, a gallery or a group |
+| Studio | a scene, an image, a gallery or a group - or a scene naming it in ᝯㄝₓ Alternate Titles & Studios' `ᱜ╦╦🞮_Alternate_Studios` (counted as `an alternate studio of a scene`) |
 | Group | a scene |
 
 **Never listed**, whatever the settings: a tag a ᝯㄝₓ plugin works by - one its settings name, by
@@ -47,17 +55,20 @@ What else is left out is set in the **Exclusion Filters** row on this plugin's s
 | Setting | Default | Never lists |
 |---|---|---|
 | Leave Out Favorites | On | a favorite tag, performer or studio (a group has no favorite) |
-| Leave Out Anything Linked to a [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">Stash-Box</abbr>](../GLOSSARY.md#stash-box) | Off | a tag, performer or studio holding a [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) |
-| Leave Out Entities Carrying This Tag | `ᱜ╦╦🞮✅DoNotCleanUp⚠∙` | a performer, studio or group carrying the tag, every tag below it at any depth, and the tag itself - matched by its name or an alias |
-| Leave Out Entities Marked via This Custom Field | `ᱜ╦╦🞮_Do_Not_Clean_Up` | a tag, performer, studio or group holding the field, whatever its value |
-| Leave Out Anything With Children | On | a tag with child tags, a studio with child studios, a group with [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">sub-groups</abbr>](../GLOSSARY.md#group) |
+| Leave Out Anything Linked to a Stash-Box | Off | a tag, performer or studio holding a [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-id</abbr>](../GLOSSARY.md#stash-id) |
+| Leave Out Entities Carrying This Tag | `✅DoNotCleanUp⚠` | a performer, studio or group carrying the tag, every tag below it at any depth, and the tag itself - matched by its name or an alias. A box still holding the old default, `ᱜ╦╦🞮✅DoNotCleanUp⚠∙`, is read as the new one and changed to it once, recorded in Undo History |
+| Leave Out Entities Marked via This Custom Field, and Everything Under Them | `ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan` | a tag, performer, studio or group holding the field, whatever its value, and every [<abbr title="A tag's children in Stash's tag hierarchy.">sub-tag</abbr>](../GLOSSARY.md#sub-tag), sub-studio or [<abbr title="A group (formerly a movie) collects scenes in order; a group can hold other groups, its sub-groups.">sub-group</abbr>](../GLOSSARY.md#group) under one that holds it, at any depth - the count names the one holding it. An entity merely carrying a tag that holds it is still listed. One holding `ᱜ╦╦🞮_Do_Not_Clean_Up`, the name before, is left out too, and the count says to rename it |
+| Leave Out Anything With Children | On | a tag with child tags, a studio with child studios, a group with sub-groups |
 | Leave Out Anything With a Parent | Off | a tag with a [<abbr title="Tags nest: a tag's parents and sub-tags, and everything above (ancestors) or below (descendants) it.">parent</abbr>](../GLOSSARY.md#parent) tag, a studio with a parent studio, a group inside another group |
 
 An empty name turns its filter off. The tag is matched as Stash's own filters match a name: letters
 A-Z in any case, other letters exactly, and `_` or `%` standing for any character. A tag named that
 no tag has leaves nothing out, and the dialog's log says so unless the box holds its default. The custom field is described in [Custom Fields Bulk
-Editor](../GTTx-CustomFieldsBulkEditor/README.md)'s description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store) as a scan starts, as
-De-Spicer's are.
+Editor](../GTTx-CustomFieldsBulkEditor/README.md)'s description [<abbr title="The tag Custom Fields Bulk Editor keeps the custom-field descriptions in.">store</abbr>](../GLOSSARY.md#store) as the plugin loads, as a default setting is
+filed; an older text this plugin filed there is brought up to date, a description you wrote
+never. That works through the field's default lock too: the store replaces only a text that is still,
+word for word, one OC filed. A lock you put on yourself - on a field name of your own - keeps the
+description as it is, and the log says so once.
 
 With **Leave Out Anything With Children** on, a namespace tag nothing is assigned to stays off the
 list. Off, it is listed, and deleting it leaves its children without that parent; Undo puts them
@@ -82,8 +93,55 @@ open, makes every one again from the history - newest first, each under a new id
 recorded in turn. After the dialog has closed, the same runs are undone from Undo History. Not
 everything can be undone there: see [what Undo History cannot undo](../GTTx-Core/README.md#what-undo-history-cannot-undo).
 
-**Copy log** and **Save log** hand over the list, with what was ticked and deleted, and every
-message. **Rescan** lists the orphans as the library is now; Undo keeps what it can still reach.
+## Protecting what you keep
+
+<img src="screenshots/protect.png" alt="Find Orphans listing unused tags and a performer, one ticked to delete, and Protect 3 Unticked² ready to mark the rest so no scan lists them again">
+
+An orphan you leave unticked is listed again by the next scan. **Protect N Unticked²** marks every
+orphan shown and not ticked with the custom field the Exclusion Filters name (**Leave Out Entities
+Marked via This Custom Field, and Everything Under Them**, `ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan` by default), holding "Protected by ᝯㄝₓ
+Orphan Cleanup on" and the date, as this computer has it. No scan lists them again while they carry it.
+
+- It writes on one press - or two where ᝯㄝₓ Core's **Ask Twice: Other Writes** is on - and each entity is **checked again** first. One that is gone,
+  renamed since the list was drawn, used by now, or carrying the field already is left alone, and
+  the log says why.
+- Only the field is written: the type's own update sets that one key, and nothing else on the
+  entity changes. A type the **Show** strip hides is left alone.
+- It is recorded in Undo History under this plugin's name.
+- **The field is locked by default.** [Custom Fields Bulk Editor](../GTTx-CustomFieldsBulkEditor/README.md#locked-custom-fields)'s
+  **[<abbr title="A custom field locked in Custom Fields Bulk Editor: no edit by hand changes or removes it. The plugin that keeps the field still writes it.">Locked</abbr>](../GLOSSARY.md#lock) Custom Fields** holds it out of the box, so no bulk edit or edit by hand takes the
+  protection off. **Unprotect** and **Undo** still do, locked or not: a lock stops edits by hand,
+  not this plugin's own write nor the undo of one. The log names each locked field it
+  takes off.
+- With that filter's box empty there is no field to write, and the button is disabled and says so.
+- After a delete, the log offers it for the orphans left unticked.
+
+- The lock covers the field name by default only: rename the field in the Exclusion Filters and
+  add the new name to **Locked Custom Fields** yourself.
+
+### Unprotecting
+
+Above the orphans, the heading **Carrying "ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan" (N)** lists every
+tag, performer, studio and group that carries the field - used or not - and any orphan still kept out by its
+former name, `ᱜ╦╦🞮_Do_Not_Clean_Up`, by type as the orphans are; the orphans then come under **Not Carrying
+"ᱜ╦╦🞮_Do_Not_Clean_Up_Orphan" (N)**. Each row shows the value the field holds,
+**orphan** where nothing but the field keeps it out, how many under it it **keeps** (a tag, studio or group
+protects everything below it), and Core's green leaf where nothing hangs under it. Nothing is ticked.
+Tick one and **Unprotect N...** appears: it takes the field off, and the next scan lists whatever of it, and
+of what it kept, nothing uses.
+
+- Two presses, each entity checked again first: one gone, renamed or no longer carrying the field
+  is left alone, and the log says why. A field Custom Fields Bulk Editor locks comes off like any other: a lock stops edits by hand, never this dialog. Where the rows ticked keep others under them, the second press
+  counts those too: **Press again to unprotect (+64 under)**.
+- Only the field comes off - and its former name beside it, which would keep the orphan out still. Delete
+  never takes a row from this list, ticked or not.
+- Recorded in Undo History; **Undo** puts the field back with its value, locked or not.
+
+**Undo** says what it does not undo, and why, one line per entity: an entity changed since.
+
+**Copy Log** and **Save Log** hand over the list, with what was ticked, deleted, protected and unprotected, and
+every message. **Rescan** lists the orphans as the library is now; Undo keeps what it can still reach. After a **Protect**, Delete
+waits for a Rescan: what you protected keeps what is under it, which the list was read without.
 
 ## Relationship to the other plugins in this repo
 
@@ -112,7 +170,7 @@ stale-script banner and the Reload UI button](../GTTx-Core/README.md#the-stale-s
 
 ## Installing
 
-Copy the `GTTx-OrphanCleanup` folder into your Stash plugins directory
+Copy the `GTTx-OrphanCleanup` folder - and `GTTx-Core` beside it - into your Stash plugins directory
 (`<stash-config-dir>/plugins/`) and press **Reload plugins** in Settings → Plugins.
 
 ## License
