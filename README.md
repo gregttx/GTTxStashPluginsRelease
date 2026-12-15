@@ -3,7 +3,11 @@
 
 Curate a large library with ease and efficiency using a collection of synergistic browser-only plugins.
 
-**Video tours** (MP4, attached to the release): the [short tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour-short.mp4) (1.5 minutes, 6 MB) and the [full tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour.mp4) (9 minutes, 113 MB).
+**Video tours.** The short tour (1.5 minutes) plays here on GitHub:
+
+https://github.com/user-attachments/assets/51d54db1-2da2-4aa6-b6cf-02eb9104d486
+
+Both tours are also downloads (MP4, attached to the release): the [short tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour-short.mp4) (6 MB) and the [full tour](https://github.com/gregttx/GTTxStashPluginsRelease/releases/download/v2026.12.13.1/tour.mp4) (9 minutes, 113 MB).
 
 1. **A safety net under most operations.** Undo History records what the plugins write and what you save in Stash's own pages, pictures included, and undoes it days later ([not everything can be](GTTx-Core/README.md#what-undo-history-cannot-undo)). It checks every field first, so it never overwrites a later edit.
 2. **Correlate scene [<abbr title="Scene Variants: scenes that are the same content - a full version and its trailers or cuts.">variants</abbr>](GLOSSARY.md#variant) while keeping [<abbr title="The link from an entity in your library to its entry on a stash-box: the box's address and the entry's id.">stash-ids</abbr>](GLOSSARY.md#stash-id) on [<abbr title="Scene Variants: a variant that is the whole work, not a cut out of it - told by the Full-duration tag.">full-duration</abbr>](GLOSSARY.md#full-duration) ones only.** Scene Variants associates trailers, promos and other partial versions of a scene and links them to the full one. It takes the stash-id off the partials and keeps the association in a custom field, so only the full-duration scene carries the [<abbr title="A shared online database of scene, performer and studio metadata that Stash matches against and scrapes from; StashDB is the best-known one.">StashDB</abbr>](GLOSSARY.md#stash-box) id, as on StashDB.org itself. The set stays together on a Variants tab, its metadata kept in sync, and a set that drifts apart is flagged.
